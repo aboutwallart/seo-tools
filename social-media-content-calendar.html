@@ -211,7 +211,7 @@
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.83 · 28 Nov 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.84 · 29 Nov 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -1791,6 +1791,12 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     wrap.innerHTML='';
     months.sort(function(a,b){ return a.month.localeCompare(b.month); });
     if(!months.length){ wrap.innerHTML='<p class="cbrow">No months to show yet.</p>'; return; }
+    // v9.84: "Publish product videos" auto-completes when "Reels scheduled on Metricool" is fully green.
+    // If every reel is scheduled in Metricool, the product videos are all sent — so show the cell green.
+    months.forEach(function(m){
+      var rl=m.rows&&m.rows.reels, pv=m.rows&&m.rows.publishVideos;
+      if(rl&&rl.total>0&&rl.done>=rl.total&&pv&&pv.total>0&&pv.done<pv.total){ pv.done=pv.total; pv.autoFromReels=true; }
+    });
     buildUrgentStrip(months);
     months.forEach(function(m){ wrap.appendChild(monthComplete(m)?buildBar(m):buildGrid(m)); });
   }
