@@ -1,5 +1,21 @@
 [
   {
+    "at": "2026-11-29T09:00:18.571Z",
+    "label": "2026-11-29 day",
+    "segmentName": "Suspected bots 2026-11-29 day",
+    "segmentId": "R8MuXN",
+    "since": "2026-11-28T19:00:18.571Z",
+    "found": 0,
+    "isBurst": false,
+    "addedToWatch": 0,
+    "confirmedFromWatch": 1,
+    "released": 0,
+    "suppressed": 1,
+    "watchlist": 11,
+    "action": "suppressed",
+    "errors": []
+  },
+  {
     "at": "2026-11-28T21:00:35.310Z",
     "label": "2026-11-28 night",
     "since": "2026-11-28T07:00:35.310Z",
