@@ -211,7 +211,7 @@
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.84 · 29 Nov 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.85 · 30 Nov 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -355,6 +355,7 @@
     </div>
 
     <div class="emsubpanel" id="emsub-promos">
+      <div id="mpBackendWarn" style="display:none;background:#FEF3C7;border:1px solid #F59E0B;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#92400E;font-weight:600;"></div>
       <div class="nlstep">
         <div class="nlhd">Step 1 · Pick the month</div>
         <p class="nlhint">Choose the month, then tick the promos you want to make. (November &amp; December are done in the Q4 tab.)</p>
@@ -4169,6 +4170,16 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
 
   mSel.addEventListener('change', renderOcc);
 
+  // Multi-file guard: this page needs api/email.js v2+ (collection stored per promo). Warn if only the page was uploaded.
+  var MP_NEEDS_BACKEND=2;
+  fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'version'})})
+    .then(function(r){return r.json();}).then(function(d){
+      var w=document.getElementById('mpBackendWarn'); if(!w) return;
+      var v=(d&&d.ok&&d.version)?d.version:0;
+      if(v<MP_NEEDS_BACKEND){ w.style.display=''; w.textContent='⚠ Upload api/email.js too — this page needs the new backend. The "already-used collection" warning and saving the collection won\'t work until it\'s uploaded.'; }
+      else { w.style.display='none'; }
+    }).catch(function(){});
+
   // A promo belongs to its OCCASION's month (e.g. World Mental Health Day = October), NOT the send month
   // (which can fall in the previous month because of the anticipation window).
   function promoDisplayYM(e){
@@ -4349,6 +4360,11 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
   }
   function buildPromoHtml(s, editable){
     var c=s.copy||{}, prods=(s.products||[]).slice(0,4);
+    // Reserve the SAME title height for all product cells (based on the longest title), so the SHOP NOW
+    // buttons line up — on mobile too, where the narrow 50% columns make long titles wrap to more lines.
+    var _maxTitleLen=prods.reduce(function(m,p){ return Math.max(m,(p&&p.title)?String(p.title).length:0); },0);
+    var _titleLines=Math.max(2, Math.ceil(_maxTitleLen/18)); // ~18 chars per line in a narrow mobile column
+    var _titleH=Math.min(170, _titleLines*21);               // ~21px per line; cap so it never gets silly
     var closeTxt=stripSignoff(c.closingText||'');
     var vt=fmtLong(s.expiry), oc=offerCleanOf(c,s);
     var ed=function(role){ return editable?(' contenteditable="true" data-role="'+role+'"'):''; };
@@ -4360,7 +4376,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
       if(!p) return '<td width="50%" style="border:0;">&nbsp;</td>';
       return '<td width="50%" align="center" valign="top" style="border:0;padding:14px 10px;text-align:center;">'
         +'<a href="'+esc(p.url)+'" style="text-decoration:none;"><img src="'+esc(p.image)+'" alt="'+esc(p.title||'')+'" width="260" style="width:100%;max-width:260px;height:auto;display:block;margin:0 auto 12px;border:0;"></a>'
-        +'<div style="font-size:15px;line-height:1.35;margin-bottom:6px;min-height:62px;"><a href="'+esc(p.url)+'" style="color:#0f1419;text-decoration:underline;">'+esc(p.title||'')+'</a></div>'
+        +'<div style="font-size:15px;line-height:1.35;margin-bottom:6px;min-height:'+_titleH+'px;"><a href="'+esc(p.url)+'" style="color:#0f1419;text-decoration:underline;">'+esc(p.title||'')+'</a></div>'
         +(p.price?'<div style="font-size:15px;font-weight:700;color:#0f1419;margin-bottom:12px;">'+esc(p.price)+'</div>':'')
         +(s.noProdButtons?'':'<a href="'+esc(p.url)+'" style="display:inline-block;background:#DADADA;color:#000;text-decoration:none;font-size:15px;font-family:'+PFONT+';padding:11px 26px;">SHOP NOW</a>')
         +'</td>';
@@ -4467,10 +4483,17 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
   }
   // Hero prompt — mirrors the Blog Manager: preserve the pasted photo EXACTLY, only ADD people. 5 SQUARE options.
   // Christmas family hero — reframes the shot so a 3-generation family fits at true-to-life scale and the art stays realistic
+  // the product + source-image lines, so Mae can hand Shopify AI the exact photo without downloading it
+  function heroSourceLines(p){
+    if(!p||!p.url) return '';
+    return 'THE PRODUCT: '+(p.title||'wall art')+'\n'
+      +'SOURCE IMAGE (use THIS exact product photo — open the link, no need to upload a file): '+p.url+'\n\n';
+  }
   function buildFamilyHeroPrompt(o,p){
     var nm=slugp(o.id)+'-hero';
     var alt=o.name+' — '+(p.title?p.title:'wall art')+' styled in a family home at Christmas';
-    return 'SHOPIFY AI — PROMO HERO (Christmas family scene). Make 5 options, each a SQUARE 1:1 image, so I can pick one. For each option I will paste the SAME product photo of the wall art.\n'
+    return 'SHOPIFY AI — PROMO HERO (Christmas family scene). Make 5 options, each a SQUARE 1:1 image, so I can pick one. For each option use the SAME product photo of the wall art.\n'
+      +heroSourceLines(p)
       +'The filename and alt text below are sacred — copy them character-for-character on every option; never modify, shorten or alter them.\n\n'
       +'THE ART: keep the artwork itself unchanged (same image and colours). BUT you MAY pull back, reframe and re-scale the shot: show the wall art hanging on a wall in a real living room at a NATURAL, realistic size — never oversized, stretched or forced. Do not distort or recolour the art.\n'
       +'THE PEOPLE: add a warm THREE-GENERATION family enjoying the room together near the wall art — a grandmother, her adult daughter (the mother), and a young girl (the grandchild). You may add one more relative if it looks natural. Everyone at TRUE-TO-LIFE human scale relative to the room and the art (never shrunk or squeezed to fit). Natural, candid, happy poses; never covering or blocking the wall art. Cosy Christmas styling (tree, warm lights) is welcome but subtle.\n'
@@ -4487,9 +4510,10 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     else person=personForPromo(o);
     var nm=slugp(o.id)+'-hero';
     var alt=o.name+' — '+(p.title?p.title:'wall art')+' styled in a room';
-    return 'SHOPIFY AI — PROMO HERO. Make 5 options, each a SQUARE 1:1 image, so I can pick one. For each option I will paste the SAME product photo.\n'
+    return 'SHOPIFY AI — PROMO HERO. Make 5 options, each a SQUARE 1:1 image, so I can pick one. For each option use the SAME product photo.\n'
+      +heroSourceLines(p)
       +'The filename and alt text below are sacred — copy them character-for-character on every option; never modify, shorten or alter them.\n\n'
-      +'FOR EACH OPTION: Keep the pasted photo EXACTLY as it is — do NOT crop, zoom, stretch, distort, recolour or change ANYTHING about the wall art, the wall, the furniture, the decor or the lighting. Your ONLY job is to ADD PEOPLE into that exact scene, standing or sitting naturally and enjoying the space, NEVER covering or blocking the wall art. Photoreal and editorial, matching the existing light and style. Square 1:1.\n'
+      +'FOR EACH OPTION: Keep the photo EXACTLY as it is — do NOT crop, zoom, stretch, distort, recolour or change ANYTHING about the wall art, the wall, the furniture, the decor or the lighting. Your ONLY job is to ADD PEOPLE into that exact scene, standing or sitting naturally and enjoying the space, NEVER covering or blocking the wall art. Photoreal and editorial, matching the existing light and style. Square 1:1.\n'
       +'PEOPLE: add '+person+'. Vary their ethnicity naturally (a real mix, not always white). Dress them stylishly in neutral tones. Never a dark-skinned person against a dark wall. Do NOT depict gay, lesbian or transgender couples. Poses natural and candid.\n'
       +sceneNote+'\n'
       +'Make 5 DIFFERENT options (vary who/how many people and their poses), each SQUARE 1:1.\n'
@@ -4542,6 +4566,39 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     Array.prototype.forEach.call(box.querySelectorAll('.sku-'+s.uid),function(t){ t.addEventListener('click',function(){ copySku(t.getAttribute('data-sku'),t); }); });
     Array.prototype.forEach.call(box.querySelectorAll('.hcopy-'+s.uid),function(t){ t.addEventListener('click',function(){ copyImg(t.getAttribute('data-url'),t); }); });
   }
+  // ---- collection helpers: the hero collection drives the whole email, + warn if used in the last 2 months ----
+  function ymAdd(ym,k){ var p=String(ym).split('-'); var d=new Date(Date.UTC(parseInt(p[0],10),(parseInt(p[1],10)-1)+k,1)); return d.getUTCFullYear()+'-'+((d.getUTCMonth()+1)<10?'0':'')+(d.getUTCMonth()+1); }
+  function wallArtCollName(h){ var nm=h; try{ WALLART_COLLS.forEach(function(g){ g[1].forEach(function(c){ if(c[0]===h) nm=c[1]; }); }); }catch(e){} return nm; }
+  // returns the YYYY-MM of a past promo in the 2 months before curYM that used the SAME collection (or null)
+  function recentCollUse(handle, curYM){
+    if(!handle||!curYM) return null;
+    var prev1=ymAdd(curYM,-1), prev2=ymAdd(curYM,-2), hit=null;
+    Object.keys(promoDone).forEach(function(k){ var e=promoDone[k];
+      if(!e||!e.collection||String(e.collection)!==String(handle)) return;
+      var em=promoDisplayYM(e);
+      if(em===prev1||em===prev2) hit=em;
+    });
+    return hit;
+  }
+  function curPromoYM(s){ var o=s.occ||{}; var m=monthOf(o); var y=s.year||new Date().getUTCFullYear(); return m?(y+'-'+(m<10?'0':'')+m):''; }
+  function showCollWarn(s, handle){
+    var el=document.getElementById('hcolwarn-'+s.uid); if(!el) return;
+    var hit=recentCollUse(handle, curPromoYM(s));
+    el.textContent = hit ? ('⚠ You already used '+wallArtCollName(handle)+' in '+monthLabelYM(hit)+' — maybe pick a different style this time.') : '';
+  }
+  // set the email's 4 products from a collection (so the hero collection drives the whole email), + the warning
+  function useCollectionForEmail(s, handle){
+    if(!handle) return;
+    s.emailCollection=handle;
+    showCollWarn(s, handle);
+    emPost({action:'promo-products', collections:[handle], count:4}).then(function(pp){
+      if(pp&&pp.ok&&Array.isArray(pp.products)&&pp.products.length){
+        readPromoEmail(s); s.products=pp.products; refreshPreview(s);
+        var lbl=document.getElementById('plabel-'+s.uid);
+        if(lbl) lbl.innerHTML=s.products.length+' best-selling products loaded into the email from <b>'+esc(handle)+'</b>';
+      }
+    }).catch(function(){});
+  }
   function loadHeroProducts(s){
     var handle=(document.getElementById('hcol-'+s.uid).value||'').trim(); if(!handle) return;
     var box=document.getElementById('hr-'+s.uid); box.innerHTML='<div class="nlhint">Loading products from “'+esc(handle)+'”…</div>';
@@ -4549,6 +4606,8 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
       var prods=(d&&d.ok&&Array.isArray(d.products))?d.products:[];
       s._heroProds=prods; renderHeroRows(s, prods);
     }).catch(function(){ box.innerHTML='<div class="nlhint" style="color:#b00;">Could not load the collection.</div>'; });
+    // the collection chosen for the hero also becomes the collection for the 4 email products
+    useCollectionForEmail(s, handle);
   }
   function searchHeroBySku(s){
     var term=(document.getElementById('hsku-'+s.uid).value||'').trim(); if(!term) return;
@@ -4630,7 +4689,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
       var dts=computeDates(o,year);
       var market=marketOf2(o);
       var defPct=15, defCode=autoCode(o,defPct);
-      var s={ uid:uid, occ:o, lg:'en', market:market, copy:null, products:[], hero:'', expiry:dts.valid||'', sendDate:dts.send||'', eventDate:dts.event||'', codeEdited:false, ctaUrl:'https://aboutwallart.com/collections/'+((o.collections&&o.collections[0])||'') };
+      var s={ uid:uid, occ:o, lg:'en', market:market, copy:null, products:[], hero:'', expiry:dts.valid||'', sendDate:dts.send||'', eventDate:dts.event||'', codeEdited:false, year:year, emailCollection:(o.collections&&o.collections[0])||'', ctaUrl:'https://aboutwallart.com/collections/'+((o.collections&&o.collections[0])||'') };
       var cols=(o.collections||[]);
       var card=document.createElement('div'); card.className='nlstep'; card.style.marginTop='16px';
       card.innerHTML=
@@ -4710,7 +4769,8 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
                 +'<div id="hup-'+uid+'" style="font-size:12px;margin-top:4px;"></div>'
                 +'<label style="font-size:12px;color:#555;display:block;margin-top:6px;">…or paste an image URL:<br><input id="hero-'+uid+'" placeholder="https://…" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:6px;"></label>'
               +'</div>'
-              +'<div style="margin-top:6px;font-size:12px;color:#555;">'+ (s.products.length? (s.products.length+' best-selling products loaded into the email from <b>'+esc((o.collections&&o.collections[0])||'')+'</b>') : 'No products found — check the collection handle.') +'</div>'
+              +'<div id="plabel-'+uid+'" style="margin-top:6px;font-size:12px;color:#555;">'+ (s.products.length? (s.products.length+' best-selling products loaded into the email from <b>'+esc(s.emailCollection||(o.collections&&o.collections[0])||'')+'</b>') : 'No products found — check the collection handle.') +'</div>'
+              +'<div id="hcolwarn-'+uid+'" style="font-size:12px;color:#B45309;margin-top:4px;font-weight:600;"></div>'
               // OPTIONAL: choose your own 4 products by SKU (any collection), instead of the collection best-sellers
               +'<div style="margin-top:8px;padding:10px;border:1px solid #eee;border-radius:8px;background:#fafafa;">'
                 +'<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px;">Or pick your own 4 products by SKU (any collection)</div>'
@@ -4856,6 +4916,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
           document.getElementById('hpc-'+uid).addEventListener('click', function(){ var ta=document.getElementById('hpt-'+uid); if(!ta.value){ ta.value=buildHeroPrompt(s); } var b=this, o2=b.textContent; try{ navigator.clipboard.writeText(ta.value); }catch(e){ ta.select(); try{document.execCommand('copy');}catch(e2){} } b.textContent='Copied ✓'; setTimeout(function(){b.textContent=o2;},1200); });
           document.getElementById('hfile-'+uid).addEventListener('change', function(e){ var f=e.target.files&&e.target.files[0]; if(f) uploadHero(s,f); });
           document.getElementById('hero-'+uid).addEventListener('input', function(){ readPromoEmail(s); s.hero=this.value.trim(); refreshPreview(s); });
+          showCollWarn(s, s.emailCollection); // warn right away if the default collection was used in the last 2 months
           // O: spelling & grammar check (same as newsletters)
           document.getElementById('ck-'+uid).addEventListener('click', function(){
             pull(); var cb=this; cb.disabled=true; var o2=cb.textContent; cb.textContent='Checking…';
@@ -4899,18 +4960,18 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
               cb.textContent='Creating main…'; pull();
               var omo=monthOf(o); var mo=year+'-'+(omo<10?'0':'')+omo; // the occasion's month (not the earlier send month)
               var mainHtml=buildPromoFullDoc(s);
-              emPost({action:'promo-create-draft', kind:'main', name:'PROMO '+o.name, subject:s.copy.subject, preview:s.copy.preview, html:mainHtml, market:s.market, occasionId:o.id, occasionName:o.name, year:String(year), month:mo}).then(function(dm){
+              emPost({action:'promo-create-draft', kind:'main', name:'PROMO '+o.name, subject:s.copy.subject, preview:s.copy.preview, html:mainHtml, market:s.market, occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||'')}).then(function(dm){
                 if(!dm||!dm.ok){ cb.disabled=false; cb.textContent=CBLABEL; rr.innerHTML='<span style="color:#b00;">Main draft failed: '+esc((dm&&dm.error)||'error')+'.</span><br>Nothing was created — press the button to try the whole block again.'; return; }
                 var mainUrl=dm.url;
                 // 2) create the FOLLOW-UP draft
                 cb.textContent='Creating follow-up…'; pullFollowup();
                 s2.sendDate=isoAdd((document.getElementById('sd-'+uid).value||s.sendDate),3);
                 var fuHtml=buildPromoFullDoc(s2);
-                emPost({action:'promo-create-draft', kind:'followup', name:'PROMO '+o.name+' — FOLLOW-UP', subject:s2.copy.subject, preview:s2.copy.preview, html:fuHtml, market:s2.market, excludeSegment:'XfgwNx', occasionId:o.id, occasionName:o.name, year:String(year), month:mo}).then(function(df){
+                emPost({action:'promo-create-draft', kind:'followup', name:'PROMO '+o.name+' — FOLLOW-UP', subject:s2.copy.subject, preview:s2.copy.preview, html:fuHtml, market:s2.market, excludeSegment:'XfgwNx', occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||'')}).then(function(df){
                   cb.disabled=false; cb.textContent=CBLABEL;
                   if(df&&df.ok){
                     // BOTH in Klaviyo → collapse the whole block
-                    promoDone[o.id+'|'+year]={occasionId:o.id, occasionName:o.name, year:String(year), month:mo, main:{url:mainUrl}, followup:{url:df.url}};
+                    promoDone[o.id+'|'+year]={occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||''), main:{url:mainUrl}, followup:{url:df.url}};
                     renderSent(); // add it to the green "Sent promos" cards up top
                     // drop this occasion from the pending list right away (no reload needed)
                     var chk=document.querySelector('#mpEmOccList .mpEmChk[data-oid="'+o.id+'"]'); if(chk){ var lbl=chk.closest('label'); if(lbl) lbl.parentNode.removeChild(lbl); updateStart(); }
