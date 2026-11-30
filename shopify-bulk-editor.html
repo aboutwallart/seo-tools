@@ -148,7 +148,7 @@
         <div class="header">
             <h1>🏷️ Shopify Bulk Editor</h1>
             <p>Bulk-edit <b>Collective prices</b> in one tab, and <b>other fields</b> (tags, type, weight, unit price, collections, category) in the other. With preview and undo.</p>
-            <div class="subtitle">v3.21 · NEW "Judge.me reviews matching" tab (AWA group): sets each product's A4UN variant SKU = base, cross-checked against Etsy (✓ match / △ no match / ○ not on a platform), images from both stores, blocks of 25, backup + undo · v3.20 · DC Concept now gets the dc-concepts template + description cleanup (one h1, no stray code) automatically on apply and on "Fix publishing &amp; template" (temporary fix-all tab removed after use) · v3.18 · NEW "Fix publishing &amp; template" tab (sets template home-decor-final + publishes to 6 regions + 9 channels on all Collective, additive) · "Collective items data" tab — per-product Category · Product type · Room type · Decor style (35) · Collections · Tags · Trend pages, by vendor/SKU. Auto-mark: Furniture tag by room, and Trend pages by Decor style (rest dimmed, still tickable). Vendor list shows only vendors with drafts. Tag match ignores upper/lowercase. Click a photo to enlarge · Recent runs (last 10) show their products; Undo moves them back to Drafts · Select all + count · Backup gate · Tabs grouped: AWA · Collective · General</div>
+            <div class="subtitle">v3.22 · "Fix ALL not on Etsy (→ base)" button — the ○ not-on-Etsy rows are now selectable and set to each product's base code, applied in automatic blocks of 25 with backup + undo (fixes the leftover "- A4UN SP" SKUs Kickstart found) · v3.21 · NEW "Judge.me reviews matching" tab (AWA group): sets each product's A4UN variant SKU = base, cross-checked against Etsy (✓ match / △ no match / ○ not on a platform), images from both stores, blocks of 25, backup + undo · v3.20 · DC Concept now gets the dc-concepts template + description cleanup (one h1, no stray code) automatically on apply and on "Fix publishing &amp; template" (temporary fix-all tab removed after use) · v3.18 · NEW "Fix publishing &amp; template" tab (sets template home-decor-final + publishes to 6 regions + 9 channels on all Collective, additive) · "Collective items data" tab — per-product Category · Product type · Room type · Decor style (35) · Collections · Tags · Trend pages, by vendor/SKU. Auto-mark: Furniture tag by room, and Trend pages by Decor style (rest dimmed, still tickable). Vendor list shows only vendors with drafts. Tag match ignores upper/lowercase. Click a photo to enlarge · Recent runs (last 10) show their products; Undo moves them back to Drafts · Select all + count · Backup gate · Tabs grouped: AWA · Collective · General</div>
         </div>
 
         <!-- TOP-LEVEL GROUPS (full width) -->
@@ -178,8 +178,8 @@
                     Sets each product's <b>A4UN</b> variant SKU so it matches the Etsy listing exactly — then Judge.me auto-imports the reviews.
                     <span style="color:#2e7d32; font-weight:700;">✓ green</span> = already matches ·
                     <span style="color:#c62828; font-weight:700;">△ red</span> = SKU won't match (fix it in the box) ·
-                    <span style="color:#1565c0; font-weight:700;">○ blue</span> = not on one platform.
-                    Tick rows (blocks of 25) and Apply. Back up first.
+                    <span style="color:#1565c0; font-weight:700;">○ blue</span> = not on Etsy (gets the base code).
+                    Back up first. For the blue ones, use <b>⚡ Fix ALL not on Etsy</b> to set them all at once. For green/red, tick rows and Apply.
                 </p>
                 <div id="jmVerBanner"></div>
             </div>
@@ -201,7 +201,7 @@
                     <span class="muted" style="font-weight:700; font-size:13px;">Show</span>
                     <label><input type="checkbox" id="jmFGreen" checked onchange="jmRender()"> <span style="color:#2e7d32; font-weight:700;">✓ matches</span></label>
                     <label><input type="checkbox" id="jmFRed" checked onchange="jmRender()"> <span style="color:#c62828; font-weight:700;">△ no match</span></label>
-                    <label><input type="checkbox" id="jmFBlue" onchange="jmRender()"> <span style="color:#1565c0; font-weight:700;">○ not on a platform</span></label>
+                    <label><input type="checkbox" id="jmFBlue" checked onchange="jmRender()"> <span style="color:#1565c0; font-weight:700;">○ not on a platform</span></label>
                     <span class="muted">·</span>
                     <label><input type="checkbox" id="jmHideDone" checked onchange="jmRender()"> Hide already applied</label>
                 </div>
@@ -213,7 +213,9 @@
                     <button class="btn btn-light" onclick="jmSelectBlock(25)">Select next 25</button>
                     <button class="btn btn-light" onclick="jmClearSel()">Clear selection</button>
                     <button class="btn btn-green" id="jmApplyBtn" onclick="jmApply()">✅ Apply selected</button>
+                    <button class="btn btn-primary" id="jmFixBlueBtn" onclick="jmApplyAllBlue()">⚡ Fix ALL not on Etsy (→ base)</button>
                     <span id="jmSelCount" class="muted" style="font-size:13px;"></span>
+                    <span id="jmBlueProgress" class="muted" style="font-size:13px; font-weight:700;"></span>
                 </div>
                 <div id="jmRows"></div>
                 <div id="jmMore" style="text-align:center; margin-top:12px;"></div>
@@ -1046,7 +1048,7 @@ async function jmLoad(){
     btn.disabled=false; btn.textContent='Load / refresh';
 }
 
-function jmIsDone(r){ return r.symbol!=='blue' && r.newSku && (String(r.currentSku||'').trim()===String(r.newSku||'').trim()); }
+function jmIsDone(r){ return r.newSku && (String(r.currentSku||'').trim()===String(r.newSku||'').trim()); }
 function jmFiltered(){
     var q=(document.getElementById('jmSearch').value||'').toLowerCase().trim();
     var fG=document.getElementById('jmFGreen').checked, fR=document.getElementById('jmFRed').checked, fB=document.getElementById('jmFBlue').checked, hideDone=document.getElementById('jmHideDone').checked;
@@ -1067,7 +1069,7 @@ function jmSymbolHtml(s){
 function jmThumb(u){ return u ? '<img src="'+esc(u)+'" loading="lazy" style="width:46px; height:46px; object-fit:cover; border-radius:6px; border:1px solid #e0e0e0;">' : '<span style="width:46px; height:46px; border:1px dashed #ddd; border-radius:6px; display:inline-block;"></span>'; }
 function jmRowHtml(r){
     var done=jmIsDone(r);
-    var canSel = (r.symbol==='green'||r.symbol==='red') && !!r.variantId && !done;
+    var canSel = (r.symbol==='green'||r.symbol==='red'||(r.symbol==='blue'&&r.hasA4un&&!!r.newSku)) && !!r.variantId && !done;
     var checked = JM.sel[r.variantId] ? 'checked' : '';
     var imgs='<div style="display:flex; gap:6px; align-items:center;">'+jmThumb(r.etsyImage)+'<span style="color:#aaa;">→</span>'+jmThumb(r.shopImage)+'</div>';
     var skuCell;
@@ -1077,6 +1079,9 @@ function jmRowHtml(r){
     } else if(r.symbol==='green'){
         skuCell = '<div style="font-size:12px; color:#666;">now: <span style="font-family:monospace;">'+esc(r.currentSku||'—')+'</span></div>'
             + '<div style="font-size:13px; margin-top:3px;">→ <span style="font-family:monospace; color:#2e7d32; font-weight:600;">'+esc(r.newSku)+'</span></div>';
+    } else if(r.symbol==='blue' && r.hasA4un && r.newSku && String(r.currentSku||'').trim()!==String(r.newSku||'').trim()){
+        skuCell = '<div style="font-size:12px; color:#666;">now: <span style="font-family:monospace;">'+esc(r.currentSku||'—')+'</span> <span style="color:#1565c0; font-size:11px;">(not on Etsy)</span></div>'
+            + '<div style="font-size:13px; margin-top:3px;">→ <span style="font-family:monospace; color:#1565c0; font-weight:600;">'+esc(r.newSku)+'</span> <span style="color:#888; font-size:11px;">(base)</span></div>';
     } else {
         skuCell = '<div style="font-size:12px; color:#888;">'+esc(r.note||'—')+'</div>';
     }
@@ -1101,7 +1106,7 @@ function jmRender(){
     document.getElementById('jmMore').innerHTML = (list.length>JM.shown) ? '<button class="btn btn-light" onclick="JM.shown+=50; jmRender();">Show more ('+(list.length-JM.shown)+' left)</button>' : '';
     var g=JM.rows.filter(function(r){return r.symbol==='green'&&!jmIsDone(r);}).length;
     var rd=JM.rows.filter(function(r){return r.symbol==='red'&&!jmIsDone(r);}).length;
-    var bl=JM.rows.filter(function(r){return r.symbol==='blue';}).length;
+    var bl=JM.rows.filter(function(r){return r.symbol==='blue'&&!jmIsDone(r);}).length;
     var dn=JM.rows.filter(jmIsDone).length;
     document.getElementById('jmStats').innerHTML='<b>'+JM.rows.length+'</b> products · <span style="color:#2e7d32;">✓ '+g+'</span> · <span style="color:#c62828;">△ '+rd+'</span> · <span style="color:#1565c0;">○ '+bl+'</span> · applied '+dn+' · showing '+show.length+'/'+list.length;
     jmSelCount();
@@ -1132,6 +1137,38 @@ async function jmApply(){
         showReady('Applied <b>'+(d.applied||0)+'</b> SKU change(s).'+((d.errors&&d.errors.length)?'<br><span style="color:#c62828;">Errors: '+esc(d.errors.join('; '))+'</span>':''));
     }catch(e){ alert('Apply failed: '+(e.message||e)); }
     b.disabled=false; b.textContent='✅ Apply selected';
+}
+async function jmApplyAllBlue(){
+    if(!JM.loaded){ alert('Load the list first.'); return; }
+    if(!JM.backup){ alert('Back up all A4UN SKUs first (the panel at the top).'); return; }
+    var targets=JM.rows.filter(function(r){ return r.symbol==='blue' && r.hasA4un && r.variantId && r.newSku && String(r.currentSku||'').trim()!==String(r.newSku||'').trim(); });
+    if(!targets.length){ alert('No "not on Etsy" products need fixing — they are all already on their base code.'); return; }
+    if(!confirm('Fix '+targets.length+' product(s) that are NOT on Etsy — set each A4 Unframed SKU to its base code? An undo is saved for every block of 25.')) return;
+    var btn=document.getElementById('jmFixBlueBtn'); btn.disabled=true;
+    var applyBtn=document.getElementById('jmApplyBtn'); if(applyBtn) applyBtn.disabled=true;
+    var prog=document.getElementById('jmBlueProgress');
+    var BATCH=25, done=0, failed=0, errs=[];
+    for(var i=0;i<targets.length;i+=BATCH){
+        var block=targets.slice(i,i+BATCH);
+        var items=block.map(function(r){ return { variantId:r.variantId, productId:r.productId, newSku:String(r.newSku).trim(), oldSku:r.currentSku||'' }; });
+        btn.textContent='Fixing…';
+        prog.textContent='Working: '+Math.min(i+BATCH,targets.length)+' / '+targets.length;
+        try{
+            var d=await (await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'jm-apply',items:items})})).json();
+            if(!d || !d.ok){ failed+=block.length; errs.push((d&&d.error)||'block failed'); }
+            else{
+                done+=(d.applied||block.length);
+                block.forEach(function(r){ r.currentSku=String(r.newSku).trim(); });
+                if(d.errors && d.errors.length) errs=errs.concat(d.errors);
+            }
+        }catch(e){ failed+=block.length; errs.push(String(e.message||e)); }
+        jmRender();
+    }
+    btn.disabled=false; btn.textContent='⚡ Fix ALL not on Etsy (→ base)';
+    if(applyBtn) applyBtn.disabled=false;
+    prog.textContent='';
+    jmLoadUndos(); jmRender();
+    showReady('Fixed <b>'+done+'</b> product(s) not on Etsy.'+(failed?' <span style="color:#c62828;">'+failed+' failed.</span>':'')+((errs.length)?'<br><span style="color:#c62828; font-size:12px;">'+esc(errs.slice(0,10).join('; '))+'</span>':''));
 }
 async function jmLoadUndos(){
     try{ const d=await (await fetch(API+'?action=jm-undo-list')).json(); var idx=(d&&d.undos)||[];
