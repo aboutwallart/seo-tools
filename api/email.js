@@ -1,4 +1,6 @@
 // Email Marketing — backend for the "Email Marketing" tab (Newsletters + Monthly Promos).
+// v2.0 (2026-11-30): promo-collection-products now also returns the "sku for print files" metafield (printSku)
+//   so the page can show a visual picker (image + print SKU) to choose the 4 email products. Backend version -> 3.
 // v1.9 (2026-11-30): promo records now store the COLLECTION used (so the page can warn if a style/trend was
 //   already used in the last 2 months); + action 'version' so the page can check the backend is up to date.
 // v1.8 (2026-11-13): also snapshot/repair the HERO (blog) image, not just product images — the newsletter
@@ -51,7 +53,7 @@ module.exports = async (req, res) => {
   const ANTHROPIC_KEY   = process.env.ANTHROPIC_API_KEY;
 
   // Backend version — the page checks this so it can warn Mae if only one file was uploaded.
-  const EMAIL_BACKEND_VERSION = 2;
+  const EMAIL_BACKEND_VERSION = 3;
 
   // ---- helpers ----
   async function ghGetJSON(filePath) {
@@ -1379,7 +1381,7 @@ module.exports = async (req, res) => {
       var out2 = [];
       try {
         var cd = await shopifyGraphQL(
-          'query($h:String!){ collectionByHandle(handle:$h){ products(first:30){ edges{ node{ id title handle onlineStoreUrl vendor productType featuredImage{ url } priceRangeV2{ minVariantPrice{ amount currencyCode } } variants(first:1){ edges{ node{ sku } } } images(first:10){ edges{ node{ url altText } } } } } } } }',
+          'query($h:String!){ collectionByHandle(handle:$h){ products(first:30){ edges{ node{ id title handle onlineStoreUrl vendor productType featuredImage{ url } priceRangeV2{ minVariantPrice{ amount currencyCode } } variants(first:1){ edges{ node{ sku } } } printsku:metafield(namespace:"custom",key:"sku_for_print_files"){ value } images(first:10){ edges{ node{ url altText } } } } } } } }',
           { h: handle }
         );
         var ed = (cd && cd.collectionByHandle && cd.collectionByHandle.products && cd.collectionByHandle.products.edges) || [];
@@ -1390,10 +1392,11 @@ module.exports = async (req, res) => {
           if (!imgs.length && pn.featuredImage) imgs = [retinaImg(pn.featuredImage.url, 800)];
           var cur2 = pn.priceRangeV2 && pn.priceRangeV2.minVariantPrice;
           var sku2 = ''; try { sku2 = pn.variants.edges[0].node.sku || ''; } catch (e) {}
+          var printSku2 = (pn.printsku && pn.printsku.value) ? String(pn.printsku.value) : '';
           out2.push({
             gid: pn.id, title: pn.title, handle: pn.handle,
             url: pn.onlineStoreUrl || (PROMO_SITE + '/products/' + pn.handle),
-            sku: sku2, productType: pn.productType || pn.vendor || '',
+            sku: sku2, printSku: printSku2, productType: pn.productType || pn.vendor || '',
             price: cur2 ? Number(cur2.amount).toFixed(0) : '',
             images: imgs
           });
