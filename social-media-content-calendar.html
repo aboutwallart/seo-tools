@@ -211,7 +211,7 @@
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.85 · 30 Nov 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.86 · 30 Nov 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -4171,7 +4171,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
   mSel.addEventListener('change', renderOcc);
 
   // Multi-file guard: this page needs api/email.js v2+ (collection stored per promo). Warn if only the page was uploaded.
-  var MP_NEEDS_BACKEND=2;
+  var MP_NEEDS_BACKEND=3;
   fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'version'})})
     .then(function(r){return r.json();}).then(function(d){
       var w=document.getElementById('mpBackendWarn'); if(!w) return;
@@ -4599,12 +4599,51 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
       }
     }).catch(function(){});
   }
+  // ---- visual picker: show the collection's products (image + "sku for print files") so Mae clicks 4 for the email ----
+  function renderProductGrid(s){
+    var box=document.getElementById('pgrid-'+s.uid); if(!box) return;
+    var prods=s._heroProds||[];
+    if(!prods.length){ box.innerHTML='<div class="nlhint">Load a collection above to choose products.</div>'; return; }
+    if(!s._pgridSel) s._pgridSel=[];
+    box.innerHTML=prods.map(function(p){
+      var gid=p.gid||p.handle;
+      var pos=s._pgridSel.indexOf(gid), selected=pos>=0;
+      var img=(p.images&&p.images[0])||'';
+      var sku=p.printSku||p.sku||'';
+      var badge=selected?('<div style="position:absolute;top:4px;left:4px;background:#0F6E56;color:#fff;font-size:12px;font-weight:800;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;">'+(pos+1)+'</div>'):'';
+      return '<div class="pgcard-'+s.uid+'" data-gid="'+esc(gid)+'" style="position:relative;width:120px;cursor:pointer;border:2px solid '+(selected?'#0F6E56':'#e4e4e7')+';border-radius:10px;padding:6px;background:#fff;">'
+        +badge
+        +'<img src="'+esc(img)+'" alt="'+esc(p.title||'')+'" style="width:100%;height:90px;object-fit:cover;border-radius:6px;display:block;background:#faf7f2;">'
+        +'<div style="font-size:10.5px;font-family:monospace;color:#333;margin-top:4px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(sku||'—')+'</div>'
+        +'<div style="font-size:10px;color:#888;line-height:1.25;max-height:26px;overflow:hidden;">'+esc(p.title||'')+'</div>'
+      +'</div>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.pgcard-'+s.uid), function(c){
+      c.addEventListener('click', function(){
+        var gid=c.getAttribute('data-gid'), i=s._pgridSel.indexOf(gid), m=document.getElementById('pgridm-'+s.uid);
+        if(i>=0){ s._pgridSel.splice(i,1); }
+        else { if(s._pgridSel.length>=4){ if(m){ m.style.color='#b00'; m.textContent='You can pick 4. Unclick one first.'; } return; } s._pgridSel.push(gid); }
+        renderProductGrid(s);
+        var b=document.getElementById('pgridb-'+s.uid); if(b){ b.disabled=!s._pgridSel.length; b.textContent='Use these '+s._pgridSel.length+' in the email'; }
+        if(m && i>=0) m.textContent='';
+      });
+    });
+  }
+  // load a collection's products into the grid (used on write for the default collection)
+  function loadCollForPicking(s, handle){
+    if(!handle) return;
+    emPost({action:'promo-collection-products', handle:handle}).then(function(d){
+      s._heroProds=(d&&d.ok&&Array.isArray(d.products))?d.products:[]; renderProductGrid(s);
+    }).catch(function(){});
+  }
   function loadHeroProducts(s){
     var handle=(document.getElementById('hcol-'+s.uid).value||'').trim(); if(!handle) return;
+    s._pgridSel=[]; // a new collection -> clear the picked products
     var box=document.getElementById('hr-'+s.uid); box.innerHTML='<div class="nlhint">Loading products from “'+esc(handle)+'”…</div>';
     emPost({action:'promo-collection-products', handle:handle}).then(function(d){
       var prods=(d&&d.ok&&Array.isArray(d.products))?d.products:[];
-      s._heroProds=prods; renderHeroRows(s, prods);
+      s._heroProds=prods; renderHeroRows(s, prods); renderProductGrid(s);
+      var b=document.getElementById('pgridb-'+s.uid); if(b){ b.disabled=true; b.textContent='Use these 4 in the email'; }
     }).catch(function(){ box.innerHTML='<div class="nlhint" style="color:#b00;">Could not load the collection.</div>'; });
     // the collection chosen for the hero also becomes the collection for the 4 email products
     useCollectionForEmail(s, handle);
@@ -4771,9 +4810,16 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
               +'</div>'
               +'<div id="plabel-'+uid+'" style="margin-top:6px;font-size:12px;color:#555;">'+ (s.products.length? (s.products.length+' best-selling products loaded into the email from <b>'+esc(s.emailCollection||(o.collections&&o.collections[0])||'')+'</b>') : 'No products found — check the collection handle.') +'</div>'
               +'<div id="hcolwarn-'+uid+'" style="font-size:12px;color:#B45309;margin-top:4px;font-weight:600;"></div>'
-              // OPTIONAL: choose your own 4 products by SKU (any collection), instead of the collection best-sellers
+              // Visual picker: click 4 products from the collection you loaded above (image + sku for print files)
               +'<div style="margin-top:8px;padding:10px;border:1px solid #eee;border-radius:8px;background:#fafafa;">'
-                +'<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px;">Or pick your own 4 products by SKU (any collection)</div>'
+                +'<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px;">Pick 4 products from the collection — click the ones you want in the email</div>'
+                +'<div id="pgrid-'+uid+'" style="display:flex;flex-wrap:wrap;gap:8px;max-height:360px;overflow:auto;"><div class="nlhint">Load a collection above to choose products.</div></div>'
+                +'<button id="pgridb-'+uid+'" type="button" class="nlbtn" style="background:#0F6E56;margin-top:8px;" disabled>Use these 4 in the email</button>'
+                +'<div id="pgridm-'+uid+'" style="font-size:12px;margin-top:4px;"></div>'
+              +'</div>'
+              // OPTIONAL fallback: type the SKUs by hand (any collection)
+              +'<div style="margin-top:8px;padding:10px;border:1px solid #eee;border-radius:8px;background:#fafafa;">'
+                +'<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px;">Or type the SKUs by hand (any collection)</div>'
                 +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'
                   +'<input id="psku1-'+uid+'" placeholder="SKU 1" style="flex:1;min-width:110px;padding:7px;border:1px solid #ddd;border-radius:6px;font-size:12px;">'
                   +'<input id="psku2-'+uid+'" placeholder="SKU 2" style="flex:1;min-width:110px;padding:7px;border:1px solid #ddd;border-radius:6px;font-size:12px;">'
@@ -4917,6 +4963,19 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
           document.getElementById('hfile-'+uid).addEventListener('change', function(e){ var f=e.target.files&&e.target.files[0]; if(f) uploadHero(s,f); });
           document.getElementById('hero-'+uid).addEventListener('input', function(){ readPromoEmail(s); s.hero=this.value.trim(); refreshPreview(s); });
           showCollWarn(s, s.emailCollection); // warn right away if the default collection was used in the last 2 months
+          loadCollForPicking(s, s.emailCollection); // fill the visual product picker with the default collection
+          // Use the 4 (or fewer) products Mae clicked in the grid as the email products
+          document.getElementById('pgridb-'+uid).addEventListener('click', function(){
+            var sel=(s._pgridSel||[]), m=document.getElementById('pgridm-'+uid);
+            if(!sel.length){ if(m){ m.style.color='#b00'; m.textContent='Click at least one product first.'; } return; }
+            var byGid={}; (s._heroProds||[]).forEach(function(p){ byGid[p.gid||p.handle]=p; });
+            var picked=sel.map(function(g){ var p=byGid[g]; if(!p) return null;
+              return { title:p.title, handle:p.handle, url:p.url, image:(p.images&&p.images[0])||'', alt:p.title, price:(p.price?('£'+p.price):''), sku:(p.printSku||p.sku||'') };
+            }).filter(Boolean);
+            if(!picked.length){ if(m){ m.style.color='#b00'; m.textContent='Could not read those products — try again.'; } return; }
+            readPromoEmail(s); s.products=picked; refreshPreview(s);
+            if(m){ m.style.color='#0F6E56'; m.textContent='Loaded '+picked.length+' product'+(picked.length>1?'s':'')+' into the email.'; }
+          });
           // O: spelling & grammar check (same as newsletters)
           document.getElementById('ck-'+uid).addEventListener('click', function(){
             pull(); var cb=this; cb.disabled=true; var o2=cb.textContent; cb.textContent='Checking…';
