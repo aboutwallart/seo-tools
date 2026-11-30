@@ -1,4 +1,6 @@
 // Email Marketing — backend for the "Email Marketing" tab (Newsletters + Monthly Promos).
+// v1.9 (2026-11-30): promo records now store the COLLECTION used (so the page can warn if a style/trend was
+//   already used in the last 2 months); + action 'version' so the page can check the backend is up to date.
 // v1.8 (2026-11-13): also snapshot/repair the HERO (blog) image, not just product images — the newsletter
 //   header image broke the same way. Both the repair action and creation now handle /blogs/ hero images.
 // v1.7 (2026-11-13): NEW campaigns now snapshot product images to stable Shopify Files copies at creation
@@ -47,6 +49,9 @@ module.exports = async (req, res) => {
   const SHOPIFY_DOMAIN  = process.env.SHOPIFY_STORE_DOMAIN;
   const SHOPIFY_TOKEN   = process.env.SHOPIFY_ACCESS_TOKEN;
   const ANTHROPIC_KEY   = process.env.ANTHROPIC_API_KEY;
+
+  // Backend version — the page checks this so it can warn Mae if only one file was uploaded.
+  const EMAIL_BACKEND_VERSION = 2;
 
   // ---- helpers ----
   async function ghGetJSON(filePath) {
@@ -1490,14 +1495,16 @@ module.exports = async (req, res) => {
         var pOid = (body.occasionId || '').toString();
         var pYear = (body.year || '').toString();
         var pMonth = (body.month || '').toString();
+        var pColl = (body.collection || '').toString();
         if (pOid && pYear) {
           var pf = await ghReadFile(PROMOS_FILE);
           var plist = Array.isArray(pf.json) ? pf.json : [];
           var pidx = -1;
           for (var pi = 0; pi < plist.length; pi++) { if (String(plist[pi].occasionId) === pOid && String(plist[pi].year) === pYear) { pidx = pi; break; } }
-          if (pidx < 0) { plist.push({ occasionId: pOid, occasionName: (body.occasionName || '').toString(), year: pYear, month: pMonth, main: null, followup: null }); pidx = plist.length - 1; }
+          if (pidx < 0) { plist.push({ occasionId: pOid, occasionName: (body.occasionName || '').toString(), year: pYear, month: pMonth, collection: pColl, main: null, followup: null }); pidx = plist.length - 1; }
           plist[pidx][pKind] = { campaignId: campId, url: campUrl, sentAt: new Date().toISOString() };
           if (pMonth && !plist[pidx].month) plist[pidx].month = pMonth;
+          if (pColl) plist[pidx].collection = pColl; // the style/trend collection used (for the "already used" warning)
           await ghWriteFile(PROMOS_FILE, plist, pf.sha, 'Promo ' + pKind + ' in Klaviyo — ' + pOid + ' ' + pYear);
           if (plist[pidx].main && plist[pidx].followup && pMonth) {
             var bf = await ghReadFile(BOARD_FILE);
@@ -1511,6 +1518,12 @@ module.exports = async (req, res) => {
       } catch (e) {}
 
       res.status(200).json({ ok: true, campaignId: campId, url: campUrl });
+      return;
+    }
+
+    // ---- backend version (the page warns Mae if this file wasn't uploaded with the page) ----
+    if (action === 'version') {
+      res.status(200).json({ ok: true, version: EMAIL_BACKEND_VERSION });
       return;
     }
 
