@@ -211,7 +211,7 @@
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.86 · 30 Nov 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.87 · 1 Dec 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -4171,7 +4171,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
   mSel.addEventListener('change', renderOcc);
 
   // Multi-file guard: this page needs api/email.js v2+ (collection stored per promo). Warn if only the page was uploaded.
-  var MP_NEEDS_BACKEND=3;
+  var MP_NEEDS_BACKEND=4;
   fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'version'})})
     .then(function(r){return r.json();}).then(function(d){
       var w=document.getElementById('mpBackendWarn'); if(!w) return;
@@ -4723,6 +4723,27 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     chosen.forEach(function(o,idx){ buildPromoCard(o,idx,year,wrap); });
   });
 
+  // ---- Audience dropdowns: default pre-selected (market), Mae can change it. Groups come live from Klaviyo. ----
+  var SEG_FE={ UK:'WGvbF3', US:'Y3x3by', ALL:'VeaNX2', GENERAL:'VeaNX2', ISLAMIC:'Xypmb6' };
+  var EXCL_FOLLOWUP_DEFAULT='XfgwNx'; // "purchased in the last 3 days"
+  function loadSegments(s){
+    var sendSel=document.getElementById('sendseg-'+s.uid), exclSel=document.getElementById('exclseg-'+s.uid), msg=document.getElementById('segmsg-'+s.uid);
+    if(!sendSel) return;
+    sendSel.addEventListener('change', function(){ s.sendSeg=this.value; });
+    exclSel.addEventListener('change', function(){ s.exclSeg=this.value; });
+    emPost({action:'promo-segments'}).then(function(d){
+      var list=(d&&d.ok&&Array.isArray(d.segments))?d.segments:[];
+      if(!list.length){ sendSel.innerHTML='<option value="">(could not load groups)</option>'; exclSel.innerHTML='<option value="">(none)</option>'; if(msg) msg.textContent='Could not load the groups from Klaviyo — try again.'; return; }
+      var opts=list.map(function(g){ return '<option value="'+esc(g.id)+'">'+esc(g.name)+(g.type==='list'?' (list)':'')+'</option>'; }).join('');
+      sendSel.innerHTML=opts;
+      exclSel.innerHTML='<option value="">(none)</option>'+opts;
+      var defSend=SEG_FE[(s.market||'ALL').toUpperCase()]||'VeaNX2';
+      if(list.some(function(g){return g.id===defSend;})){ sendSel.value=defSend; if(msg) msg.textContent=''; }
+      else { sendSel.selectedIndex=0; if(msg) msg.textContent='⚠ The automatic group for this promo no longer exists — pick the right one above.'; }
+      if(list.some(function(g){return g.id===EXCL_FOLLOWUP_DEFAULT;})) exclSel.value=EXCL_FOLLOWUP_DEFAULT; else exclSel.value='';
+      s.sendSeg=sendSel.value; s.exclSeg=exclSel.value;
+    }).catch(function(){ if(msg) msg.textContent='Could not load the groups from Klaviyo — try again.'; });
+  }
   function buildPromoCard(o, idx, year, wrap){
       var uid='p'+idx+'_'+Math.random().toString(36).slice(2,7);
       var dts=computeDates(o,year);
@@ -4748,8 +4769,18 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
           +'<button id="w-'+uid+'" class="nlbtn" type="button">✍️ Write the promo</button>'
         +'</div>'
         +'<div id="dscmsg-'+uid+'" style="font-size:12.5px;margin:-2px 0 6px;"></div>'
+        // Audience — default is set automatically; Mae can change it if the default is wrong (e.g. a group that no longer exists)
+        +'<div style="margin:8px 0;padding:10px;border:1px solid #eee;border-radius:8px;background:#fafafa;">'
+          +'<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px;">Audience — the default is set. Only change it if the one shown is wrong.</div>'
+          +'<div style="display:flex;gap:10px;flex-wrap:wrap;">'
+            +'<label style="font-size:12px;color:#555;flex:1;min-width:220px;">Send to<br><select id="sendseg-'+uid+'" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:6px;"><option>Loading groups…</option></select></label>'
+            +'<label style="font-size:12px;color:#555;flex:1;min-width:220px;">Follow-up — don\'t send to<br><select id="exclseg-'+uid+'" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:6px;"><option>Loading…</option></select></label>'
+          +'</div>'
+          +'<div id="segmsg-'+uid+'" style="font-size:12px;color:#B45309;margin-top:4px;font-weight:600;"></div>'
+        +'</div>'
         +'<div id="body-'+uid+'"></div>';
       wrap.appendChild(card);
+      loadSegments(s); // fill the Send to / Don't send to dropdowns from Klaviyo, with the default pre-selected
 
       // keep code auto unless Mae edits it; keep valid = send + 7 unless she overrides
       document.getElementById('d-'+uid).addEventListener('input', function(){ if(!s.codeEdited){ document.getElementById('c-'+uid).value=autoCode(o,(this.value||'15')); } });
@@ -5009,6 +5040,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
             var rr=document.getElementById('res-'+uid);
             if(!s.approved){ rr.innerHTML='<span style="color:#b00;">Approve the main first.</span>'; return; }
             if(!s2.approved){ rr.innerHTML='<span style="color:#b00;">Approve the follow-up first.</span>'; return; }
+            if(!s.sendSeg){ rr.innerHTML='<span style="color:#b00;">Pick a group in "Send to" (above) first.</span>'; return; }
             var curCode=(document.getElementById('c-'+uid).value||'').toUpperCase();
             var cb=this; cb.disabled=true; cb.textContent='Checking discount…';
             // SAFETY GATE: verify the discount REALLY exists in Shopify (read-back) before creating anything.
@@ -5019,14 +5051,14 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
               cb.textContent='Creating main…'; pull();
               var omo=monthOf(o); var mo=year+'-'+(omo<10?'0':'')+omo; // the occasion's month (not the earlier send month)
               var mainHtml=buildPromoFullDoc(s);
-              emPost({action:'promo-create-draft', kind:'main', name:'PROMO '+o.name, subject:s.copy.subject, preview:s.copy.preview, html:mainHtml, market:s.market, occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||'')}).then(function(dm){
+              emPost({action:'promo-create-draft', kind:'main', name:'PROMO '+o.name, subject:s.copy.subject, preview:s.copy.preview, html:mainHtml, market:s.market, includeSegment:(s.sendSeg||''), occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||'')}).then(function(dm){
                 if(!dm||!dm.ok){ cb.disabled=false; cb.textContent=CBLABEL; rr.innerHTML='<span style="color:#b00;">Main draft failed: '+esc((dm&&dm.error)||'error')+'.</span><br>Nothing was created — press the button to try the whole block again.'; return; }
                 var mainUrl=dm.url;
                 // 2) create the FOLLOW-UP draft
                 cb.textContent='Creating follow-up…'; pullFollowup();
                 s2.sendDate=isoAdd((document.getElementById('sd-'+uid).value||s.sendDate),3);
                 var fuHtml=buildPromoFullDoc(s2);
-                emPost({action:'promo-create-draft', kind:'followup', name:'PROMO '+o.name+' — FOLLOW-UP', subject:s2.copy.subject, preview:s2.copy.preview, html:fuHtml, market:s2.market, excludeSegment:'XfgwNx', occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||'')}).then(function(df){
+                emPost({action:'promo-create-draft', kind:'followup', name:'PROMO '+o.name+' — FOLLOW-UP', subject:s2.copy.subject, preview:s2.copy.preview, html:fuHtml, market:s2.market, includeSegment:(s.sendSeg||''), excludeSegment:(s.exclSeg||''), occasionId:o.id, occasionName:o.name, year:String(year), month:mo, collection:(s.emailCollection||'')}).then(function(df){
                   cb.disabled=false; cb.textContent=CBLABEL;
                   if(df&&df.ok){
                     // BOTH in Klaviyo → collapse the whole block
