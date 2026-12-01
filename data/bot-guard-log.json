@@ -1,5 +1,21 @@
 [
   {
+    "at": "2026-12-01T09:00:18.232Z",
+    "label": "2026-12-01 day",
+    "segmentName": "Suspected bots 2026-12-01 day",
+    "segmentId": "XQBSwN",
+    "since": "2026-11-30T19:00:18.232Z",
+    "found": 0,
+    "isBurst": false,
+    "addedToWatch": 0,
+    "confirmedFromWatch": 2,
+    "released": 0,
+    "suppressed": 2,
+    "watchlist": 8,
+    "action": "suppressed",
+    "errors": []
+  },
+  {
     "at": "2026-11-30T21:00:35.495Z",
     "label": "2026-11-30 night",
     "since": "2026-11-30T07:00:35.495Z",
