@@ -1,4 +1,7 @@
 // Email Marketing — backend for the "Email Marketing" tab (Newsletters + Monthly Promos).
+// v2.2 (2026-12-01): promo-create-draft NEVER blocks on the audience now — if the group is invalid it creates the
+//   draft empty (or a general fallback) and returns audienceWarning so Mae sets it in Klaviyo. promo-segments made
+//   robust (no fields/page params that failed) and reports a warn.
 // v2.1 (2026-12-01): + action 'promo-segments' (lists Klaviyo segments + lists live) and promo-create-draft now
 //   accepts an 'includeSegment' override so Mae can pick the "Send to" group by hand. Backend version -> 4.
 // v2.0 (2026-11-30): promo-collection-products now also returns the "sku for print files" metafield (printSku)
@@ -1473,8 +1476,12 @@ module.exports = async (req, res) => {
       var name = (body.name || subject || 'PROMO').toString().slice(0, 120);
       if (!subject || !html) { res.status(400).json({ ok: false, error: 'subject and html required' }); return; }
       var SEG = { UK: 'WGvbF3', US: 'Y3x3by', ALL: 'VeaNX2', GENERAL: 'VeaNX2', ISLAMIC: 'Xypmb6' };
-      // Mae can override the "Send to" group by hand (page dropdown). Falls back to the market default.
-      var seg = (body.includeSegment || '').toString().trim() || SEG[(body.market || 'ALL').toString().toUpperCase()] || 'VeaNX2';
+      // Audience: use Mae's picked group, else the market default. If that group is invalid (e.g. a deleted
+      // segment), the draft is STILL created (empty, or a general fallback) so she is NEVER blocked — she sets
+      // the right group in Klaviyo when scheduling.
+      var chosenSeg = (body.includeSegment || '').toString().trim();
+      var marketSeg = SEG[(body.market || 'ALL').toString().toUpperCase()] || '';
+      var intendedSeg = chosenSeg || marketSeg;
       // "Don't send to" — one OR several segments (comma-separated), e.g. UK + recent buyers. De-duped.
       var exclSeen = {}, excluded = [];
       (body.excludeSegment || '').toString().split(',').forEach(function (x) { var s = x.trim(); if (s && !exclSeen[s]) { exclSeen[s] = 1; excluded.push(s); } });
@@ -1485,9 +1492,26 @@ module.exports = async (req, res) => {
       var tR = await kvpJson(await kvp('/api/templates/', 'POST', { data: { type: 'template', attributes: { name: name + ' (tool)', editor_type: 'CODE', html: html } } }));
       if (!tR.ok || !tR.json || !tR.json.data) { res.status(502).json({ ok: false, error: 'Template create failed (' + tR.status + '): ' + (tR.text || '').slice(0, 250) }); return; }
       var tId = tR.json.data.id;
-      var campP = { data: { type: 'campaign', attributes: { name: name, audiences: (excluded.length ? { included: [seg], excluded: excluded } : { included: [seg] }), tracking_options: { add_tracking_params: true, is_tracking_opens: true, is_tracking_clicks: true }, 'campaign-messages': { data: [ { type: 'campaign-message', attributes: { channel: 'email', label: name, content: { subject: subject, preview_text: preview, from_email: 'info@aboutwallart.com', from_label: 'Mae from About Wall Art' } } } ] } } } };
-      var cR = await kvpJson(await kvp('/api/campaigns/', 'POST', campP));
-      if (!cR.ok || !cR.json || !cR.json.data) { res.status(502).json({ ok: false, error: 'Campaign create failed (' + cR.status + '): ' + (cR.text || '').slice(0, 300) }); return; }
+      // build the campaign payload for a given audience segment ('' = no audience → Mae sets it in Klaviyo)
+      function campPayloadFor(segId) {
+        var attrs = { name: name, tracking_options: { add_tracking_params: true, is_tracking_opens: true, is_tracking_clicks: true }, 'campaign-messages': { data: [ { type: 'campaign-message', attributes: { channel: 'email', label: name, content: { subject: subject, preview_text: preview, from_email: 'info@aboutwallart.com', from_label: 'Mae from About Wall Art' } } } ] } };
+        if (segId) attrs.audiences = (excluded.length ? { included: [segId], excluded: excluded } : { included: [segId] });
+        return { data: { type: 'campaign', attributes: attrs } };
+      }
+      // try the intended group first; if it fails (deleted segment, etc.), fall back to an empty draft, then a
+      // general audience — so a draft is ALWAYS created and Mae is never blocked.
+      var audTries = [];
+      function addAud(v) { if (audTries.indexOf(v) < 0) audTries.push(v); }
+      if (intendedSeg) addAud(intendedSeg);
+      addAud('');        // empty draft — set the audience in Klaviyo
+      addAud('VeaNX2');  // last-resort general audience
+      var cR = null, usedSeg = null;
+      for (var ati = 0; ati < audTries.length; ati++) {
+        cR = await kvpJson(await kvp('/api/campaigns/', 'POST', campPayloadFor(audTries[ati])));
+        if (cR.ok && cR.json && cR.json.data) { usedSeg = audTries[ati]; break; }
+      }
+      if (!cR || !cR.ok || !cR.json || !cR.json.data) { res.status(502).json({ ok: false, error: 'Campaign create failed (' + (cR && cR.status) + '): ' + ((cR && cR.text) || '').slice(0, 300) }); return; }
+      var audienceWarning = (usedSeg !== intendedSeg) ? 'The group could not be set automatically — the draft was created without it. Set the audience in Klaviyo before scheduling.' : '';
       var campId = cR.json.data.id, mId = null; try { mId = cR.json.data.relationships['campaign-messages'].data[0].id; } catch (e) {}
       if (!mId) { res.status(502).json({ ok: false, error: 'Campaign created but no message id', campaignId: campId }); return; }
       var aR = await kvpJson(await kvp('/api/campaign-message-assign-template/', 'POST', { data: { type: 'campaign-message', id: mId, relationships: { template: { data: { type: 'template', id: tId } } } } }));
@@ -1523,7 +1547,7 @@ module.exports = async (req, res) => {
         }
       } catch (e) {}
 
-      res.status(200).json({ ok: true, campaignId: campId, url: campUrl });
+      res.status(200).json({ ok: true, campaignId: campId, url: campUrl, audienceWarning: audienceWarning });
       return;
     }
 
@@ -1539,27 +1563,22 @@ module.exports = async (req, res) => {
       if (!SK) { res.status(500).json({ ok: false, error: 'KLAVIYO_KEY not configured on the server' }); return; }
       var SREV = '2024-10-15';
       function skGet(path) { return fetch('https://a.klaviyo.com' + path, { headers: { 'Authorization': 'Klaviyo-API-Key ' + SK, 'revision': SREV, 'accept': 'application/vnd.api+json' } }); }
-      var groups = [];
-      try {
-        var segUrl = '/api/segments/?fields[segment]=name&page[size]=100', segPages = 0;
-        while (segUrl && segPages < 15) {
-          segPages++;
-          var sr = await skGet(segUrl); var st = await sr.text(); var sj = null; try { sj = JSON.parse(st); } catch (e) {}
-          if (!sr.ok || !sj) break;
-          (sj.data || []).forEach(function (x) { groups.push({ id: x.id, name: (x.attributes && x.attributes.name) || x.id, type: 'segment' }); });
-          segUrl = (sj.links && sj.links.next) ? sj.links.next.replace('https://a.klaviyo.com', '') : null;
+      var groups = [], segWarn = '';
+      async function pullGroups(kind, startPath) {
+        var url = startPath, pages = 0;
+        while (url && pages < 20) {
+          pages++;
+          var r = await skGet(url); var t = await r.text(); var j = null; try { j = JSON.parse(t); } catch (e) {}
+          if (!r.ok) { segWarn = kind + ' ' + r.status + ': ' + (t || '').slice(0, 150); return; }
+          if (!j) return;
+          (j.data || []).forEach(function (x) { groups.push({ id: x.id, name: (x.attributes && x.attributes.name) || x.id, type: kind }); });
+          url = (j.links && j.links.next) ? j.links.next.replace('https://a.klaviyo.com', '') : null;
         }
-        var listUrl = '/api/lists/?fields[list]=name&page[size]=100', listPages = 0;
-        while (listUrl && listPages < 15) {
-          listPages++;
-          var lr = await skGet(listUrl); var lt = await lr.text(); var lj = null; try { lj = JSON.parse(lt); } catch (e) {}
-          if (!lr.ok || !lj) break;
-          (lj.data || []).forEach(function (x) { groups.push({ id: x.id, name: (x.attributes && x.attributes.name) || x.id, type: 'list' }); });
-          listUrl = (lj.links && lj.links.next) ? lj.links.next.replace('https://a.klaviyo.com', '') : null;
-        }
-      } catch (e) { res.status(502).json({ ok: false, error: 'Could not load groups from Klaviyo: ' + (e.message || e) }); return; }
+      }
+      try { await pullGroups('segment', '/api/segments/'); await pullGroups('list', '/api/lists/'); }
+      catch (e) { segWarn = 'exception: ' + (e.message || e); }
       groups.sort(function (a, b) { return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()); });
-      res.status(200).json({ ok: true, segments: groups });
+      res.status(200).json({ ok: true, segments: groups, warn: segWarn });
       return;
     }
 
