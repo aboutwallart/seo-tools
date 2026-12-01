@@ -211,7 +211,7 @@
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.87 · 1 Dec 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.88 · 1 Dec 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -4733,16 +4733,17 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     exclSel.addEventListener('change', function(){ s.exclSeg=this.value; });
     emPost({action:'promo-segments'}).then(function(d){
       var list=(d&&d.ok&&Array.isArray(d.segments))?d.segments:[];
-      if(!list.length){ sendSel.innerHTML='<option value="">(could not load groups)</option>'; exclSel.innerHTML='<option value="">(none)</option>'; if(msg) msg.textContent='Could not load the groups from Klaviyo — try again.'; return; }
+      // If the list can't load, it's FINE — you can create the draft anyway and set the group in Klaviyo.
+      if(!list.length){ sendSel.innerHTML='<option value="">(set the group in Klaviyo)</option>'; exclSel.innerHTML='<option value="">(none)</option>'; s.sendSeg=''; s.exclSeg=''; if(msg) msg.textContent='Couldn’t load the groups — no problem, create the draft and set the audience in Klaviyo.'; return; }
       var opts=list.map(function(g){ return '<option value="'+esc(g.id)+'">'+esc(g.name)+(g.type==='list'?' (list)':'')+'</option>'; }).join('');
-      sendSel.innerHTML=opts;
+      sendSel.innerHTML='<option value="">(set the group in Klaviyo)</option>'+opts;
       exclSel.innerHTML='<option value="">(none)</option>'+opts;
       var defSend=SEG_FE[(s.market||'ALL').toUpperCase()]||'VeaNX2';
       if(list.some(function(g){return g.id===defSend;})){ sendSel.value=defSend; if(msg) msg.textContent=''; }
-      else { sendSel.selectedIndex=0; if(msg) msg.textContent='⚠ The automatic group for this promo no longer exists — pick the right one above.'; }
+      else { sendSel.value=''; if(msg) msg.textContent='The automatic group for this promo isn’t available — pick one, or leave it and set it in Klaviyo.'; }
       if(list.some(function(g){return g.id===EXCL_FOLLOWUP_DEFAULT;})) exclSel.value=EXCL_FOLLOWUP_DEFAULT; else exclSel.value='';
       s.sendSeg=sendSel.value; s.exclSeg=exclSel.value;
-    }).catch(function(){ if(msg) msg.textContent='Could not load the groups from Klaviyo — try again.'; });
+    }).catch(function(){ sendSel.innerHTML='<option value="">(set the group in Klaviyo)</option>'; exclSel.innerHTML='<option value="">(none)</option>'; s.sendSeg=''; s.exclSeg=''; if(msg) msg.textContent='Couldn’t load the groups — no problem, create the draft and set the audience in Klaviyo.'; });
   }
   function buildPromoCard(o, idx, year, wrap){
       var uid='p'+idx+'_'+Math.random().toString(36).slice(2,7);
@@ -5040,7 +5041,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
             var rr=document.getElementById('res-'+uid);
             if(!s.approved){ rr.innerHTML='<span style="color:#b00;">Approve the main first.</span>'; return; }
             if(!s2.approved){ rr.innerHTML='<span style="color:#b00;">Approve the follow-up first.</span>'; return; }
-            if(!s.sendSeg){ rr.innerHTML='<span style="color:#b00;">Pick a group in "Send to" (above) first.</span>'; return; }
+            // Audience is OPTIONAL — if it's empty or the group is invalid, the draft is still created and you set the group in Klaviyo. Never blocks.
             var curCode=(document.getElementById('c-'+uid).value||'').toUpperCase();
             var cb=this; cb.disabled=true; cb.textContent='Checking discount…';
             // SAFETY GATE: verify the discount REALLY exists in Shopify (read-back) before creating anything.
@@ -5066,10 +5067,12 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
                     renderSent(); // add it to the green "Sent promos" cards up top
                     // drop this occasion from the pending list right away (no reload needed)
                     var chk=document.querySelector('#mpEmOccList .mpEmChk[data-oid="'+o.id+'"]'); if(chk){ var lbl=chk.closest('label'); if(lbl) lbl.parentNode.removeChild(lbl); updateStart(); }
+                    var _audWarn=(dm&&dm.audienceWarning)||(df&&df.audienceWarning)||'';
                     card.innerHTML='<div class="nlhd">✓ '+esc(o.name)+' — both emails in Klaviyo</div>'
+                      +(_audWarn?('<div style="background:#FEF3C7;border:1px solid #F59E0B;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:12.5px;color:#92400E;font-weight:600;">⚠ Set the audience in Klaviyo before scheduling — the group couldn’t be set automatically.</div>'):'')
                       +'<div style="font-size:12.5px;color:#555;margin-top:8px;line-height:1.6;">'
                         +'<b>Main:</b> <a href="'+esc(mainUrl)+'" target="_blank">open in Klaviyo ↗</a> — schedule for <b>'+esc(fmtNice(s.sendDate)||'the send date')+'</b><br>'
-                        +'<b>Follow-up:</b> <a href="'+esc(df.url)+'" target="_blank">open in Klaviyo ↗</a> — schedule for <b>'+esc(fmtNice(s2.sendDate)||'3 days later')+'</b> (same market, <b>minus buyers of the last 3 days</b>)'
+                        +'<b>Follow-up:</b> <a href="'+esc(df.url)+'" target="_blank">open in Klaviyo ↗</a> — schedule for <b>'+esc(fmtNice(s2.sendDate)||'3 days later')+'</b> (minus buyers of the last 3 days, if that group was set)'
                       +'</div>';
                   } else {
                     // main OK, follow-up FAILED → tell her exactly what to delete, keep the button so she can resend the whole block
