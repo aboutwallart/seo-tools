@@ -1,4 +1,6 @@
 // Email Marketing — backend for the "Email Marketing" tab (Newsletters + Monthly Promos).
+// v2.1 (2026-12-01): + action 'promo-segments' (lists Klaviyo segments + lists live) and promo-create-draft now
+//   accepts an 'includeSegment' override so Mae can pick the "Send to" group by hand. Backend version -> 4.
 // v2.0 (2026-11-30): promo-collection-products now also returns the "sku for print files" metafield (printSku)
 //   so the page can show a visual picker (image + print SKU) to choose the 4 email products. Backend version -> 3.
 // v1.9 (2026-11-30): promo records now store the COLLECTION used (so the page can warn if a style/trend was
@@ -53,7 +55,7 @@ module.exports = async (req, res) => {
   const ANTHROPIC_KEY   = process.env.ANTHROPIC_API_KEY;
 
   // Backend version — the page checks this so it can warn Mae if only one file was uploaded.
-  const EMAIL_BACKEND_VERSION = 3;
+  const EMAIL_BACKEND_VERSION = 4;
 
   // ---- helpers ----
   async function ghGetJSON(filePath) {
@@ -1471,7 +1473,8 @@ module.exports = async (req, res) => {
       var name = (body.name || subject || 'PROMO').toString().slice(0, 120);
       if (!subject || !html) { res.status(400).json({ ok: false, error: 'subject and html required' }); return; }
       var SEG = { UK: 'WGvbF3', US: 'Y3x3by', ALL: 'VeaNX2', GENERAL: 'VeaNX2', ISLAMIC: 'Xypmb6' };
-      var seg = SEG[(body.market || 'ALL').toString().toUpperCase()] || 'VeaNX2';
+      // Mae can override the "Send to" group by hand (page dropdown). Falls back to the market default.
+      var seg = (body.includeSegment || '').toString().trim() || SEG[(body.market || 'ALL').toString().toUpperCase()] || 'VeaNX2';
       // "Don't send to" — one OR several segments (comma-separated), e.g. UK + recent buyers. De-duped.
       var exclSeen = {}, excluded = [];
       (body.excludeSegment || '').toString().split(',').forEach(function (x) { var s = x.trim(); if (s && !exclSeen[s]) { exclSeen[s] = 1; excluded.push(s); } });
@@ -1527,6 +1530,36 @@ module.exports = async (req, res) => {
     // ---- backend version (the page warns Mae if this file wasn't uploaded with the page) ----
     if (action === 'version') {
       res.status(200).json({ ok: true, version: EMAIL_BACKEND_VERSION });
+      return;
+    }
+
+    // ---- list Klaviyo segments + lists (live) so the page can show a "Send to" / "Don't send to" dropdown ----
+    if (action === 'promo-segments') {
+      var SK = process.env.KLAVIYO_KEY;
+      if (!SK) { res.status(500).json({ ok: false, error: 'KLAVIYO_KEY not configured on the server' }); return; }
+      var SREV = '2024-10-15';
+      function skGet(path) { return fetch('https://a.klaviyo.com' + path, { headers: { 'Authorization': 'Klaviyo-API-Key ' + SK, 'revision': SREV, 'accept': 'application/vnd.api+json' } }); }
+      var groups = [];
+      try {
+        var segUrl = '/api/segments/?fields[segment]=name&page[size]=100', segPages = 0;
+        while (segUrl && segPages < 15) {
+          segPages++;
+          var sr = await skGet(segUrl); var st = await sr.text(); var sj = null; try { sj = JSON.parse(st); } catch (e) {}
+          if (!sr.ok || !sj) break;
+          (sj.data || []).forEach(function (x) { groups.push({ id: x.id, name: (x.attributes && x.attributes.name) || x.id, type: 'segment' }); });
+          segUrl = (sj.links && sj.links.next) ? sj.links.next.replace('https://a.klaviyo.com', '') : null;
+        }
+        var listUrl = '/api/lists/?fields[list]=name&page[size]=100', listPages = 0;
+        while (listUrl && listPages < 15) {
+          listPages++;
+          var lr = await skGet(listUrl); var lt = await lr.text(); var lj = null; try { lj = JSON.parse(lt); } catch (e) {}
+          if (!lr.ok || !lj) break;
+          (lj.data || []).forEach(function (x) { groups.push({ id: x.id, name: (x.attributes && x.attributes.name) || x.id, type: 'list' }); });
+          listUrl = (lj.links && lj.links.next) ? lj.links.next.replace('https://a.klaviyo.com', '') : null;
+        }
+      } catch (e) { res.status(502).json({ ok: false, error: 'Could not load groups from Klaviyo: ' + (e.message || e) }); return; }
+      groups.sort(function (a, b) { return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()); });
+      res.status(200).json({ ok: true, segments: groups });
       return;
     }
 
