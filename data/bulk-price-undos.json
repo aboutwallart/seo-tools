@@ -1,5 +1,12 @@
 [
   {
+    "id": "guard-2026-12-02T07-00-54-772Z",
+    "createdAt": "2026-12-02T07:00:54.772Z",
+    "count": 3,
+    "source": "price-guard",
+    "reverted": false
+  },
+  {
     "id": "guard-2026-12-01T07-00-53-880Z",
     "createdAt": "2026-12-01T07:00:53.880Z",
     "count": 35,
@@ -778,24 +785,5 @@
       "rounding": "none"
     },
     "reverted": false
-  },
-  {
-    "id": "undo-2026-09-14T08-37-45-718Z",
-    "createdAt": "2026-09-14T08:37:46.788Z",
-    "count": 1,
-    "change": {
-      "mode": "floor_cost",
-      "value": 25,
-      "rounding": "none"
-    },
-    "filters": {
-      "vendor": "DC Concept",
-      "status": "",
-      "productType": "",
-      "tag": "",
-      "titleContains": "MANON Armchair",
-      "onlyCollective": true
-    },
-    "reverted": true
   }
 ]
