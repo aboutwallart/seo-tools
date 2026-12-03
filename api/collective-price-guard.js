@@ -1,4 +1,6 @@
-// collective-price-guard.js — v1.0 (3 Dec 2026)
+// collective-price-guard.js — v1.1 (3 Dec 2026)
+// v1.1: currency is read from cart.js (the store's base currency, which the .js prices are in),
+//       not from the product page — the page can geo-show another currency to a non-UK server.
 // WEEKLY read-only price monitor for About Wall Art products sold by Shopify Collective retailers.
 // It never changes any product, price or connection. It only reads each retailer's public product
 // data, compares each variant against About Wall Art's own reference price (by set count), and writes
@@ -20,7 +22,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.0';
+const VERSION = '1.1';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -145,17 +147,14 @@ function productUrl(urls) {
   return null;
 }
 
-// Currency: try several public signals in the product-page HTML. null = not confirmed.
-function readCurrency(html) {
-  if (!html) return null;
-  let m = html.match(/Shopify\.currency\s*=\s*\{[^}]*?["']active["']\s*:\s*["']([A-Z]{3})["']/);
-  if (m) return m[1];
-  m = html.match(/["']priceCurrency["']\s*:\s*["']([A-Z]{3})["']/);
-  if (m) return m[1];
-  m = html.match(/property=["']og:price:currency["']\s+content=["']([A-Z]{3})["']/);
-  if (m) return m[1];
-  m = html.match(/itemprop=["']priceCurrency["'][^>]*content=["']([A-Z]{3})["']/);
-  if (m) return m[1];
+// Currency = the base currency the .js prices are in, read from the store's cart.js.
+// Reliable even when the storefront geo-shows another currency to a non-UK server, because the
+// /products/<handle>.js prices always stay in the store's base currency (same as cart.js).
+async function readCurrency(origin) {
+  try {
+    const c = await fetchText(origin + '/cart.js');
+    if (c.ok && c.text) { const cj = JSON.parse(c.text); if (cj && cj.currency) return String(cj.currency).toUpperCase(); }
+  } catch (e) {}
   return null;
 }
 
@@ -220,9 +219,8 @@ async function checkStore(ret) {
   const variants = Array.isArray(d.variants) ? d.variants : [];
   if (!variants.length) { out.reason = 'el producto no tiene variantes legibles'; return out; }
 
-  // currency (best effort) from the product page HTML
-  const pg = await fetchText(pUrl);
-  const currency = readCurrency(pg.text);
+  // currency = base currency of the .js prices (from cart.js)
+  const currency = await readCurrency(new URL(pUrl).origin);
 
   const set = setCount(d.title, d.handle);
   const availableCount = variants.filter(v => v.available).length;
