@@ -1,7 +1,9 @@
-// collective-price-guard.js — v1.2 (4 Dec 2026)
-// v1.2: price AND currency come from /products/<handle>.json (the store's BASE currency, decimal,
-//       geo-independent — same from any server). Availability still comes from .js (live stock).
-//       This fixes stores a non-UK server would otherwise see in USD.
+// collective-price-guard.js — v1.3 (4 Dec 2026)
+// v1.3: every product request asks for UK pricing (?country=GB). Shopify Markets localises price
+//       and currency by the server's country; our Vercel server is in the US, so without this it
+//       saw USD (and some stores 404'd). country=GB pins the UK market, so we always get the real
+//       GBP price a UK customer pays — no conversion, exact comparison to our reference grid.
+// v1.2: (superseded) read price+currency from .json — still localised by the server's country.
 // v1.1: (superseded) currency read from cart.js — still geo-dependent, replaced in v1.2.
 // WEEKLY read-only price monitor for About Wall Art products sold by Shopify Collective retailers.
 // It never changes any product, price or connection. It only reads each retailer's public product
@@ -24,7 +26,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.2';
+const VERSION = '1.3';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -202,8 +204,9 @@ async function checkStore(ret) {
   if (!pUrl) { out.reason = 'no hay URL de producto (no pude identificar el producto)'; return out; }
   out.url = pUrl;
 
-  // PRICES + CURRENCY from .json = the store's BASE currency (decimal, geo-independent).
-  const jr = await fetchText(pUrl + '.json');
+  // PRICES + CURRENCY from .json, asking for UK pricing (?country=GB) so Shopify Markets gives us
+  // the real GBP price a UK customer pays, regardless of where our server sits.
+  const jr = await fetchText(pUrl + '.json?country=GB');
   if (jr.status === 404) { out.reason = 'producto no encontrado (404)'; return out; }
   if (!jr.ok || !jr.text) { out.reason = 'no pude abrir la página' + (jr.status ? ' (' + jr.status + ')' : ''); return out; }
   let pj; try { pj = JSON.parse(jr.text); } catch (e) { out.reason = 'la página no devolvió datos legibles'; return out; }
@@ -219,7 +222,7 @@ async function checkStore(ret) {
   // is unknown — we still compare prices but never claim "unavailable".
   const availById = {};
   let haveAvail = false;
-  const js = await fetchText(pUrl + '.js');
+  const js = await fetchText(pUrl + '.js?country=GB');
   if (js.ok && js.text) { try { const jd = JSON.parse(js.text); if (Array.isArray(jd.variants)) { haveAvail = true; for (const v of jd.variants) availById[v.id] = !!v.available; } } catch (e) {} }
 
   const set = setCount(prod.title, prod.handle);
