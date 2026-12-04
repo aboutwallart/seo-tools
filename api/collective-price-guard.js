@@ -1,6 +1,8 @@
-// collective-price-guard.js — v1.1 (3 Dec 2026)
-// v1.1: currency is read from cart.js (the store's base currency, which the .js prices are in),
-//       not from the product page — the page can geo-show another currency to a non-UK server.
+// collective-price-guard.js — v1.2 (4 Dec 2026)
+// v1.2: price AND currency come from /products/<handle>.json (the store's BASE currency, decimal,
+//       geo-independent — same from any server). Availability still comes from .js (live stock).
+//       This fixes stores a non-UK server would otherwise see in USD.
+// v1.1: (superseded) currency read from cart.js — still geo-dependent, replaced in v1.2.
 // WEEKLY read-only price monitor for About Wall Art products sold by Shopify Collective retailers.
 // It never changes any product, price or connection. It only reads each retailer's public product
 // data, compares each variant against About Wall Art's own reference price (by set count), and writes
@@ -22,7 +24,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.1';
+const VERSION = '1.2';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -147,17 +149,6 @@ function productUrl(urls) {
   return null;
 }
 
-// Currency = the base currency the .js prices are in, read from the store's cart.js.
-// Reliable even when the storefront geo-shows another currency to a non-UK server, because the
-// /products/<handle>.js prices always stay in the store's base currency (same as cart.js).
-async function readCurrency(origin) {
-  try {
-    const c = await fetchText(origin + '/cart.js');
-    if (c.ok && c.text) { const cj = JSON.parse(c.text); if (cj && cj.currency) return String(cj.currency).toUpperCase(); }
-  } catch (e) {}
-  return null;
-}
-
 // Set count from the product title/handle.
 function setCount(title, handle) {
   const s = lc(title) + ' ' + lc(handle);
@@ -211,28 +202,37 @@ async function checkStore(ret) {
   if (!pUrl) { out.reason = 'no hay URL de producto (no pude identificar el producto)'; return out; }
   out.url = pUrl;
 
-  const js = await fetchText(pUrl + '.js');
-  if (js.status === 404) { out.reason = 'producto no encontrado (404)'; return out; }
-  if (!js.ok || !js.text) { out.reason = 'no pude abrir la página' + (js.status ? ' (' + js.status + ')' : ''); return out; }
-
-  let d; try { d = JSON.parse(js.text); } catch (e) { out.reason = 'la página no devolvió datos legibles'; return out; }
-  const variants = Array.isArray(d.variants) ? d.variants : [];
+  // PRICES + CURRENCY from .json = the store's BASE currency (decimal, geo-independent).
+  const jr = await fetchText(pUrl + '.json');
+  if (jr.status === 404) { out.reason = 'producto no encontrado (404)'; return out; }
+  if (!jr.ok || !jr.text) { out.reason = 'no pude abrir la página' + (jr.status ? ' (' + jr.status + ')' : ''); return out; }
+  let pj; try { pj = JSON.parse(jr.text); } catch (e) { out.reason = 'la página no devolvió datos legibles'; return out; }
+  const prod = (pj && pj.product) ? pj.product : {};
+  const variants = Array.isArray(prod.variants) ? prod.variants : [];
   if (!variants.length) { out.reason = 'el producto no tiene variantes legibles'; return out; }
 
-  // currency = base currency of the .js prices (from cart.js)
-  const currency = await readCurrency(new URL(pUrl).origin);
+  // currency = per-variant price_currency (base). Take the first one present.
+  let currency = null;
+  for (const v of variants) { if (v.price_currency) { currency = String(v.price_currency).toUpperCase(); break; } }
 
-  const set = setCount(d.title, d.handle);
-  const availableCount = variants.filter(v => v.available).length;
+  // AVAILABILITY from .js (live stock; matched by variant id). If .js can't be read, availability
+  // is unknown — we still compare prices but never claim "unavailable".
+  const availById = {};
+  let haveAvail = false;
+  const js = await fetchText(pUrl + '.js');
+  if (js.ok && js.text) { try { const jd = JSON.parse(js.text); if (Array.isArray(jd.variants)) { haveAvail = true; for (const v of jd.variants) availById[v.id] = !!v.available; } } catch (e) {} }
+
+  const set = setCount(prod.title, prod.handle);
+  const availableCount = haveAvail ? variants.filter(v => availById[v.id]).length : variants.length;
 
   // BUNDLE: single fixed price
   if (set === 'bundle') {
-    if (availableCount === 0) { out.bucket = 'unavailable'; return out; }
+    if (haveAvail && availableCount === 0) { out.bucket = 'unavailable'; return out; }
     if (currency && currency !== 'GBP') { out.reason = 'precios en ' + currency + ', no comparo (no es GBP)'; return out; }
     if (currency !== 'GBP') { out.reason = 'no pude confirmar que la moneda sea libras (GBP)'; return out; }
-    const v = variants.find(v => v.available) || variants[0];
-    const price = r2(v.price / 100);
-    if (price < BUNDLE_PRICE) { out.bucket = 'below'; out.items.push({ variant: variantLabel(v), price, ref: BUNDLE_PRICE, diff: r2(BUNDLE_PRICE - price) }); return out; }
+    const v = variants[0];
+    const price = parseFloat(v.price);
+    if (isFinite(price) && price < BUNDLE_PRICE) { out.bucket = 'below'; out.items.push({ variant: variantLabel(v), price: r2(price), ref: BUNDLE_PRICE, diff: r2(BUNDLE_PRICE - price) }); return out; }
     out.bucket = 'ok'; return out;
   }
 
@@ -243,13 +243,14 @@ async function checkStore(ret) {
     const key = classify([v.option1, v.option2, v.option3].filter(Boolean));
     if (!key || !(key in grid)) continue;
     classified++;
-    const price = r2(v.price / 100);
+    const price = parseFloat(v.price);
+    if (!isFinite(price)) continue;
     const ref = grid[key];
-    if (price < ref) below.push({ variant: variantLabel(v), price, ref, diff: r2(ref - price) });
+    if (price < ref) below.push({ variant: variantLabel(v), price: r2(price), ref, diff: r2(ref - price) });
   }
 
   if (currency && currency !== 'GBP') { out.reason = 'precios en ' + currency + ', no comparo (no es GBP)'; return out; }
-  if (availableCount === 0) { out.bucket = 'unavailable'; return out; }
+  if (haveAvail && availableCount === 0) { out.bucket = 'unavailable'; return out; }
   if (classified === 0) { out.reason = 'no pude leer las opciones (marco/tamaño/papel) para comparar'; return out; }
   if (below.length) {
     if (currency === 'GBP') { out.bucket = 'below'; out.items = below; return out; }
