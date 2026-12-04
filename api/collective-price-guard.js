@@ -1,4 +1,7 @@
-// collective-price-guard.js — v1.3 (4 Dec 2026)
+// collective-price-guard.js — v1.4 (4 Dec 2026)
+// v1.4: the summary now carries a ready-to-paste "kickstartPrompt" — an English prompt listing the
+//       stores that came back BELOW our price or that it could not check, each with its link, so Mae
+//       can paste it into Kickstart to re-check them. The email prints it in a copy block.
 // v1.3: every product request asks for UK pricing (?country=GB). Shopify Markets localises price
 //       and currency by the server's country; our Vercel server is in the US, so without this it
 //       saw USD (and some stores 404'd). country=GB pins the UK market, so we always get the real
@@ -26,7 +29,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.3';
+const VERSION = '1.4';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -264,6 +267,24 @@ async function checkStore(ret) {
   return out;
 }
 
+// Build an English prompt for Kickstart, listing the stores that failed or came back below price.
+function buildKickstartPrompt(items) {
+  const lines = items.map((s, i) => (i + 1) + '. ' + s.store + ' — ' + (s.link || '(no link)') + ' — issue: ' + s.issue);
+  return [
+    'You resell About Wall Art products. Check each store below. Open its link, find the products by',
+    'vendor "About Wall Art", and report back in GBP (British pounds):',
+    ' - the price of each option (frame / size / paper)',
+    ' - whether it is in stock',
+    ' - whether any price is BELOW ours, and by how much.',
+    '',
+    'Stores to check:',
+    lines.join('\n'),
+    '',
+    'If a link is a store homepage (not a product page), search that store for About Wall Art products',
+    'and check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why).'
+  ].join('\n');
+}
+
 // ---------------- Handler ----------------
 module.exports = async (req, res) => {
   const q = (req.query || {});
@@ -271,6 +292,7 @@ module.exports = async (req, res) => {
   const debug = q.debug === '1' || q.debug === 'true';
 
   const below = [], unavailable = [], notChecked = [];
+  const kickstartItems = [];
   const detail = [];
   let okCount = 0;
 
@@ -283,11 +305,22 @@ module.exports = async (req, res) => {
     else if (r.bucket === 'unavailable') unavailable.push({ store: r.store, url: r.url });
     else if (r.bucket === 'ok') okCount++;
     else notChecked.push({ store: r.store, url: r.url, reason: r.reason });
+
+    // Collect the ones Kickstart should re-check: below our price, or we could not check (incl. wrong currency).
+    if (r.bucket === 'below' || r.bucket === 'notChecked') {
+      const link = r.url || (ret.urls && ret.urls[0]) || '';
+      const issue = r.bucket === 'below'
+        ? 'below our price: ' + (r.items || []).map(it => it.variant + ' £' + Number(it.price).toFixed(2) + ' vs our £' + Number(it.ref).toFixed(2)).join('; ')
+        : r.reason;
+      kickstartItems.push({ store: r.store, link, issue });
+    }
     await sleep(900); // be gentle: avoid rate limits across ~47 stores
   }
 
   const sortByStore = (a, b) => a.store.localeCompare(b.store);
   below.sort(sortByStore); unavailable.sort(sortByStore); notChecked.sort(sortByStore);
+  kickstartItems.sort(sortByStore);
+  const kickstartPrompt = kickstartItems.length ? buildKickstartPrompt(kickstartItems) : '';
 
   const summary = {
     version: VERSION,
@@ -296,7 +329,8 @@ module.exports = async (req, res) => {
     checked: RETAILERS.length,
     okCount,
     shouldEmail: (below.length + unavailable.length + notChecked.length) > 0,
-    below, unavailable, notChecked
+    below, unavailable, notChecked,
+    kickstartPrompt
   };
 
   if (!dry) {
