@@ -1,5 +1,12 @@
 [
   {
+    "id": "guard-2026-12-06T07-00-55-696Z",
+    "createdAt": "2026-12-06T07:00:55.696Z",
+    "count": 5,
+    "source": "price-guard",
+    "reverted": false
+  },
+  {
     "id": "guard-2026-12-05T07-00-56-981Z",
     "createdAt": "2026-12-05T07:00:56.981Z",
     "count": 9,
@@ -756,17 +763,6 @@
     "id": "undo-2026-09-14T10-27-49-651Z",
     "createdAt": "2026-09-14T10:27:49.651Z",
     "count": 1,
-    "change": {
-      "mode": "floor_cost",
-      "value": 25,
-      "rounding": "none"
-    },
-    "reverted": false
-  },
-  {
-    "id": "undo-2026-09-14T10-26-19-684Z",
-    "createdAt": "2026-09-14T10:26:19.684Z",
-    "count": 36,
     "change": {
       "mode": "floor_cost",
       "value": 25,
