@@ -16,7 +16,8 @@
     "api/email.js": { "maxDuration": 60 },
     "api/email-snapshot-cleanup.js": { "maxDuration": 300 },
     "api/countdown.js": { "maxDuration": 30, "includeFiles": "assets/fonts/**" },
-    "api/promo-image.js": { "maxDuration": 30, "includeFiles": "assets/fonts/**" }
+    "api/promo-image.js": { "maxDuration": 30, "includeFiles": "assets/fonts/**" },
+    "api/printer.js": { "maxDuration": 60 }
   },
   "crons": [
     { "path": "/api/dc-stock-sync", "schedule": "0 6 * * *" },
@@ -25,7 +26,8 @@
     { "path": "/api/klaviyo-bot-guard?slot=day", "schedule": "0 9 * * *" },
     { "path": "/api/klaviyo-bot-guard?slot=night", "schedule": "0 21 * * *" },
     { "path": "/api/email-snapshot-cleanup", "schedule": "0 5 1 * *" },
-    { "path": "/api/collective-price-guard", "schedule": "0 10 * * 1" }
+    { "path": "/api/collective-price-guard", "schedule": "0 10 * * 1" },
+    { "path": "/api/printer?action=monthly-run", "schedule": "0 6 1 * *" }
   ],
   "redirects": [
     {

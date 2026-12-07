@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printer Tracker — Ink &amp; Paper</title>
+<style>
+  :root{
+    --bg:#f6f7f8; --card:#ffffff; --ink:#1f2328; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#2f6f4f; --accent-soft:#e7f1ec; --warn:#b45309; --warn-soft:#fef3c7;
+    --danger:#b91c1c; --danger-soft:#fde8e8; --blue:#1d4ed8; --blue-soft:#e6edfd;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:22px 18px 80px}
+  h1{font-size:22px;margin:0;display:flex;align-items:center;gap:10px}
+  h2{font-size:16px;margin:0 0 12px}
+  h3{font-size:14px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .vbadge{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 9px}
+  .sub{color:var(--muted);margin:4px 0 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 16px;margin:14px 0;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+  .field{display:flex;flex-direction:column;gap:4px}
+  label{font-size:12px;color:var(--muted);font-weight:600}
+  input,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-width:80px}
+  input[type=checkbox]{min-width:auto;width:16px;height:16px}
+  button{font:inherit;font-weight:600;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+  button:hover{background:#f2f3f5}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{filter:brightness(.95)}
+  button.ghost{background:transparent}
+  button.tiny{padding:4px 9px;font-size:12px}
+  button.danger{color:var(--danger);border-color:var(--danger-soft)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;font-weight:700}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .tabs{display:flex;gap:6px;margin:16px 0 0;flex-wrap:wrap}
+  .tabs button{border-radius:999px}
+  .tabs button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .tab{display:none}
+  .tab.show{display:block}
+  .banner{border-radius:10px;padding:12px 14px;margin:12px 0;font-weight:600}
+  .banner.warn{background:var(--warn-soft);color:var(--warn);border:1px solid #fde68a}
+  .banner.ok{background:var(--accent-soft);color:var(--accent);border:1px solid #cfe6da}
+  .banner.info{background:var(--blue-soft);color:var(--blue);border:1px solid #c9d8fb}
+  .pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef0f2;color:var(--muted)}
+  .pill.int{background:var(--warn-soft);color:var(--warn)}
+  .pill.shopify{background:var(--accent-soft);color:var(--accent)}
+  .pill.etsy{background:#fde6d8;color:#c2410c}
+  .pill.manual{background:#eef0f2;color:var(--muted)}
+  .inkbar{height:8px;border-radius:999px;background:#eef0f2;overflow:hidden;min-width:90px}
+  .inkbar>span{display:block;height:100%;background:var(--accent)}
+  .inkbar.low>span{background:var(--danger)}
+  .muted{color:var(--muted)}
+  .small{font-size:12px}
+  .right{margin-left:auto}
+  .stat{display:flex;flex-direction:column;gap:2px;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:120px}
+  .stat b{font-size:19px;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12px;color:var(--muted)}
+  .orderhint{background:#fafbfc;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:13px;white-space:pre-wrap}
+  .linegrid td{border-bottom:1px solid var(--line)}
+  .hide{display:none}
+  .foot{color:var(--muted);font-size:12px;margin-top:22px;text-align:center}
+  @media(max-width:640px){ .stat{flex:1 1 40%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🖨️ Printer Tracker <span class="vbadge" id="pageVer">v1.0</span></h1>
+  <p class="sub">Ink &amp; paper consumption and cost per order. Paper is exact; ink is estimated at month-end.</p>
+
+  <div id="verBanner" class="banner warn hide"></div>
+
+  <!-- Printer status strip -->
+  <div class="card" id="statusCard">
+    <div class="row" style="align-items:center">
+      <div><h3 style="margin:0">Printer</h3><div id="statusLine" class="small muted">Loading…</div></div>
+      <div class="right small muted" id="statusRead"></div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="orders" class="active">Orders</button>
+    <button data-tab="monthly">Monthly report</button>
+    <button data-tab="settings">Settings</button>
+  </div>
+
+  <!-- ===================== ORDERS ===================== -->
+  <section class="tab show" id="tab-orders">
+    <div class="card">
+      <h2 id="orderFormTitle">New order</h2>
+      <div class="row">
+        <div class="field"><label>Platform</label>
+          <select id="oPlatform">
+            <option value="manual">Manual</option>
+            <option value="shopify">Shopify</option>
+            <option value="etsy">Etsy</option>
+          </select>
+        </div>
+        <div class="field"><label>Order #</label><input id="oNumber" placeholder="e.g. 1234"></div>
+        <div class="field" id="fetchWrap"><label>&nbsp;</label><button id="fetchBtn" class="ghost">Fetch</button></div>
+        <div class="field"><label>Date</label><input id="oDate" type="date"></div>
+        <div class="field"><label>Internal / test</label><div style="padding:8px 0"><input id="oInternal" type="checkbox"> <span class="small muted">not billed to a client</span></div></div>
+      </div>
+      <div id="fetchResult" class="orderhint hide" style="margin-top:10px"></div>
+
+      <h3 style="margin-top:16px">Prints in this order</h3>
+      <table class="linegrid">
+        <thead><tr>
+          <th>Size</th><th>Paper</th><th class="num">Set</th><th class="num">Copies</th><th>Density</th><th class="num">Length</th><th class="num">Paper £</th><th></th>
+        </tr></thead>
+        <tbody id="lineRows"></tbody>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <button id="addLine" class="ghost">+ Add print</button>
+        <div class="right stat"><b id="orderPaperTotal">£0.00</b><span>paper total (exact)</span></div>
+      </div>
+      <p class="small muted" style="margin:6px 0 0">Ink is added at month-end (estimated). Framing isn't counted — only the printed sheet is.</p>
+      <div class="row" style="margin-top:12px">
+        <button id="saveOrder" class="primary">Save order</button>
+        <button id="clearOrder" class="ghost">Clear</button>
+        <span id="orderMsg" class="small"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Saved orders</h2>
+      <table>
+        <thead><tr><th>Order</th><th>Date</th><th>Platform</th><th class="num">Prints</th><th class="num">Paper £</th><th></th></tr></thead>
+        <tbody id="orderRows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== MONTHLY ===================== -->
+  <section class="tab" id="tab-monthly">
+    <div class="card">
+      <h2>Monthly report</h2>
+      <div class="row">
+        <div class="field"><label>Month</label><input id="mMonth" type="month"></div>
+        <div class="field"><label>&nbsp;</label><button id="runMonthly" class="primary">Run report</button></div>
+        <span id="monthlyMsg" class="small muted"></span>
+      </div>
+      <div id="monthlyTotals" class="row" style="margin-top:14px"></div>
+      <div id="monthlyBody"></div>
+    </div>
+
+    <div class="card">
+      <h2>Rolls</h2>
+      <p class="small muted">When a roll finishes, the leftover (roll metres − used) is shared across that month's client orders.</p>
+      <div class="row">
+        <div class="field"><label>Paper</label><select id="rPaper"></select></div>
+        <div class="field"><label>Label (optional)</label><input id="rLabel" placeholder="e.g. Roll A"></div>
+        <div class="field"><label>Roll metres</label><input id="rMeters" type="number" step="0.1" placeholder="e.g. 30"></div>
+        <div class="field"><label>&nbsp;</label><button id="startRoll" class="ghost">Start roll</button></div>
+        <span id="rollMsg" class="small"></span>
+      </div>
+      <table style="margin-top:12px">
+        <thead><tr><th>Paper</th><th>Label</th><th class="num">Roll m</th><th>Started</th><th>Status</th><th class="num">Waste m</th><th></th></tr></thead>
+        <tbody id="rollRows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <section class="tab" id="tab-settings">
+    <div class="card">
+      <h2>Printer status</h2>
+      <div id="setStatus" class="small muted">Loading…</div>
+      <div id="inkList" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="useRollPaper" class="ghost tiny">Use loaded roll as a paper</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>General</h2>
+      <div class="row">
+        <div class="field"><label>Currency</label><input id="sCurrency" style="min-width:70px"></div>
+        <div class="field"><label>Unit</label><input value="cm" disabled style="min-width:60px"></div>
+        <div class="field"><label>Density — Light</label><input id="dLight" type="number" step="0.1" style="min-width:70px"></div>
+        <div class="field"><label>Medium</label><input id="dMedium" type="number" step="0.1" style="min-width:70px"></div>
+        <div class="field"><label>Intense</label><input id="dIntense" type="number" step="0.1" style="min-width:70px"></div>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">Density multiplies the estimated ink for darker prints (it doesn't change paper).</p>
+    </div>
+
+    <div class="card">
+      <h2>Inks &amp; prices</h2>
+      <table>
+        <thead><tr><th>Name</th><th>Cartridge size (ml)</th><th class="num">Price</th><th>Match (from printer)</th><th></th></tr></thead>
+        <tbody id="inkRows"></tbody>
+      </table>
+      <div class="row" style="margin-top:8px">
+        <select id="addInkPick"><option value="">Add ink from printer…</option></select>
+        <button id="addInk" class="ghost tiny">+ Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Papers (rolls)</h2>
+      <table>
+        <thead><tr><th>Name</th><th class="num">Roll price</th><th class="num">Roll metres</th><th class="num">Width (mm)</th><th></th></tr></thead>
+        <tbody id="paperRows"></tbody>
+      </table>
+      <button id="addPaper" class="ghost tiny" style="margin-top:8px">+ Add paper</button>
+    </div>
+
+    <div class="card">
+      <h2>Print sizes</h2>
+      <p class="small muted">Width = across the roll · Length = along the roll (what gets used). Set canvas sizes in cm.</p>
+      <table>
+        <thead><tr><th>Name</th><th class="num">Width (cm)</th><th class="num">Length (cm)</th><th></th></tr></thead>
+        <tbody id="sizeRows"></tbody>
+      </table>
+      <button id="addSize" class="ghost tiny" style="margin-top:8px">+ Add size</button>
+    </div>
+
+    <div class="card">
+      <div class="row" style="align-items:center">
+        <button id="saveSettings" class="primary">Save settings</button>
+        <span id="settingsMsg" class="small"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Etsy connection</h2>
+      <div id="etsyStatus" class="small muted">Checking…</div>
+      <div class="row" style="margin-top:8px">
+        <button id="etsyConnect" class="ghost">Connect Etsy</button>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">One-time: in your Etsy app settings, add this callback URL — <code>https://tools.aboutwallart.com/api/printer</code> — then click Connect and allow "read your orders".</p>
+    </div>
+  </section>
+
+  <div class="foot">Read-only on your printer. Nothing here changes a product, price or your printer.</div>
+</div>
+
+<script>
+const API = '/api/printer';
+const MIN_BACKEND = '1.2';
+const PAGE_VERSION = '1.0';
+let S = { currency:'£', unit:'cm', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[], sizes:[] };
+let ORDERS = [], ROLLS = [], LATEST = null;
+let draftLines = [], editingId = null;
+
+const $ = s => document.querySelector(s);
+const el = (t, props={}, kids=[]) => { const n=document.createElement(t); Object.assign(n, props); (Array.isArray(kids)?kids:[kids]).forEach(k=>n.append(k)); return n; };
+const money = x => (S.currency||'£') + (Number(x)||0).toFixed(2);
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function thisMonth(){ return todayStr().slice(0,7); }
+function cmp(a,b){ const pa=String(a).split('.').map(Number),pb=String(b).split('.').map(Number); for(let i=0;i<3;i++){const d=(pa[i]||0)-(pb[i]||0); if(d)return d;} return 0; }
+async function api(action, opts={}){ const r=await fetch(API+'?action='+action+(opts.qs||''), opts.body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(opts.body)}:{}); return r.json(); }
+function paperById(id){ return (S.papers||[]).find(p=>p.id===id)||null; }
+function pricePerMeter(p){ return (p && p.rollPrice>0 && p.rollMeters>0) ? p.rollPrice/p.rollMeters : 0; }
+
+// ---------- boot ----------
+(async function init(){
+  $('#pageVer').textContent = 'v'+PAGE_VERSION;
+  $('#oDate').value = todayStr();
+  $('#mMonth').value = thisMonth();
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+  wireEvents();
+  try{
+    const v = await api('version');
+    if(v && v.version && cmp(v.version, MIN_BACKEND) < 0){
+      const b=$('#verBanner'); b.classList.remove('hide');
+      b.textContent = 'Upload api/printer.js v'+MIN_BACKEND+' — the page needs it (backend is v'+v.version+').';
+    }
+  }catch(e){}
+  await Promise.all([loadSettings(), loadOrders(), loadRolls(), loadLatest(), loadEtsy()]);
+  addLineRow(); renderStatus();
+})();
+
+function switchTab(name){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('show', t.id==='tab-'+name));
+}
+
+async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); renderPaperPickers(); }
+async function loadOrders(){ const r=await api('orders'); ORDERS=(r&&r.orders)||[]; renderOrders(); }
+async function loadRolls(){ const r=await api('rolls'); ROLLS=(r&&r.rolls)||[]; renderRolls(); }
+async function loadLatest(){ const r=await api('latest'); LATEST=(r&&r.latest)||null; renderStatus(); }
+async function loadEtsy(){ try{ const r=await api('etsy-status'); $('#etsyStatus').textContent = (r&&r.connected)?'Connected ✓ — Etsy orders can be fetched.':'Not connected yet.'; }catch(e){ $('#etsyStatus').textContent='Could not check.'; } }
+
+// ---------- printer status ----------
+function renderStatus(){
+  const s=LATEST;
+  if(!s){ $('#statusLine').textContent='No reading yet.'; $('#statusRead').textContent=''; $('#setStatus').textContent='No reading yet.'; $('#inkList').innerHTML=''; return; }
+  const roll = s.roll && s.roll.type ? (s.roll.type + (s.roll.metersRemaining!=null?(' · '+s.roll.metersRemaining+' m left'):'') + (s.roll.widthMm?(' · '+s.roll.widthMm+' mm'):'')) : 'No roll info';
+  $('#statusLine').textContent = roll;
+  $('#statusRead').textContent = 'Last read: '+(s.date||'—');
+  $('#setStatus').textContent = 'Last read '+(s.date||'—')+' · Roll: '+roll;
+  const wrap=$('#inkList'); wrap.innerHTML='';
+  (s.inks||[]).forEach(i=>{
+    const lvl=Math.max(0,Math.min(100,Number(i.level)));
+    const row=el('div',{className:'row',style:'gap:8px;align-items:center;margin:3px 0'});
+    row.append(el('div',{className:'small',style:'min-width:150px',textContent:friendly(i.name)}));
+    const bar=el('div',{className:'inkbar'+(lvl<=15?' low':'')}); bar.append(el('span',{style:'width:'+lvl+'%'}));
+    row.append(bar); row.append(el('div',{className:'small muted',style:'min-width:40px',textContent:(isNaN(lvl)?'—':lvl+'%')}));
+    wrap.append(row);
+  });
+  if(s.maintenanceBox!=null){ wrap.append(el('div',{className:'small muted',style:'margin-top:4px',textContent:'Maintenance box: '+s.maintenanceBox+'%'})); }
+}
+function friendly(n){ return String(n||'').replace(/\s*Ink Cartridge.*/i,'').trim()||n; }
+
+// ---------- orders: line builder ----------
+function addLineRow(data){
+  draftLines.push(data||{ sizeId:(S.sizes[0]&&S.sizes[0].id)||'', custom:false, wCm:0, hCm:0, paperId:(S.papers[0]&&S.papers[0].id)||'', setSize:1, copies:1, density:'medium' });
+  renderLines();
+}
+function renderLines(){
+  const tb=$('#lineRows'); tb.innerHTML='';
+  draftLines.forEach((ln,idx)=>{
+    const tr=el('tr');
+    const sizeSel=el('select'); (S.sizes||[]).forEach(sz=> sizeSel.append(el('option',{value:sz.id,textContent:sz.name+' ('+sz.wCm+'×'+sz.hCm+')'})));
+    sizeSel.append(el('option',{value:'__custom',textContent:'Custom…'}));
+    sizeSel.value = ln.custom?'__custom':(ln.sizeId||'');
+    sizeSel.onchange=()=>{ if(sizeSel.value==='__custom'){ln.custom=true;} else {ln.custom=false; ln.sizeId=sizeSel.value;} renderLines(); };
+    const sizeTd=el('td'); sizeTd.append(sizeSel);
+    if(ln.custom){
+      const w=el('input',{type:'number',step:'0.1',value:ln.wCm||'',placeholder:'W cm',style:'width:70px;margin-top:4px'});
+      const h=el('input',{type:'number',step:'0.1',value:ln.hCm||'',placeholder:'L cm',style:'width:70px;margin-top:4px'});
+      w.oninput=()=>{ln.wCm=parseFloat(w.value)||0; recalc();}; h.oninput=()=>{ln.hCm=parseFloat(h.value)||0; recalc();};
+      sizeTd.append(el('div',{className:'row',style:'gap:4px'},[w,h]));
+    }
+    tr.append(sizeTd);
+    const paperSel=el('select'); (S.papers||[]).forEach(p=>paperSel.append(el('option',{value:p.id,textContent:p.name}))); paperSel.value=ln.paperId||''; paperSel.onchange=()=>{ln.paperId=paperSel.value; recalc();};
+    tr.append(el('td',{},paperSel));
+    const setI=el('input',{type:'number',min:'1',step:'1',value:ln.setSize||1,style:'width:60px;text-align:right'}); setI.oninput=()=>{ln.setSize=parseInt(setI.value)||1; recalc();};
+    tr.append(el('td',{className:'num'},setI));
+    const copI=el('input',{type:'number',min:'1',step:'1',value:ln.copies||1,style:'width:60px;text-align:right'}); copI.oninput=()=>{ln.copies=parseInt(copI.value)||1; recalc();};
+    tr.append(el('td',{className:'num'},copI));
+    const densSel=el('select'); ['light','medium','intense'].forEach(d=>densSel.append(el('option',{value:d,textContent:d[0].toUpperCase()+d.slice(1)}))); densSel.value=ln.density||'medium'; densSel.onchange=()=>{ln.density=densSel.value;};
+    tr.append(el('td',{},densSel));
+    const dims=resolveDims(ln); const pieces=(ln.copies||1)*(ln.setSize||1); const lenM=(dims.hCm*pieces)/100; const cost=lenM*pricePerMeter(paperById(ln.paperId));
+    tr.append(el('td',{className:'num small muted',textContent:lenM.toFixed(2)+' m'}));
+    tr.append(el('td',{className:'num',textContent:money(cost)}));
+    const del=el('button',{className:'tiny danger',textContent:'×'}); del.onclick=()=>{ draftLines.splice(idx,1); if(!draftLines.length)addLineRow(); renderLines(); };
+    tr.append(el('td',{},del));
+    tb.append(tr);
+  });
+  recalc();
+}
+function resolveDims(ln){ if(ln.custom) return {wCm:ln.wCm||0,hCm:ln.hCm||0,name:'Custom'}; const sz=(S.sizes||[]).find(s=>s.id===ln.sizeId); return sz?{wCm:sz.wCm,hCm:sz.hCm,name:sz.name}:{wCm:0,hCm:0,name:''}; }
+function recalc(){ let tot=0; draftLines.forEach(ln=>{ const d=resolveDims(ln); const pieces=(ln.copies||1)*(ln.setSize||1); tot += ((d.hCm*pieces)/100)*pricePerMeter(paperById(ln.paperId)); }); $('#orderPaperTotal').textContent=money(tot); }
+
+// ---------- orders: fetch + save + list ----------
+function toggleFetch(){ const p=$('#oPlatform').value; $('#fetchWrap').style.display = (p==='manual')?'none':'flex'; }
+async function doFetch(){
+  const p=$('#oPlatform').value, num=$('#oNumber').value.trim();
+  if(!num){ flash('#orderMsg','Enter an order number first.','var(--danger)'); return; }
+  const box=$('#fetchResult'); box.classList.remove('hide'); box.textContent='Fetching…';
+  const r = await api(p==='etsy'?'etsy-order':'shopify-order', {qs:'&order='+encodeURIComponent(num)});
+  if(!r || !r.ok){ box.textContent='Could not fetch.'; return; }
+  if(!r.found){ box.textContent = r.error ? ('Not found. '+r.error) : 'No order found with that number.'; return; }
+  const o=r.order; let txt='What the order says ('+(o.name||num)+')';
+  if(o.customer) txt+=' — '+o.customer; if(o.date) txt+='  ·  '+String(o.date).slice(0,10);
+  txt+='\n';
+  (o.lines||[]).forEach(l=>{ txt += '\n• '+l.quantity+'× '+l.title + (l.variant?('  ['+l.variant+']'):'') + (l.sku?('  SKU '+l.sku):''); });
+  txt += '\n\nNow mark each print below (size / paper / set / copies / density).';
+  box.textContent=txt;
+}
+async function saveOrder(){
+  const lines = draftLines.map(ln=>{ const d=resolveDims(ln); return { sizeName:d.name, wCm:d.wCm, hCm:d.hCm, paperId:ln.paperId||'', setSize:Math.max(1,ln.setSize||1), copies:Math.max(1,ln.copies||1), density:ln.density||'medium' }; })
+                          .filter(l=> (l.wCm>0 && l.hCm>0) );
+  if(!lines.length){ flash('#orderMsg','Add at least one print with a size that has dimensions.','var(--danger)'); return; }
+  const order = { id: editingId||undefined, orderNo:$('#oNumber').value.trim(), platform:$('#oPlatform').value, date:$('#oDate').value||todayStr(), internal:$('#oInternal').checked, lines };
+  flash('#orderMsg','Saving…','var(--muted)');
+  const r = await api('save-order', {body:{order}});
+  if(r && r.ok){ await loadOrders(); clearOrderForm(); flash('#orderMsg','Saved ✓','var(--accent)'); }
+  else flash('#orderMsg','Save failed.','var(--danger)');
+}
+function clearOrderForm(){ editingId=null; $('#orderFormTitle').textContent='New order'; $('#oNumber').value=''; $('#oInternal').checked=false; $('#oDate').value=todayStr(); $('#fetchResult').classList.add('hide'); draftLines=[]; addLineRow(); }
+function editOrder(id){
+  const o=ORDERS.find(x=>x.id===id); if(!o)return;
+  editingId=id; $('#orderFormTitle').textContent='Edit order '+(o.orderNo||'');
+  $('#oNumber').value=o.orderNo||''; $('#oPlatform').value=o.platform||'manual'; $('#oDate').value=o.date||todayStr(); $('#oInternal').checked=!!o.internal; toggleFetch();
+  draftLines = (o.lines||[]).map(l=>{ const sz=(S.sizes||[]).find(s=>Math.abs(s.wCm-l.wCm)<0.01 && Math.abs(s.hCm-l.hCm)<0.01 && s.name===l.sizeName); return { sizeId: sz?sz.id:'', custom: !sz, wCm:l.wCm, hCm:l.hCm, paperId:l.paperId, setSize:l.setSize||1, copies:l.copies||1, density:l.density||'medium' }; });
+  if(!draftLines.length) addLineRow(); renderLines();
+  switchTab('orders'); window.scrollTo(0,0);
+}
+async function delOrder(id){ if(!confirm('Delete this order?'))return; const r=await api('delete-order',{body:{id}}); if(r&&r.ok) await loadOrders(); }
+function renderOrders(){
+  const tb=$('#orderRows'); tb.innerHTML='';
+  if(!ORDERS.length){ tb.append(el('tr',{},el('td',{colSpan:6,className:'muted',textContent:'No orders yet.'}))); return; }
+  ORDERS.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).forEach(o=>{
+    const prints=(o.lines||[]).reduce((s,l)=>s+(Number(l.copies)||1)*(Number(l.setSize)||1),0);
+    let paper=0; (o.lines||[]).forEach(l=>{ const pieces=(l.copies||1)*(l.setSize||1); paper += ((l.hCm*pieces)/100)*pricePerMeter(paperById(l.paperId)); });
+    const tr=el('tr');
+    const pl = o.platform||'manual';
+    tr.append(el('td',{},[el('b',{textContent:o.orderNo||'(no #)'}), o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]));
+    tr.append(el('td',{className:'small',textContent:o.date||'—'}));
+    tr.append(el('td',{},el('span',{className:'pill '+pl,textContent:pl})));
+    tr.append(el('td',{className:'num',textContent:prints}));
+    tr.append(el('td',{className:'num',textContent:money(paper)}));
+    const ed=el('button',{className:'tiny ghost',textContent:'Edit'}); ed.onclick=()=>editOrder(o.id);
+    const dl=el('button',{className:'tiny danger',textContent:'Delete',style:'margin-left:4px'}); dl.onclick=()=>delOrder(o.id);
+    tr.append(el('td',{},[ed,dl]));
+    tb.append(tr);
+  });
+}
+
+// ---------- monthly ----------
+async function runMonthly(){
+  const m=$('#mMonth').value||thisMonth();
+  $('#monthlyMsg').textContent='Running…';
+  const r=await api('monthly',{qs:'&month='+m});
+  $('#monthlyMsg').textContent='';
+  if(!r||!r.ok||!r.report){ $('#monthlyMsg').textContent='Could not run.'; return; }
+  const rep=r.report;
+  const t=rep.totals||{};
+  const tot=$('#monthlyTotals'); tot.innerHTML='';
+  const stat=(v,l)=>{ const d=el('div',{className:'stat'}); d.append(el('b',{textContent:money(v)})); d.append(el('span',{textContent:l})); return d; };
+  tot.append(stat(t.inkBilled,'Ink (est., client)'));
+  tot.append(stat(t.paper,'Paper (exact)'));
+  tot.append(stat(t.waste,'Roll waste'));
+  tot.append(stat(t.total,'Total billed'));
+  tot.append(stat(t.inkConsumed,'All ink spent'));
+  const body=$('#monthlyBody'); body.innerHTML='';
+  if((rep.inkByColor||[]).length){
+    body.append(el('h3',{style:'margin-top:16px',textContent:'Ink used this month'}));
+    const tb=el('table'); tb.innerHTML='<thead><tr><th>Ink</th><th class="num">Drop %</th><th class="num">Cost</th></tr></thead>';
+    const bd=el('tbody'); rep.inkByColor.forEach(i=>{ const tr=el('tr'); tr.append(el('td',{textContent:i.name})); tr.append(el('td',{className:'num',textContent:(i.dropPct||0)+'%'})); tr.append(el('td',{className:'num',textContent:money(i.cost)})); bd.append(tr); }); tb.append(bd); body.append(tb);
+  }
+  body.append(el('h3',{style:'margin-top:16px',textContent:'Per order'}));
+  const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th class="num">Paper</th><th class="num">Ink (est.)</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
+  const ob=el('tbody');
+  if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:5,className:'muted',textContent:'No orders this month.'}))); }
+  (rep.orders||[]).forEach(o=>{ const tr=el('tr'); tr.append(el('td',{},[document.createTextNode(o.orderNo||'(no #)'), o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')])); tr.append(el('td',{className:'num',textContent:money(o.paperCost)})); tr.append(el('td',{className:'num',textContent:money(o.inkCost)})); tr.append(el('td',{className:'num',textContent:money(o.wasteCost)})); tr.append(el('td',{className:'num',textContent:money(o.total)})); ob.append(tr); });
+  ot.append(ob); body.append(ot);
+  if((rep.notes||[]).length){ const n=el('div',{className:'banner info',style:'margin-top:14px'}); n.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>n.append(el('div',{className:'small',textContent:'• '+x}))); body.append(n); }
+}
+
+// ---------- rolls ----------
+function renderPaperPickers(){
+  const sel=$('#rPaper'); if(sel){ sel.innerHTML=''; (S.papers||[]).forEach(p=>sel.append(el('option',{value:p.id,textContent:p.name}))); }
+}
+function renderRolls(){
+  const tb=$('#rollRows'); tb.innerHTML='';
+  if(!ROLLS.length){ tb.append(el('tr',{},el('td',{colSpan:7,className:'muted',textContent:'No rolls yet.'}))); return; }
+  ROLLS.slice().reverse().forEach(r=>{
+    const p=paperById(r.paperId); const tr=el('tr');
+    tr.append(el('td',{textContent:p?p.name:(r.paperId||'—')}));
+    tr.append(el('td',{textContent:r.label||''}));
+    tr.append(el('td',{className:'num',textContent:(r.totalMeters!=null?r.totalMeters:'—')}));
+    tr.append(el('td',{className:'small',textContent:r.startedDate||'—'}));
+    tr.append(el('td',{},el('span',{className:'pill'+(r.finishedDate?'':' shopify'),textContent:r.finishedDate?('finished '+r.finishedDate):'active'})));
+    tr.append(el('td',{className:'num',textContent:(r.wasteMeters!=null?r.wasteMeters:'—')}));
+    const td=el('td');
+    if(!r.finishedDate){ const b=el('button',{className:'tiny ghost',textContent:'Finish'}); b.onclick=()=>finishRoll(r.id); td.append(b); }
+    tr.append(td); tb.append(tr);
+  });
+}
+async function startRoll(){
+  const paperId=$('#rPaper').value, meters=parseFloat($('#rMeters').value)||0, label=$('#rLabel').value.trim();
+  if(!paperId){ flash('#rollMsg','Pick a paper.','var(--danger)'); return; }
+  if(meters<=0){ flash('#rollMsg','Enter roll metres.','var(--danger)'); return; }
+  const r=await api('save-roll',{body:{roll:{paperId,totalMeters:meters,label}}});
+  if(r&&r.ok){ $('#rMeters').value=''; $('#rLabel').value=''; await loadRolls(); flash('#rollMsg','Started ✓','var(--accent)'); }
+  else flash('#rollMsg','Failed.','var(--danger)');
+}
+async function finishRoll(id){ if(!confirm('Mark this roll finished? The leftover becomes waste shared across this month’s orders.'))return; const r=await api('finish-roll',{body:{id}}); if(r&&r.ok) await loadRolls(); }
+
+// ---------- settings render + save ----------
+function renderSettings(){
+  $('#sCurrency').value=S.currency||'£';
+  $('#dLight').value=S.density.light; $('#dMedium').value=S.density.medium; $('#dIntense').value=S.density.intense;
+  const it=$('#inkRows'); it.innerHTML='';
+  (S.inks||[]).forEach((ink,i)=>{
+    const tr=el('tr');
+    const nm=el('input',{value:ink.label||friendly(ink.name)||'',style:'min-width:150px'}); nm.oninput=()=>ink.label=nm.value;
+    const sz=el('input',{type:'number',step:'1',value:ink.sizeMl||'',style:'width:90px'}); sz.oninput=()=>ink.sizeMl=parseFloat(sz.value)||0;
+    const pr=el('input',{type:'number',step:'0.01',value:ink.price||'',style:'width:90px;text-align:right'}); pr.oninput=()=>ink.price=parseFloat(pr.value)||0;
+    tr.append(el('td',{},nm)); tr.append(el('td',{},sz)); tr.append(el('td',{className:'num'},pr)); tr.append(el('td',{className:'small muted',textContent:ink.name||''}));
+    const del=el('button',{className:'tiny danger',textContent:'×'}); del.onclick=()=>{S.inks.splice(i,1); renderSettings();}; tr.append(el('td',{},del));
+    it.append(tr);
+  });
+  const pick=$('#addInkPick'); pick.innerHTML='<option value="">Add ink from printer…</option>';
+  if(LATEST && LATEST.inks){ const have=new Set((S.inks||[]).map(x=>x.name)); LATEST.inks.forEach(i=>{ if(!have.has(i.name)) pick.append(el('option',{value:i.name,textContent:friendly(i.name)})); }); }
+  const pt=$('#paperRows'); pt.innerHTML='';
+  (S.papers||[]).forEach((p,i)=>{
+    const tr=el('tr');
+    const nm=el('input',{value:p.name||'',style:'min-width:120px'}); nm.oninput=()=>p.name=nm.value;
+    const rp=el('input',{type:'number',step:'0.01',value:p.rollPrice||'',style:'width:90px;text-align:right'}); rp.oninput=()=>p.rollPrice=parseFloat(rp.value)||0;
+    const rm=el('input',{type:'number',step:'0.1',value:p.rollMeters||'',style:'width:90px;text-align:right'}); rm.oninput=()=>p.rollMeters=parseFloat(rm.value)||0;
+    const wd=el('input',{type:'number',step:'1',value:p.widthMm||'',style:'width:80px;text-align:right'}); wd.oninput=()=>p.widthMm=parseFloat(wd.value)||null;
+    tr.append(el('td',{},nm)); tr.append(el('td',{className:'num'},rp)); tr.append(el('td',{className:'num'},rm)); tr.append(el('td',{className:'num'},wd));
+    const del=el('button',{className:'tiny danger',textContent:'×'}); del.onclick=()=>{S.papers.splice(i,1); renderSettings(); renderPaperPickers();}; tr.append(el('td',{},del));
+    pt.append(tr);
+  });
+  const st=$('#sizeRows'); st.innerHTML='';
+  (S.sizes||[]).forEach((s,i)=>{
+    const tr=el('tr');
+    const nm=el('input',{value:s.name||'',style:'min-width:110px'}); nm.oninput=()=>s.name=nm.value;
+    const w=el('input',{type:'number',step:'0.1',value:s.wCm||'',style:'width:90px;text-align:right'}); w.oninput=()=>s.wCm=parseFloat(w.value)||0;
+    const h=el('input',{type:'number',step:'0.1',value:s.hCm||'',style:'width:90px;text-align:right'}); h.oninput=()=>s.hCm=parseFloat(h.value)||0;
+    tr.append(el('td',{},nm)); tr.append(el('td',{className:'num'},w)); tr.append(el('td',{className:'num'},h));
+    const del=el('button',{className:'tiny danger',textContent:'×'}); del.onclick=()=>{S.sizes.splice(i,1); renderSettings();}; tr.append(el('td',{},del));
+    st.append(tr);
+  });
+}
+async function saveSettings(){
+  S.currency=$('#sCurrency').value||'£';
+  S.density={ light:parseFloat($('#dLight').value)||0.6, medium:parseFloat($('#dMedium').value)||1.0, intense:parseFloat($('#dIntense').value)||1.4 };
+  flash('#settingsMsg','Saving…','var(--muted)');
+  const r=await api('save-settings',{body:{settings:S}});
+  if(!(r&&r.ok)){ flash('#settingsMsg','Save failed.','var(--danger)'); return; }
+  const check=await api('settings');
+  if(check&&check.settings){ S=Object.assign(S,check.settings); renderSettings(); renderPaperPickers(); renderLines(); flash('#settingsMsg','Saved ✓','var(--accent)'); }
+  else flash('#settingsMsg','Saved, but could not verify.','var(--warn)');
+}
+function useRollPaper(){
+  switchTab('settings');
+  if(!LATEST||!LATEST.roll||!LATEST.roll.type){ flash('#settingsMsg','No loaded roll in the last reading.','var(--warn)'); return; }
+  const name=LATEST.roll.type; const ex=(S.papers||[]).find(p=>p.name.toLowerCase()===name.toLowerCase());
+  if(ex){ if(LATEST.roll.widthMm) ex.widthMm=LATEST.roll.widthMm; flash('#settingsMsg','Updated "'+name+'" width from the roll.','var(--accent)'); }
+  else { S.papers.push({id:'p_'+Date.now().toString(36),name,rollPrice:0,rollMeters:0,widthMm:LATEST.roll.widthMm||null}); flash('#settingsMsg','Added paper "'+name+'". Set its price + metres, then Save.','var(--accent)'); }
+  renderSettings(); renderPaperPickers();
+}
+
+// ---------- misc ----------
+function flash(sel,msg,color){ const n=$(sel); n.textContent=msg; n.style.color=color||'var(--muted)'; }
+function wireEvents(){
+  $('#oPlatform').onchange=toggleFetch; toggleFetch();
+  $('#fetchBtn').onclick=doFetch;
+  $('#addLine').onclick=()=>addLineRow();
+  $('#saveOrder').onclick=saveOrder;
+  $('#clearOrder').onclick=clearOrderForm;
+  $('#runMonthly').onclick=runMonthly;
+  $('#startRoll').onclick=startRoll;
+  $('#saveSettings').onclick=saveSettings;
+  $('#useRollPaper').onclick=useRollPaper;
+  $('#etsyConnect').onclick=()=>{ window.location='/api/printer?action=etsy-auth'; };
+  $('#addPaper').onclick=()=>{ S.papers.push({id:'p_'+Date.now().toString(36),name:'New paper',rollPrice:0,rollMeters:0,widthMm:null}); renderSettings(); renderPaperPickers(); };
+  $('#addSize').onclick=()=>{ S.sizes.push({id:'s_'+Date.now().toString(36),name:'New size',wCm:0,hCm:0}); renderSettings(); };
+  $('#addInk').onclick=()=>{ const v=$('#addInkPick').value; if(!v)return; S.inks.push({name:v,label:friendly(v),sizeMl:700,price:0}); renderSettings(); };
+  if(location.search.indexOf('etsy=connected')>=0){ setTimeout(()=>{switchTab('settings');},100); }
+}
+</script>
+</body>
+</html>
