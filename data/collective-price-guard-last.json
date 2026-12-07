@@ -1,0 +1,33 @@
+{
+  "version": "1.4",
+  "ranAt": "2026-12-07T10:01:34.250Z",
+  "tz": "Europe/London",
+  "checked": 48,
+  "okCount": 44,
+  "shouldEmail": true,
+  "below": [],
+  "unavailable": [
+    {
+      "store": "Avora Living",
+      "url": "https://avora-living.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints"
+    }
+  ],
+  "notChecked": [
+    {
+      "store": "Admira Home",
+      "url": "https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints",
+      "reason": "producto no encontrado (404)"
+    },
+    {
+      "store": "Fashamo",
+      "url": "https://www.fashamo.com/products/botanical-prints-boho-dried-floral-bouquet-wall-art-set-of-3",
+      "reason": "la página no devolvió datos legibles"
+    },
+    {
+      "store": "Joe's Haven",
+      "url": null,
+      "reason": "no hay URL de producto (no pude identificar el producto)"
+    }
+  ],
+  "kickstartPrompt": "You resell About Wall Art products. Check each store below. Open its link, find the products by\nvendor \"About Wall Art\", and report back in GBP (British pounds):\n - the price of each option (frame / size / paper)\n - whether it is in stock\n - whether any price is BELOW ours, and by how much.\n\nStores to check:\n1. Admira Home — https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints — issue: producto no encontrado (404)\n2. Fashamo — https://www.fashamo.com/products/botanical-prints-boho-dried-floral-bouquet-wall-art-set-of-3 — issue: la página no devolvió datos legibles\n3. Joe's Haven — https://joeshavenliving.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n\nIf a link is a store homepage (not a product page), search that store for About Wall Art products\nand check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why)."
+}
