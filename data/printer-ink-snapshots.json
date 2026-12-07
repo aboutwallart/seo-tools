@@ -60,5 +60,67 @@
       "metersRemaining": 7.7
     },
     "state": "Available."
+  },
+  {
+    "ts": "2026-12-07T13:18:46Z",
+    "date": "2026-12-07",
+    "serial": "X6F2003073",
+    "inks": [
+      {
+        "name": "Photo Black Ink Cartridge T44J1/T44Q1",
+        "level": 84
+      },
+      {
+        "name": "Matte Black Ink Cartridge T44J8/T44Q8",
+        "level": 60
+      },
+      {
+        "name": "Cyan Ink Cartridge T44J2/T44Q2",
+        "level": 28
+      },
+      {
+        "name": "Vivid Magenta Ink Cartridge T44J3/T44Q3",
+        "level": 52
+      },
+      {
+        "name": "Yellow Ink Cartridge T44J4/T44Q4",
+        "level": 24
+      },
+      {
+        "name": "Light Cyan Ink Cartridge T44J5/T44Q5",
+        "level": 74
+      },
+      {
+        "name": "Vivid Light Magenta Ink Cartridge T44J6/T44Q6",
+        "level": 54
+      },
+      {
+        "name": "Violet Ink Cartridge T44JD/T44QD",
+        "level": 57
+      },
+      {
+        "name": "Orange Ink Cartridge T44JA/T44QA",
+        "level": 46
+      },
+      {
+        "name": "Green Ink Cartridge T44JB/T44QB",
+        "level": 63
+      },
+      {
+        "name": "Gray Ink Cartridge T44J7/T44Q7",
+        "level": 97
+      },
+      {
+        "name": "Light Gray Ink Cartridge T44J9/T44Q9",
+        "level": 41
+      }
+    ],
+    "maintenanceBox": 68,
+    "roll": {
+      "type": "Fine Art Matte",
+      "widthMm": 609.6,
+      "metersRemaining": 7.7
+    },
+    "state": "Available."
   }
 ]
