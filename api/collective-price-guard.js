@@ -1,4 +1,5 @@
-// collective-price-guard.js — v1.4 (4 Dec 2026)
+// collective-price-guard.js — v1.5 (7 Dec 2026)
+// v1.5: added 3 retailers (Adornations, Homely, Via Heaven) → 51 stores checked.
 // v1.4: the summary now carries a ready-to-paste "kickstartPrompt" — an English prompt listing the
 //       stores that came back BELOW our price or that it could not check, each with its link, so Mae
 //       can paste it into Kickstart to re-check them. The email prints it in a copy block.
@@ -29,7 +30,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.4';
+const VERSION = '1.5';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -114,7 +115,10 @@ const RETAILERS = [
   { name: 'Trend Home Depot', urls: ['https://trendhomedepot.com/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
   { name: 'Vibelo Store', urls: ['https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
   { name: 'Well Kept Goods', urls: ['https://wellkeptgoods.co.uk/products/pressed-botanical-prints-set-of-three'] },
-  { name: 'Wish Interiors', urls: ['https://wishinteriors.com/products/3-pictures-above-bed-set-of-3-framed-wall-art'] }
+  { name: 'Wish Interiors', urls: ['https://wishinteriors.com/products/3-pictures-above-bed-set-of-3-framed-wall-art'] },
+  { name: 'Adornations', urls: ['https://adornations.com/products/set-of-3-botanical-prints-framed-home-office-wall-art'] },
+  { name: 'Homely', urls: ['https://homely-10190.myshopify.com/products/home-office-decor-ideas-for-him-set-of-3-framed-wall-art'] },
+  { name: 'Via Heaven', urls: ['https://viaheaven.myshopify.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] }
 ];
 
 // ---------------- GitHub ----------------
