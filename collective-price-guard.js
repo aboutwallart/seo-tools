@@ -1,0 +1,350 @@
+// collective-price-guard.js — v1.5 (7 Dec 2026)
+// v1.5: added 3 retailers (Adornations, Homely, Via Heaven) → 51 stores checked.
+// v1.4: the summary now carries a ready-to-paste "kickstartPrompt" — an English prompt listing the
+//       stores that came back BELOW our price or that it could not check, each with its link, so Mae
+//       can paste it into Kickstart to re-check them. The email prints it in a copy block.
+// v1.3: every product request asks for UK pricing (?country=GB). Shopify Markets localises price
+//       and currency by the server's country; our Vercel server is in the US, so without this it
+//       saw USD (and some stores 404'd). country=GB pins the UK market, so we always get the real
+//       GBP price a UK customer pays — no conversion, exact comparison to our reference grid.
+// v1.2: (superseded) read price+currency from .json — still localised by the server's country.
+// v1.1: (superseded) currency read from cart.js — still geo-dependent, replaced in v1.2.
+// WEEKLY read-only price monitor for About Wall Art products sold by Shopify Collective retailers.
+// It never changes any product, price or connection. It only reads each retailer's public product
+// data, compares each variant against About Wall Art's own reference price (by set count), and writes
+// a result summary to GitHub. A small Google Apps Script reads that summary and emails Mae by Gmail.
+//
+// Runs on Vercel cron (no Claude tokens). Mondays 10:00 UTC — see vercel.json.
+//
+// What it reports (3 groups, alphabetical, one store per line):
+//   • BELOW          — at least one variant is STRICTLY below our reference price (GBP confirmed).
+//   • UNAVAILABLE    — the product page still exists but every variant is out / not buyable.
+//   • NOT CHECKED    — couldn't read it, no product URL, currency not confirmed as GBP, or the
+//                      options couldn't be read — always WITH the reason. Never silently "OK".
+//
+// Endpoints (GET):
+//   /api/collective-price-guard            -> normal run: compares, writes the summary to GitHub.
+//   /api/collective-price-guard?dry=1       -> preview only: compares and returns JSON, writes NOTHING.
+//   /api/collective-price-guard?debug=1     -> also include every store's full detail in the response.
+
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+const REPO = 'aboutwallart/seo-tools';
+const SUMMARY_FILE = 'data/collective-price-guard-last.json';
+const VERSION = '1.5';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const lc = s => String(s == null ? '' : s).toLowerCase();
+const r2 = n => Math.round(n * 100) / 100;
+
+// ---------------- About Wall Art reference prices (GBP), from Admin 3 Dec 2026 ----------------
+// Keyed by  FRAME|SIZE|PAPER.  FRAME: UN unframed, FB black, FW white, FO oak, CW canvas wrapped.
+// SIZE: A4, A3, A2, A1 (A1 = 20x30in). PAPER: SP satin photo, MQ matte museum quality, CW canvas.
+// Three grids: x1 (single print), x2 (set of 2), x3 (set of 3). The bundle is a single fixed price.
+// Real Admin anomalies are preserved as-is (e.g. x1 black A2 MQ 132 vs white/oak 129).
+const GRID = {
+  x1: {
+    'UN|A4|SP': 19, 'UN|A3|SP': 25, 'UN|A2|SP': 52, 'UN|A2|MQ': 66, 'UN|A1|SP': 62, 'UN|A1|MQ': 82,
+    'FB|A4|SP': 33, 'FB|A3|SP': 43, 'FB|A2|SP': 110, 'FB|A2|MQ': 132, 'FB|A1|SP': 129, 'FB|A1|MQ': 159,
+    'FW|A4|SP': 33, 'FW|A3|SP': 43, 'FW|A2|SP': 110, 'FW|A2|MQ': 129, 'FW|A1|SP': 129, 'FW|A1|MQ': 149,
+    'FO|A4|SP': 33, 'FO|A3|SP': 43, 'FO|A2|SP': 110, 'FO|A2|MQ': 129, 'FO|A1|SP': 129, 'FO|A1|MQ': 149,
+    'CW|A1|CW': 129, 'CW|A3|CW': 43, 'CW|A2|CW': 110
+  },
+  x2: {
+    'UN|A4|SP': 20, 'UN|A3|SP': 29, 'UN|A2|SP': 62, 'UN|A2|MQ': 82, 'UN|A1|SP': 72, 'UN|A1|MQ': 92,
+    'FB|A4|SP': 45, 'FB|A3|SP': 65, 'FB|A2|SP': 149, 'FB|A2|MQ': 169, 'FB|A1|SP': 159, 'FB|A1|MQ': 179,
+    'FW|A4|SP': 45, 'FW|A3|SP': 65, 'FW|A2|SP': 149, 'FW|A2|MQ': 169, 'FW|A1|SP': 159, 'FW|A1|MQ': 179,
+    'FO|A4|SP': 45, 'FO|A3|SP': 65, 'FO|A2|SP': 149, 'FO|A2|MQ': 159, 'FO|A1|SP': 159, 'FO|A1|MQ': 179,
+    'CW|A1|CW': 159, 'CW|A3|CW': 149, 'CW|A2|CW': 65
+  },
+  x3: {
+    'UN|A4|SP': 26, 'UN|A3|SP': 35, 'UN|A2|SP': 72, 'UN|A2|MQ': 92, 'UN|A1|SP': 82, 'UN|A1|MQ': 102,
+    'FB|A4|SP': 57, 'FB|A3|SP': 87, 'FB|A2|SP': 179, 'FB|A2|MQ': 199, 'FB|A1|SP': 199, 'FB|A1|MQ': 219,
+    'FW|A4|SP': 57, 'FW|A3|SP': 87, 'FW|A2|SP': 179, 'FW|A2|MQ': 199, 'FW|A1|SP': 199, 'FW|A1|MQ': 219,
+    'FO|A4|SP': 57, 'FO|A3|SP': 87, 'FO|A2|SP': 179, 'FO|A2|MQ': 199, 'FO|A1|SP': 199, 'FO|A1|MQ': 219,
+    'CW|A1|CW': 199, 'CW|A3|CW': 87, 'CW|A2|CW': 179
+  }
+};
+const BUNDLE_PRICE = 665; // Full House Wall Art Bundle, single Default Title variant.
+
+// ---------------- Retailers (name + candidate URLs) ----------------
+const RETAILERS = [
+  { name: 'Admira Home', urls: ['https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints'] },
+  { name: 'ASHKA', urls: ['https://ashkaraw.myshopify.com/products/artwork-mid-century-modern-set-of-3-wall-art-prints'] },
+  { name: 'Assavendo Digital', urls: ['https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home'] },
+  { name: 'Avora Living', urls: ['https://avora-living.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints'] },
+  { name: 'Baytana', urls: ['https://baytana.co.uk/products/office-home-decor-ideas-set-of-3-wall-art-prints'] },
+  { name: 'Beare & Bracken', urls: ['https://bearebracken.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] },
+  { name: 'Brass Haven', urls: ['https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room'] },
+  { name: 'Carousel Store', urls: ['https://www.carouselstore.co.uk/products/abstract-wall-art-painting-set-of-3-wall-art-prints'] },
+  { name: 'Christmas gifts', urls: ['https://j22y-hr10d2-rg.myshopify.com/en-gb/products/custom-family-gifts-for-christmas-wall-art-print'] },
+  { name: 'COVALIA ROOMFORM', urls: ['https://covalia-2.myshopify.com/products/oriental-wall-art-panels-japanese-moon-pampas-grass-beige-black-set-of-3'] },
+  { name: 'DAB Chic & Vintage', urls: ['https://dabchicvintage.co.uk/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
+  { name: 'EarthenLight', urls: ['https://earthenlight.shop/products/framed-print-set-of-3-landscape-wall-art-for-living-room'] },
+  { name: 'Fashamo', urls: ['https://www.fashamo.com/products/botanical-prints-boho-dried-floral-bouquet-wall-art-set-of-3'] },
+  { name: 'First Home Giftshop', urls: ['https://firsthome.lt.direct/products/full-house-wall-art-bundle-decor-for-every-room-in-a-3-bedroom-home'] },
+  { name: 'Flora & Home', urls: ['https://florahome.co.uk/products/tropical-wall-art-moody-botanical-bouquets-in-blue-pink-white-set-of-3'] },
+  { name: 'GiftVolt', urls: ['https://giftvolt.co.uk/products/personalised-family-tree-wall-art-print'] },
+  { name: 'Hearth & Gifted', urls: ['https://tggxpn-z1.myshopify.com/products/living-room-picture-wall-set-of-3-chinoiserie-wall-art-prints'] },
+  { name: 'Heulog Glow', urls: ['https://www.heulogglow.com/products/kitchen-wall-art-shabby-chic-set-of-3-prints-aboutwallart'] },
+  { name: 'Hstrends', urls: ['https://hstrends.com/products/boho-style-wall-decor-set-of-3-boho-women-wall-art-prints'] },
+  { name: 'Hush Little Baby', urls: ['https://www.hush-little-baby.co.uk/products/space-nursery-set-of-3-wall-art-prints'] },
+  { name: "Joe's Haven", urls: ['https://joeshavenliving.co.uk/'] },
+  { name: 'K15 Vault', urls: ['https://k15-vault.myshopify.com/products/scandi-wall-art-set-of-3-prints-minimalist-nordic-decor'] },
+  { name: 'KEENORA', urls: ['https://keenora.myshopify.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] },
+  { name: 'Lifestyle Boutique', urls: ['https://lifestyle-boutique.store/products/coffee-artwork-irish-coffee-flat-coffee-watercolour-illustration-wall-art-prints-set-of-3'] },
+  { name: 'LUXORA LIFESTYLE', urls: ['https://luxoralifstyle.myshopify.com/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
+  { name: 'Mallow & Moss', urls: ['https://mallowandmoss.co.uk/products/home-office-wall-accessories-set-of-3-wall-art-prints'] },
+  { name: 'MDL Inspired Living', urls: ['https://mdl-inspiredliving.myshopify.com/products/christmas-decorations-wall-art-print'] },
+  { name: 'MOOAZAA', urls: ['https://www.mooazaa.co.uk/products/scandinavian-wall-decor-set-of-3-framed-wall-art'] },
+  { name: 'NovaHome', urls: ['https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints'] },
+  { name: 'Ordinova Home', urls: ['https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
+  { name: 'Peppervale', urls: ['https://peppervale.co.uk/products/family-wall-art-personalised'] },
+  { name: 'PersonalizedTasbihs4u', urls: ['https://personalizedtasbihs4u.com/products/islamic-wall-art-with-frame-for-living-room-set-of-3-wall-art-prints'] },
+  { name: 'Richesz', urls: ['https://richesz.com/products/canvas-for-living-room-corinthians-13-4-5-peter-4-8-ephesians-4-2-botanical-bible-verse-wall-art-prints-set-of-3'] },
+  { name: 'Rizmark', urls: ['https://rizmark.co.uk/products/set-of-3-floral-wall-art-prints-botanical-home-decor'] },
+  { name: 'ROOTFOLK LTD', urls: ['https://rootfolkltd.com/products/artwork-in-kitchen-set-of-3-italian-lifestyle-wall-art-prints'] },
+  { name: 'Royalcraft', urls: ['https://royalcraft.co.uk/products/abstract-landscape-set-of-3-wall-art-prints'] },
+  { name: 'Smart Finds UK', urls: ['https://smartfindsuk.co.uk/products/xmas-decorations-hanging-folk-christmas-decor'] },
+  { name: 'Solace Blanc', urls: ['https://solaceblanc.com/products/gold-artwork-for-living-room-set-of-3-feathers-wall-art-prints'] },
+  { name: 'Sparkles Specialize', urls: ['https://sparklesspecialize.co.uk/products/japanese-wall-decor-set-of-3-landscape-art-prints'] },
+  { name: 'The Coach House', urls: ['https://thecoachhouse.store/products/set-of-3-botanical-wall-art-prints'] },
+  { name: 'The Foalyard', urls: ['https://thefoalyard.co.uk/products/about-wall-art-botanical-prints-wall-art-set-of-3'] },
+  { name: 'The Seaview Collection', urls: ['https://www.theseaviewcollection.co.uk/products/coastal-wall-art-set-of-3-framed-pictures'] },
+  { name: 'The Village Standard', urls: ['https://thevillagestandard.com/products/framed-pictures-for-hallway-set-of-3-botanical-prints'] },
+  { name: 'Topline Store', urls: ['https://www.toplinestore.co.uk/products/botanical-art-prints-set-of-3-wall-art-for-living-room'] },
+  { name: 'Trend Home Depot', urls: ['https://trendhomedepot.com/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
+  { name: 'Vibelo Store', urls: ['https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
+  { name: 'Well Kept Goods', urls: ['https://wellkeptgoods.co.uk/products/pressed-botanical-prints-set-of-three'] },
+  { name: 'Wish Interiors', urls: ['https://wishinteriors.com/products/3-pictures-above-bed-set-of-3-framed-wall-art'] },
+  { name: 'Adornations', urls: ['https://adornations.com/products/set-of-3-botanical-prints-framed-home-office-wall-art'] },
+  { name: 'Homely', urls: ['https://homely-10190.myshopify.com/products/home-office-decor-ideas-for-him-set-of-3-framed-wall-art'] },
+  { name: 'Via Heaven', urls: ['https://viaheaven.myshopify.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] }
+];
+
+// ---------------- GitHub ----------------
+async function ghGet(path) {
+  if (!GITHUB_TOKEN) return { json: null, sha: null };
+  const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { headers: { 'Authorization': `token ${GITHUB_TOKEN}`, 'Accept': 'application/vnd.github.v3+json' } });
+  if (!r.ok) return { json: null, sha: null };
+  const d = await r.json();
+  let json = null; try { json = JSON.parse(Buffer.from(d.content, 'base64').toString('utf-8')); } catch (e) {}
+  return { json, sha: d.sha };
+}
+async function ghPut(path, obj, message) {
+  if (!GITHUB_TOKEN) return false;
+  const cur = await ghGet(path);
+  const body = { message: message || `collective-price-guard ${path}`, content: Buffer.from(JSON.stringify(obj, null, 2)).toString('base64') };
+  if (cur.sha) body.sha = cur.sha;
+  const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { method: 'PUT', headers: { 'Authorization': `token ${GITHUB_TOKEN}`, 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.ok;
+}
+
+// ---------------- Web reading ----------------
+async function fetchText(url, tries) {
+  tries = tries || 3;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AWA-price-monitor)', 'Accept': '*/*' } });
+      if (r.status === 429) { await sleep(2500 * (i + 1)); continue; }
+      const text = r.ok ? await r.text() : '';
+      return { ok: r.ok, status: r.status, text };
+    } catch (e) { await sleep(1200 * (i + 1)); }
+  }
+  return { ok: false, status: 0, text: '' };
+}
+
+function productUrl(urls) {
+  for (const u of (urls || [])) { if (u && u.indexOf('/products/') !== -1) return u.split('?')[0].replace(/\/$/, ''); }
+  return null;
+}
+
+// Set count from the product title/handle.
+function setCount(title, handle) {
+  const s = lc(title) + ' ' + lc(handle);
+  if (/full house|\bbundle\b/.test(s)) return 'bundle';
+  if (/set of 3|set of three|set-of-3|x\s?3\b/.test(s)) return 'x3';
+  if (/set of 2|set of two|set-of-2|x\s?2\b/.test(s)) return 'x2';
+  return 'x1';
+}
+
+// Classify a variant's options into FRAME|SIZE|PAPER. Returns the grid key, or null if unreadable.
+function classify(optionValues) {
+  const s = optionValues.map(lc).join(' | ');
+  // frame
+  let frame = null;
+  if (/unframed|non[- ]?encadr|sans cadre|no frame|frameless/.test(s)) frame = 'UN';
+  else if (/canvas/.test(s)) frame = 'CW';
+  else if (/black/.test(s)) frame = 'FB';
+  else if (/white/.test(s)) frame = 'FW';
+  else if (/oak|wood/.test(s)) frame = 'FO';
+  // size
+  let size = null;
+  if (frame === 'CW') {
+    if (/20 ?x ?30|50 ?x ?76/.test(s)) size = 'A1';
+    else if (/12 ?x ?16|30\.5/.test(s)) size = 'A3';
+    else if (/16 ?x ?22|40\.65/.test(s)) size = 'A2';
+  } else {
+    if (/\ba4\b|21 ?x ?29\.7/.test(s)) size = 'A4';
+    else if (/\ba3\b|29\.7 ?x ?42/.test(s)) size = 'A3';
+    else if (/\ba2\b|42 ?x ?59\.4/.test(s)) size = 'A2';
+    else if (/\ba1\b|20 ?x ?30|50 ?x ?76/.test(s)) size = 'A1';
+  }
+  // paper
+  let paper = null;
+  if (frame === 'CW') paper = 'CW';
+  else if (/museum|matte|290/.test(s)) paper = 'MQ';
+  else if (/satin|photo|280/.test(s)) paper = 'SP';
+  else if (size === 'A4' || size === 'A3') paper = 'SP'; // A4/A3 have only SP in our grid
+  if (!frame || !size || !paper) return null;
+  return frame + '|' + size + '|' + paper;
+}
+
+function variantLabel(v) {
+  const vals = [v.option1, v.option2, v.option3].filter(Boolean);
+  return vals.join(' / ') || (v.title || '').trim() || 'variant';
+}
+
+// ---------------- One store ----------------
+async function checkStore(ret) {
+  const out = { store: ret.name, url: null, bucket: 'notChecked', reason: '', items: [] };
+  const pUrl = productUrl(ret.urls);
+  if (!pUrl) { out.reason = 'no hay URL de producto (no pude identificar el producto)'; return out; }
+  out.url = pUrl;
+
+  // PRICES + CURRENCY from .json, asking for UK pricing (?country=GB) so Shopify Markets gives us
+  // the real GBP price a UK customer pays, regardless of where our server sits.
+  const jr = await fetchText(pUrl + '.json?country=GB');
+  if (jr.status === 404) { out.reason = 'producto no encontrado (404)'; return out; }
+  if (!jr.ok || !jr.text) { out.reason = 'no pude abrir la página' + (jr.status ? ' (' + jr.status + ')' : ''); return out; }
+  let pj; try { pj = JSON.parse(jr.text); } catch (e) { out.reason = 'la página no devolvió datos legibles'; return out; }
+  const prod = (pj && pj.product) ? pj.product : {};
+  const variants = Array.isArray(prod.variants) ? prod.variants : [];
+  if (!variants.length) { out.reason = 'el producto no tiene variantes legibles'; return out; }
+
+  // currency = per-variant price_currency (base). Take the first one present.
+  let currency = null;
+  for (const v of variants) { if (v.price_currency) { currency = String(v.price_currency).toUpperCase(); break; } }
+
+  // AVAILABILITY from .js (live stock; matched by variant id). If .js can't be read, availability
+  // is unknown — we still compare prices but never claim "unavailable".
+  const availById = {};
+  let haveAvail = false;
+  const js = await fetchText(pUrl + '.js?country=GB');
+  if (js.ok && js.text) { try { const jd = JSON.parse(js.text); if (Array.isArray(jd.variants)) { haveAvail = true; for (const v of jd.variants) availById[v.id] = !!v.available; } } catch (e) {} }
+
+  const set = setCount(prod.title, prod.handle);
+  const availableCount = haveAvail ? variants.filter(v => availById[v.id]).length : variants.length;
+
+  // BUNDLE: single fixed price
+  if (set === 'bundle') {
+    if (haveAvail && availableCount === 0) { out.bucket = 'unavailable'; return out; }
+    if (currency && currency !== 'GBP') { out.reason = 'precios en ' + currency + ', no comparo (no es GBP)'; return out; }
+    if (currency !== 'GBP') { out.reason = 'no pude confirmar que la moneda sea libras (GBP)'; return out; }
+    const v = variants[0];
+    const price = parseFloat(v.price);
+    if (isFinite(price) && price < BUNDLE_PRICE) { out.bucket = 'below'; out.items.push({ variant: variantLabel(v), price: r2(price), ref: BUNDLE_PRICE, diff: r2(BUNDLE_PRICE - price) }); return out; }
+    out.bucket = 'ok'; return out;
+  }
+
+  const grid = GRID[set];
+  let classified = 0;
+  const below = [];
+  for (const v of variants) {
+    const key = classify([v.option1, v.option2, v.option3].filter(Boolean));
+    if (!key || !(key in grid)) continue;
+    classified++;
+    const price = parseFloat(v.price);
+    if (!isFinite(price)) continue;
+    const ref = grid[key];
+    if (price < ref) below.push({ variant: variantLabel(v), price: r2(price), ref, diff: r2(ref - price) });
+  }
+
+  if (currency && currency !== 'GBP') { out.reason = 'precios en ' + currency + ', no comparo (no es GBP)'; return out; }
+  if (haveAvail && availableCount === 0) { out.bucket = 'unavailable'; return out; }
+  if (classified === 0) { out.reason = 'no pude leer las opciones (marco/tamaño/papel) para comparar'; return out; }
+  if (below.length) {
+    if (currency === 'GBP') { out.bucket = 'below'; out.items = below; return out; }
+    out.reason = 'hay precios más bajos, pero no pude confirmar que estén en libras (GBP)'; return out;
+  }
+  if (currency !== 'GBP') { out.reason = 'no pude confirmar que la moneda sea libras (GBP)'; return out; }
+  out.bucket = 'ok';
+  return out;
+}
+
+// Build an English prompt for Kickstart, listing the stores that failed or came back below price.
+function buildKickstartPrompt(items) {
+  const lines = items.map((s, i) => (i + 1) + '. ' + s.store + ' — ' + (s.link || '(no link)') + ' — issue: ' + s.issue);
+  return [
+    'You resell About Wall Art products. Check each store below. Open its link, find the products by',
+    'vendor "About Wall Art", and report back in GBP (British pounds):',
+    ' - the price of each option (frame / size / paper)',
+    ' - whether it is in stock',
+    ' - whether any price is BELOW ours, and by how much.',
+    '',
+    'Stores to check:',
+    lines.join('\n'),
+    '',
+    'If a link is a store homepage (not a product page), search that store for About Wall Art products',
+    'and check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why).'
+  ].join('\n');
+}
+
+// ---------------- Handler ----------------
+module.exports = async (req, res) => {
+  const q = (req.query || {});
+  const dry = q.dry === '1' || q.dry === 'true';
+  const debug = q.debug === '1' || q.debug === 'true';
+
+  const below = [], unavailable = [], notChecked = [];
+  const kickstartItems = [];
+  const detail = [];
+  let okCount = 0;
+
+  for (const ret of RETAILERS) {
+    let r;
+    try { r = await checkStore(ret); }
+    catch (e) { r = { store: ret.name, url: productUrl(ret.urls), bucket: 'notChecked', reason: 'error inesperado: ' + (e && e.message ? e.message : String(e)), items: [] }; }
+    detail.push(r);
+    if (r.bucket === 'below') below.push({ store: r.store, url: r.url, items: r.items });
+    else if (r.bucket === 'unavailable') unavailable.push({ store: r.store, url: r.url });
+    else if (r.bucket === 'ok') okCount++;
+    else notChecked.push({ store: r.store, url: r.url, reason: r.reason });
+
+    // Collect the ones Kickstart should re-check: below our price, or we could not check (incl. wrong currency).
+    if (r.bucket === 'below' || r.bucket === 'notChecked') {
+      const link = r.url || (ret.urls && ret.urls[0]) || '';
+      const issue = r.bucket === 'below'
+        ? 'below our price: ' + (r.items || []).map(it => it.variant + ' £' + Number(it.price).toFixed(2) + ' vs our £' + Number(it.ref).toFixed(2)).join('; ')
+        : r.reason;
+      kickstartItems.push({ store: r.store, link, issue });
+    }
+    await sleep(900); // be gentle: avoid rate limits across ~47 stores
+  }
+
+  const sortByStore = (a, b) => a.store.localeCompare(b.store);
+  below.sort(sortByStore); unavailable.sort(sortByStore); notChecked.sort(sortByStore);
+  kickstartItems.sort(sortByStore);
+  const kickstartPrompt = kickstartItems.length ? buildKickstartPrompt(kickstartItems) : '';
+
+  const summary = {
+    version: VERSION,
+    ranAt: new Date().toISOString(),
+    tz: 'Europe/London',
+    checked: RETAILERS.length,
+    okCount,
+    shouldEmail: (below.length + unavailable.length + notChecked.length) > 0,
+    below, unavailable, notChecked,
+    kickstartPrompt
+  };
+
+  if (!dry) {
+    const saved = await ghPut(SUMMARY_FILE, summary, `collective-price-guard run ${summary.ranAt}`);
+    summary.saved = saved; // so a run can tell whether the summary actually persisted
+  } else {
+    summary.saved = false;
+    summary.dryRun = true;
+  }
+
+  if (debug) summary.detail = detail;
+  res.status(200).json(summary);
+};
