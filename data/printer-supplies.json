@@ -140,7 +140,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "Postage label",
@@ -148,7 +148,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "Small Fragile Label",
@@ -156,7 +156,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 2,
-          "perSet": false
+          "perSet": true
         }
       ]
     },
