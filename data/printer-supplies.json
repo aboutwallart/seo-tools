@@ -700,7 +700,7 @@
           "unit": "m",
           "price": 0.081,
           "qty": 12,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "Translucent tape",
@@ -708,7 +708,7 @@
           "unit": "m",
           "price": 0.012,
           "qty": 12,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "Thank you card",
@@ -716,7 +716,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "Fragile Big",
