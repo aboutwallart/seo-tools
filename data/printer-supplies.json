@@ -732,7 +732,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "20x30 inches Frames",
@@ -740,7 +740,7 @@
           "unit": "each",
           "price": 11.2,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         }
       ]
     },
