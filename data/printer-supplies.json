@@ -16,7 +16,7 @@
       "rows": [
         {
           "name": "Envelope White",
-          "supplier": "",
+          "supplier": "Macropackaging",
           "unit": "each",
           "price": 0.18,
           "qty": 1,
@@ -24,7 +24,7 @@
         },
         {
           "name": "Book Mailer",
-          "supplier": "",
+          "supplier": "Kite Packaging",
           "unit": "each",
           "price": 0.24,
           "qty": 1,
@@ -32,7 +32,7 @@
         },
         {
           "name": "Cello bag",
-          "supplier": "",
+          "supplier": "Ebay",
           "unit": "each",
           "price": 0.08,
           "qty": 1,
@@ -48,7 +48,7 @@
         },
         {
           "name": "Branded Tissue paper",
-          "supplier": "",
+          "supplier": "Noissue",
           "unit": "each",
           "price": 0.28,
           "qty": 1,
@@ -56,7 +56,7 @@
         },
         {
           "name": "Thank you card",
-          "supplier": "",
+          "supplier": "Instantprint",
           "unit": "each",
           "price": 0.02,
           "qty": 1,
@@ -64,15 +64,15 @@
         },
         {
           "name": "Postage label",
-          "supplier": "",
+          "supplier": "Macropackaging",
           "unit": "each",
           "price": 0.02,
           "qty": 1,
           "perSet": true
         },
         {
-          "name": "Fragile",
-          "supplier": "",
+          "name": "Small Fragile Label",
+          "supplier": "Macropackaging",
           "unit": "each",
           "price": 0.05,
           "qty": 2,
@@ -339,8 +339,8 @@
           "perSet": false
         },
         {
-          "name": "Bubbles",
-          "supplier": "",
+          "name": "Bubbles 50 cm",
+          "supplier": "Macropackaging",
           "unit": "m",
           "price": 0,
           "qty": 1,
@@ -443,8 +443,8 @@
           "perSet": false
         },
         {
-          "name": "Bubbles",
-          "supplier": "",
+          "name": "Bubbles 50 cm",
+          "supplier": "Macropackaging",
           "unit": "m",
           "price": 0,
           "qty": 1.5,
@@ -545,8 +545,8 @@
           "perSet": false
         },
         {
-          "name": "Bubbles",
-          "supplier": "",
+          "name": "Bubbles 75 cm",
+          "supplier": "Macropackaging",
           "unit": "m",
           "price": 0,
           "qty": 3,
