@@ -724,7 +724,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 4,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "Postage label",
@@ -732,7 +732,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "20x30 inches Frames",
