@@ -1,0 +1,150 @@
+{
+  "currency": "£",
+  "unit": "cm",
+  "density": {
+    "light": 0.6,
+    "medium": 1,
+    "intense": 1.4
+  },
+  "inks": [
+    {
+      "name": "Photo Black Ink Cartridge T44J1/T44Q1",
+      "label": "Photo Black",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Matte Black Ink Cartridge T44J8/T44Q8",
+      "label": "Matte Black",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Cyan Ink Cartridge T44J2/T44Q2",
+      "label": "Cyan",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Vivid Magenta Ink Cartridge T44J3/T44Q3",
+      "label": "Vivid Magenta",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Yellow Ink Cartridge T44J4/T44Q4",
+      "label": "Yellow",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Light Cyan Ink Cartridge T44J5/T44Q5",
+      "label": "Light Cyan",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Vivid Light Magenta Ink Cartridge T44J6/T44Q6",
+      "label": "Vivid Light Magenta",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Violet Ink Cartridge T44JD/T44QD",
+      "label": "Violet",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Orange Ink Cartridge T44JA/T44QA",
+      "label": "Orange",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Green Ink Cartridge T44JB/T44QB",
+      "label": "Green",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Gray Ink Cartridge T44J7/T44Q7",
+      "label": "Gray",
+      "sizeMl": 700,
+      "price": 0
+    },
+    {
+      "name": "Light Gray Ink Cartridge T44J9/T44Q9",
+      "label": "Light Gray",
+      "sizeMl": 700,
+      "price": 0
+    }
+  ],
+  "papers": [
+    {
+      "id": "p_mxegkge5zecsg",
+      "name": "Production Polyester Canvas 260gsm 24\"",
+      "rollPrice": 41.34,
+      "rollMeters": 30,
+      "widthMm": 609.6
+    },
+    {
+      "id": "p_mxegkge50yykq",
+      "name": "Premium Satin Photo Paper 260gsm 24\"",
+      "rollPrice": 71.99,
+      "rollMeters": 45,
+      "widthMm": 609.6
+    },
+    {
+      "id": "p_mxegml0w",
+      "name": "Ultra Smooth Paper 280gsm 24\"",
+      "rollPrice": 83.3,
+      "rollMeters": 15,
+      "widthMm": 609.6
+    }
+  ],
+  "sizes": [
+    {
+      "id": "s_mxegkge5pkotu",
+      "name": "A4 8.27 x 11.69 in / 21 x 29.7 cm",
+      "wCm": 21,
+      "hCm": 29.7
+    },
+    {
+      "id": "s_mxegkge5r2sts",
+      "name": "A3 11.69 x 16.54 in / 29.7 x 42 cm",
+      "wCm": 29.7,
+      "hCm": 42
+    },
+    {
+      "id": "s_mxegkge5pmp5v",
+      "name": "A2 16.54 x 23.39 in / 42 x 59.4 cm",
+      "wCm": 42,
+      "hCm": 59.4
+    },
+    {
+      "id": "s_mxegkge59b6ss",
+      "name": "20 x 30 in / 50 x 76 cm",
+      "wCm": 50,
+      "hCm": 76
+    },
+    {
+      "id": "s_mxegkge5untv4",
+      "name": "Canvas 12 x 18 inches",
+      "wCm": 30.5,
+      "hCm": 40.65
+    },
+    {
+      "id": "s_mxegkge5g4ncj",
+      "name": "Canvas 16 x 22 inches",
+      "wCm": 40.65,
+      "hCm": 56
+    },
+    {
+      "id": "s_mxegkge5kkpg5",
+      "name": "Canvas 20 x 30 inches",
+      "wCm": 50,
+      "hCm": 76
+    }
+  ]
+}
