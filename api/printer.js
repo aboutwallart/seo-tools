@@ -1,4 +1,4 @@
-// printer.js — v2.4 (8 Dec 2026)
+// printer.js — v2.5 (8 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -32,7 +32,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.4';
+const VERSION = '2.5';
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -267,23 +267,37 @@ function buildPulledOrder(o, platform, variantByKey, notes) {
     const fr = lines.find(x => x.variantKey === 'a2_framed' || x.variantKey === '20x30_framed');
     if (fr) fr.mounts = mountQty; else notes.push(`${platform} ${o.name}: ${mountQty} mount(s) found but no framed A2/20x30 to attach them to.`);
   }
-  return { id: platform + '_' + o.name, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10), internal: false, customer: o.customer || '', lines };
+  return { id: platform + '_' + o.name, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10), internal: false, customer: o.customer || '', country: o.country || '', lines };
 }
 
-async function pullShopifyMonth(monthKey) {
+async function pullShopifyMonth(monthKey, notes) {
   const [y, m] = monthKey.split('-').map(Number);
   const start = `${monthKey}-01`;
   const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
+  // RICH asks for customer name + country (needs read_customers scope). If the token lacks it,
+  // Shopify denies the whole query, so we fall back to LEAN (orders + costs still pull).
+  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`;
+  let useQuery = RICH, warned = false;
   const out = []; let cursor = null, pages = 0;
   do {
-    const data = await shopifyGQL(
-      `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`,
-      { q: qstr, after: cursor });
+    let data;
+    try {
+      data = await shopifyGQL(useQuery, { q: qstr, after: cursor });
+    } catch (e) {
+      const msg = (e && e.message) || '';
+      if (useQuery === RICH && /ACCESS_DENIED|read_customers/.test(msg)) {
+        useQuery = LEAN;
+        if (notes && !warned) { notes.push('Shopify name/country skipped — your Shopify token needs the read_customers scope. Orders and costs still pulled.'); warned = true; }
+        continue;   // retry this page with the lean query
+      }
+      throw e;
+    }
     const conn = data.orders || {}; const edges = conn.edges || [];
     for (const e of edges) {
       const n = e.node;
-      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity })) });
+      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity })) });
     }
     cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
   } while (cursor && pages < 60);
@@ -309,7 +323,7 @@ async function pullEtsyMonth(monthKey) {
         variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
         sku: t.sku || '', quantity: t.quantity
       }));
-      out.push({ name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(), customer: rc.name || '', lines });
+      out.push({ name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(), customer: rc.name || '', country: rc.country_iso || '', lines });
     }
     if (results.length < 100) break; offset += 100;
   }
@@ -319,7 +333,7 @@ async function pullEtsyMonth(monthKey) {
 async function pullMonthOrders(monthKey, variantByKey) {
   const notes = []; const orders = [];
   let shopOk = false, etsyOk = false;
-  try { const shop = await pullShopifyMonth(monthKey); for (const o of shop) orders.push(buildPulledOrder(o, 'shopify', variantByKey, notes)); shopOk = true; }
+  try { const shop = await pullShopifyMonth(monthKey, notes); for (const o of shop) orders.push(buildPulledOrder(o, 'shopify', variantByKey, notes)); shopOk = true; }
   catch (e) { notes.push('Shopify pull failed: ' + (e && e.message || e)); }
   try { const etsy = await pullEtsyMonth(monthKey); for (const o of etsy) orders.push(buildPulledOrder(o, 'etsy', variantByKey, notes)); etsyOk = true; }
   catch (e) { notes.push('Etsy pull: ' + (e && e.message || e)); }
@@ -438,6 +452,7 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
     if (!o.internal) clientRollMetres += rollMetres;
     perOrder.push({
       id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
+      customer: o.customer || '', country: o.country || '',
       rollMetres,
       paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
