@@ -77,7 +77,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.4</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.5</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -243,8 +243,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.3';
-const PAGE_VERSION = '2.4';
+const MIN_BACKEND = '2.4';
+const PAGE_VERSION = '2.5';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { variants:[] };
 let ORDERS = [], LATEST = null;
@@ -296,7 +296,7 @@ function freezeLine(ln){
   const p=variantPaper(v,ln.paperCode);
   const rollMetres=(p&&p.kind!=='sheet')?((Number(v.rollCmPerPrint)>0?Number(v.rollCmPerPrint)/100:inToM(alongIn(v.wIn,v.hIn,p.widthIn||24)))*pieces):0;
   const weight=(v.printer==='8500')?0:((Number(v.wIn)||0)*(Number(v.hIn)||0)*pieces*dens);
-  return { paper:round2(c.paper), inkFixed:round2(c.inkFixed), supplies:round2(c.sup), printerFee:round2(c.fee), mounts:round2(c.mount), weight:weight, rollMetres:rollMetres };
+  return { paper:round2(c.paper), inkFixed:round2(c.inkFixed), inkEst:round2(c.inkEst), supplies:round2(c.sup), printerFee:round2(c.fee), mounts:round2(c.mount), weight:weight, rollMetres:rollMetres };
 }
 function round2(x){ return Math.round((Number(x)||0)*100)/100; }
 
@@ -492,7 +492,7 @@ function renderOrders(){
 // ---------- monthly ----------
 async function runMonthly(){
   const m=$('#mMonth').value||thisMonth();
-  $('#monthlyMsg').textContent='Running…';
+  $('#monthlyMsg').textContent='Pulling Shopify + Etsy orders…';
   const r=await api('monthly',{qs:'&month='+m});
   $('#monthlyMsg').textContent='';
   if(!r||!r.ok||!r.report){ $('#monthlyMsg').textContent='Could not run.'; return; }
@@ -508,7 +508,15 @@ async function runMonthly(){
   tot.append(stat(t.mounts,'Mounts'));
   tot.append(stat(t.waste,'Paper waste'));
   const body=$('#monthlyBody'); body.innerHTML='';
-  body.append(el('p',{className:'small muted',style:'margin-top:12px',textContent:'Printer paper this month — real '+(t.realMetres||0)+' m, orders used '+(t.calcMetres||0)+' m, waste '+(t.wasteMetres||0)+' m. All P7500 ink spent: '+money(t.inkConsumed)+'.'}));
+  // pull status — warn if a platform could not be read (so missing orders are never silent)
+  const pull=rep.pull||{};
+  if(pull.shopOk===false || pull.etsyOk===false){
+    const w=el('div',{className:'banner warn',style:'margin-top:12px'});
+    if(pull.shopOk===false) w.append(el('div',{className:'small',textContent:'⚠ Shopify orders could not be pulled — totals are incomplete (see Notes).'}));
+    if(pull.etsyOk===false) w.append(el('div',{className:'small',textContent:'⚠ Etsy orders could not be pulled — totals are incomplete (see Notes).'}));
+    body.append(w);
+  }
+  body.append(el('p',{className:'small muted',style:'margin-top:12px',textContent:'Live estimate (P7500 ink = your per-print estimate until real printer data). Printer paper this month — real '+(t.realMetres||0)+' m, orders used '+(t.calcMetres||0)+' m, waste '+(t.wasteMetres||0)+' m. All P7500 ink spent: '+money(t.inkConsumed)+'.'}));
   if((rep.inkByColor||[]).length){
     body.append(el('h3',{style:'margin-top:16px',textContent:'P7500 ink used this month'}));
     const tb=el('table'); tb.innerHTML='<thead><tr><th>Ink</th><th class="num">Drop %</th><th class="num">Cost</th></tr></thead>';
@@ -518,7 +526,7 @@ async function runMonthly(){
   const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th class="num">Paper</th><th class="num">Ink est.</th><th class="num">8500 ink</th><th class="num">Supplies</th><th class="num">Fee</th><th class="num">Mounts</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
   const ob=el('tbody');
   if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:9,className:'muted',textContent:'No orders this month.'}))); }
-  (rep.orders||[]).forEach(o=>{ const tr=el('tr'); tr.append(el('td',{},[document.createTextNode(o.orderNo||'(no #)'), o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]));
+  (rep.orders||[]).forEach(o=>{ const tr=el('tr'); const plat=(o.platform&&o.platform!=='manual')?el('span',{className:'pill',style:'margin-left:6px',textContent:o.platform}):document.createTextNode(''); tr.append(el('td',{},[document.createTextNode(o.orderNo||'(no #)'), plat, o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]));
     [o.paper,o.inkEst,o.inkFixed,o.supplies,o.printerFee,o.mounts,o.waste,o.total].forEach((v,i)=>tr.append(el('td',{className:'num'+(i===7?'':' '),textContent:money(v)})));
     ob.append(tr); });
   ot.append(ob); body.append(ot);
