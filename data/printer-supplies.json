@@ -1,0 +1,1049 @@
+{
+  "variants": [
+    {
+      "key": "a4_unframed",
+      "label": "A4 — Unframed",
+      "wIn": 8.27,
+      "hIn": 11.69,
+      "printer": "8500",
+      "inkPerPage": 0.1,
+      "paper": "sheet",
+      "paperCode": "A4",
+      "printerFee": false,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "Envelope White",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.18,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Book Mailer",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.24,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Cello bag",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.08,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.01,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "Branded Tissue paper",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.28,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.02,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.02,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0.05,
+          "qty": 2,
+          "perSet": true
+        }
+      ]
+    },
+    {
+      "key": "a3_unframed",
+      "label": "A3 — Unframed",
+      "wIn": 11.69,
+      "hIn": 16.54,
+      "printer": "8500",
+      "inkPerPage": 0.2,
+      "paper": "sheet",
+      "paperCode": "A3",
+      "printerFee": false,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "Tube A3",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Cello bag A3",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Tissue paper",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "a2_unframed",
+      "label": "A2 — Unframed",
+      "wIn": 16.54,
+      "hIn": 23.39,
+      "printer": "p7500",
+      "paper": "roll",
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "Tube large",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Tissue paper",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "White Tissue paper",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "20x30_unframed",
+      "label": "20x30\" — Unframed",
+      "wIn": 20,
+      "hIn": 30,
+      "printer": "p7500",
+      "paper": "roll",
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "Tube large",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Tissue paper",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "White Tissue paper",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "a4_framed",
+      "label": "A4 — Framed",
+      "wIn": 8.27,
+      "hIn": 11.69,
+      "printer": "8500",
+      "inkPerPage": 0.1,
+      "paper": "sheet",
+      "paperCode": "A4",
+      "printerFee": false,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "Cardboard Envelope A4",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Wrap mailer A4",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 3,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 3,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Cello bag A4",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "a3_framed",
+      "label": "A3 — Framed",
+      "wIn": 11.69,
+      "hIn": 16.54,
+      "printer": "8500",
+      "inkPerPage": 0.2,
+      "paper": "sheet",
+      "paperCode": "A3",
+      "printerFee": false,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "Cardboard Envelope A3",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Wrap mailer A3",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 1.5,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Cello bag A3",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "a2_framed",
+      "label": "A2 — Framed",
+      "wIn": 16.54,
+      "hIn": 23.39,
+      "printer": "p7500",
+      "paper": "roll",
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": true,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "A2 Box",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "White Tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 3,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 8,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 9,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile Big",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "20x30_framed",
+      "label": "20x30\" — Framed",
+      "wIn": 20,
+      "hIn": 30,
+      "printer": "p7500",
+      "paper": "roll",
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": true,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "A1 Box",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "White Tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 6,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 12,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 12,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile Big",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "canvas_12x16",
+      "label": "Canvas 12x16\"",
+      "wIn": 12,
+      "hIn": 16,
+      "printer": "p7500",
+      "paper": "CW",
+      "canvas": true,
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "12\" bars",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "16\" bars",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "Hangers set",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": true
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 1.5,
+          "perSet": false
+        },
+        {
+          "name": "A3 Wrap mailer",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "White tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "canvas_a2",
+      "label": "Canvas A2 (16x22\")",
+      "wIn": 16,
+      "hIn": 22,
+      "printer": "p7500",
+      "paper": "CW",
+      "canvas": true,
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "16\" bars",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "22\" bars",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "Hangers set",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 3,
+          "perSet": false
+        },
+        {
+          "name": "A2 Box",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "White tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 8,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 9,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile Big",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    },
+    {
+      "key": "canvas_20x30",
+      "label": "Canvas 20x30\"",
+      "wIn": 20,
+      "hIn": 30,
+      "printer": "p7500",
+      "paper": "CW",
+      "canvas": true,
+      "printerFee": true,
+      "printerFeeAmt": 0,
+      "mounts": false,
+      "mountPrice": 0,
+      "rows": [
+        {
+          "name": "20\" bars",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "30\" bars",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "Hangers set",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": true
+        },
+        {
+          "name": "Bubbles",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 6,
+          "perSet": false
+        },
+        {
+          "name": "A3 Box",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Sticker",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Printed tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "White tissue",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 2,
+          "perSet": false
+        },
+        {
+          "name": "Kraft tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 12,
+          "perSet": false
+        },
+        {
+          "name": "Translucent tape",
+          "supplier": "",
+          "unit": "m",
+          "price": 0,
+          "qty": 12,
+          "perSet": false
+        },
+        {
+          "name": "Thank you card",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        },
+        {
+          "name": "Fragile Big",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 4,
+          "perSet": false
+        },
+        {
+          "name": "Postage label",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
+        }
+      ]
+    }
+  ]
+}
