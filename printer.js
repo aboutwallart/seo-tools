@@ -1,39 +1,75 @@
-// printer.js — v1.0 (7 Dec 2026)
-// Ink & paper tracker — BACKEND (Piece 1 of the Printer tool).
+// printer.js — v2.0 (8 Dec 2026)
+// Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
-// What this does:
-//   The Epson SureColor SC-P7500 sits on Mae's LAN (192.168.0.35). Vercel (the cloud) can NOT reach
-//   a LAN address, so the READING is done by a tiny script that runs on Mae's Mac (printer-reader/
-//   read-ink.command). That script reads the ink levels + roll paper over the local network (SNMP +
-//   the printer's status page) and POSTs the numbers here. This endpoint only PERSISTS them to GitHub
-//   (data/printer-ink-snapshots.json). It never talks to the printer and never prints anything.
+// The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
+// so a tiny script on Mae's Mac (printer-reader/read-ink.command) reads the ink + roll every night
+// and POSTs it here (action=snapshot). This endpoint persists everything to GitHub and does the
+// month-end maths. It NEVER talks to the printer and NEVER prints anything.
 //
-// Endpoints:
-//   POST /api/printer?action=snapshot   -> append one reading (body = JSON, see below). Guarded by serial.
-//   GET  /api/printer?action=latest     -> the most recent reading.
-//   GET  /api/printer?action=list&limit=60 -> the last N readings (default 60).
-//   GET  /api/printer?action=version    -> { version } (so the page can check the backend is deployed).
+// GET  ?action=version            -> { version }
+// GET  ?action=latest             -> most recent reading
+// GET  ?action=list&limit=60      -> last N readings
+// POST ?action=snapshot           -> append one reading (from the Mac reader; serial-guarded)
+// GET  ?action=settings           -> settings (seeded with defaults the first time)
+// POST ?action=save-settings      -> save the whole settings object
+// GET  ?action=orders             -> all orders
+// POST ?action=save-order         -> add or replace one order
+// POST ?action=delete-order       -> { id }
+// GET  ?action=rolls              -> all roll records
+// POST ?action=save-roll          -> add or replace one roll
+// POST ?action=finish-roll        -> { id }  (computes leftover waste from orders)
+// GET  ?action=monthly&month=YYYY-MM -> full month report (ink apportioned + paper + waste)
+// GET  ?action=monthly-run        -> (cron, day 1) compute LAST month + write the email summary
+// GET  ?action=shopify-order&order=1234 -> what a Shopify order says (titles, options, qty) — read only
+// GET  ?action=etsy-auth           -> start Etsy "Connect" (reuses your Etsy app key; asks transactions_r)
+// GET  ?action=etsy-status         -> { connected }
+// GET  ?action=etsy-order&receipt=123   -> what an Etsy order (receipt) says — read only
 //
-// Snapshot body (sent by the Mac reader):
-//   { "serial":"X6F2003073",
-//     "ts":"2026-12-07T23:00:00Z",
-//     "inks":[{"name":"Photo Black Ink Cartridge T44J1/T44Q1","level":84}, ...12...],
-//     "maintenanceBox":68,
-//     "roll":{"type":"Fine Art Matte","widthMm":609.6,"metersRemaining":7.7},
-//     "state":"Available." }
-//
-// Storage: data/printer-ink-snapshots.json = an array of { ...body, date } where `date` is the
-// Europe/London calendar day (so monthly grouping lines up with Mae's day, not UTC). Writes are
-// race-safe: read the current file + sha, append, PUT with that sha; on a 409 conflict, re-read and
-// retry (so two writes never clobber each other — CLAUDE.md RULE #4.8).
+// Ink per order is an ESTIMATE: the printer never reports ink per job. We measure the real ink
+// used in the month (sum of nightly % drops × cartridge price, incl. head-cleaning) and share it
+// across the month's prints by  area × copies × density.  Paper per order is exact.
+// Writes are race-safe: read + sha, change, PUT, retry on conflict (CLAUDE.md RULE #4.8).
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const SNAP_FILE = 'data/printer-ink-snapshots.json';
-const VERSION = '1.0';
-
-// Only this printer's readings are accepted (a light guard so a stray POST can't corrupt the data).
+const VERSION = '2.0';
 const EXPECTED_SERIAL = 'X6F2003073';
+
+const SNAP_FILE     = 'data/printer-ink-snapshots.json';
+const SETTINGS_FILE = 'data/printer-settings.json';
+const ORDERS_FILE   = 'data/printer-orders.json';
+const ROLLS_FILE    = 'data/printer-rolls.json';
+const MONTHLY_FILE  = 'data/printer-monthly-last.json';
+const SUPPLIES_FILE = 'data/printer-supplies.json';
+
+const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
+// A2 (and anything that fits) prints sideways, so the shorter side runs along the roll.
+// If the longer side fits across the roll width, that side goes across and the shorter
+// side is what gets used up the roll; otherwise the longer side runs along.
+function alongInches(wIn, hIn, rollWidthIn) {
+  const big = Math.max(Number(wIn) || 0, Number(hIn) || 0);
+  const small = Math.min(Number(wIn) || 0, Number(hIn) || 0);
+  const rw = Number(rollWidthIn) || 24;
+  return (big <= rw) ? small : big;
+}
+
+const crypto = require('crypto');
+// --- Shopify (read an order) — same connection your other tools use ---
+const SHOP_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
+const SHOP_TOKEN = process.env.SHOPIFY_ACCESS_TOKEN;
+const SHOP_API = '2025-01';
+// --- Etsy (read an order) — reuses your Etsy app key+secret; own connect + token stored in GitHub ---
+const ETSY_KEY = process.env.ETSY_KEYSTRING;
+const ETSY_SECRET = process.env.ETSY_SHARED_SECRET;
+const ETSY_APIKEY = (ETSY_KEY || '') + ':' + (ETSY_SECRET || ''); // Etsy wants keystring:shared_secret in x-api-key
+const ETSY_REDIRECT = 'https://tools.aboutwallart.com/api/printer';
+const ETSY_SCOPES = 'transactions_r';
+const ETSY_SHOP_ID = '25023670';
+const ETSY_API = 'https://openapi.etsy.com/v3/application';
+const ETSY_TOKEN_URL = 'https://api.etsy.com/v3/public/oauth/token';
+const ETSY_TOKEN_FILE = 'data/printer-etsy-token.json';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function ghGet(path) {
   if (!GITHUB_TOKEN) return { json: null, sha: null };
@@ -46,7 +82,6 @@ async function ghGet(path) {
   try { json = JSON.parse(Buffer.from(d.content, 'base64').toString('utf-8')); } catch (e) {}
   return { json, sha: d.sha };
 }
-
 async function ghPutRaw(path, obj, message, sha) {
   const body = { message, content: Buffer.from(JSON.stringify(obj, null, 2)).toString('base64') };
   if (sha) body.sha = sha;
@@ -57,40 +92,277 @@ async function ghPutRaw(path, obj, message, sha) {
   });
   return r.status;
 }
-
-// Append one record race-safely: re-read fresh + retry on conflict.
-async function appendSnapshot(record) {
+// Race-safe read-modify-write. mutate(current) returns the new value.
+async function ghUpdate(path, mutate, message, def) {
   if (!GITHUB_TOKEN) throw new Error('no_github_token');
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const cur = await ghGet(SNAP_FILE);
-    const arr = Array.isArray(cur.json) ? cur.json : [];
-    arr.push(record);
-    const status = await ghPutRaw(SNAP_FILE, arr, `printer snapshot ${record.date} (${record.ts})`, cur.sha);
-    if (status >= 200 && status < 300) return arr.length;
-    if (status === 409 || status === 422) { await new Promise(r => setTimeout(r, 300 * (attempt + 1))); continue; }
-    throw new Error('github_put_failed_' + status);
+  for (let a = 0; a < 5; a++) {
+    const cur = await ghGet(path);
+    const base = (cur.json == null) ? def : cur.json;
+    const next = mutate(JSON.parse(JSON.stringify(base)));
+    const st = await ghPutRaw(path, next, message, cur.sha);
+    if (st >= 200 && st < 300) return next;
+    if (st === 409 || st === 422) { await sleep(300 * (a + 1)); continue; }
+    throw new Error('github_put_failed_' + st);
   }
   throw new Error('github_put_conflict');
 }
+async function ghReadArr(path) { const c = await ghGet(path); return Array.isArray(c.json) ? c.json : []; }
+async function ghReadObj(path) { const c = await ghGet(path); return (c.json && typeof c.json === 'object') ? c.json : null; }
 
 function londonDate(iso) {
-  // YYYY-MM-DD in Europe/London for the given ISO timestamp.
   const d = iso ? new Date(iso) : new Date();
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(d);
-  const get = t => parts.find(p => p.type === t).value;
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+  const g = t => p.find(x => x.type === t).value;
+  return `${g('year')}-${g('month')}-${g('day')}`;
 }
-
+function prevMonthKey() {
+  const today = londonDate();
+  const [y, m] = today.split('-').map(Number);
+  const py = (m === 1) ? y - 1 : y;
+  const pm = (m === 1) ? 12 : m - 1;
+  return `${py}-${String(pm).padStart(2, '0')}`;
+}
+function friendlyInk(name) { return String(name || '').replace(/\s*Ink Cartridge.*/i, '').trim() || name; }
 function readBody(req) {
   return new Promise((resolve) => {
     if (req.body && typeof req.body === 'object') return resolve(req.body);
-    let raw = '';
-    req.on('data', c => { raw += c; });
+    let raw = ''; req.on('data', c => { raw += c; });
     req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch (e) { resolve({}); } });
     req.on('error', () => resolve({}));
   });
+}
+function uid(prefix) { return (prefix || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+// ---------- Shopify / Etsy order lookup (read only) ----------
+function b64url(buf) { return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function parseCookies(req) {
+  const h = (req.headers && req.headers.cookie) || ''; const o = {};
+  h.split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
+  return o;
+}
+function cookie(name, value, maxAge) { return name + '=' + encodeURIComponent(value) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + maxAge; }
+async function etsyTokenExchange(body) {
+  const r = await fetch(ETSY_TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, json: j };
+}
+async function etsyAccessToken() {
+  const t = await ghReadObj(ETSY_TOKEN_FILE);
+  if (!t || !t.refresh_token) throw new Error('etsy_not_connected');
+  const ref = await etsyTokenExchange({ grant_type: 'refresh_token', client_id: ETSY_KEY, refresh_token: t.refresh_token });
+  if (!ref.ok || !ref.json.access_token) throw new Error('etsy_refresh_failed');
+  if (ref.json.refresh_token && ref.json.refresh_token !== t.refresh_token) {
+    await ghUpdate(ETSY_TOKEN_FILE, () => ({ refresh_token: ref.json.refresh_token, updatedAt: new Date().toISOString() }), 'printer etsy token refresh', {});
+  }
+  return ref.json.access_token;
+}
+async function shopifyGQL(query, variables) {
+  if (!SHOP_DOMAIN || !SHOP_TOKEN) throw new Error('shopify_env_missing');
+  const r = await fetch(`https://${SHOP_DOMAIN}/admin/api/${SHOP_API}/graphql.json`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': SHOP_TOKEN },
+    body: JSON.stringify({ query, variables })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || (j && j.errors)) throw new Error('shopify_error_' + r.status + '_' + JSON.stringify((j && j.errors) || ''));
+  return j.data;
+}
+
+function defaultSettings(latestSnap) {
+  const inks = [];
+  if (latestSnap && Array.isArray(latestSnap.inks)) {
+    for (const i of latestSnap.inks) inks.push({ name: i.name, label: friendlyInk(i.name), sizeMl: 350, price: 0 });
+  }
+  // Papers: P7500 rolls (matched by code from the SKU) + Epson 8500 sheets (A4/A3).
+  const papers = [
+    { id: uid('p'), code: 'MQ', kind: 'roll',  name: 'Ultra Smooth Paper 280gsm 24"',           supplier: '', rollPrice: 0, rollMeters: 0, widthIn: 24 },
+    { id: uid('p'), code: 'SP', kind: 'roll',  name: 'Premium Satin Photo Paper 260gsm 24"',    supplier: '', rollPrice: 0, rollMeters: 0, widthIn: 24 },
+    { id: uid('p'), code: 'CW', kind: 'roll',  name: 'Production Polyester Canvas 260gsm 24"',   supplier: '', rollPrice: 0, rollMeters: 0, widthIn: 24 },
+    { id: uid('p'), code: 'A4', kind: 'sheet', name: 'A4 paper',                                 supplier: '', sheetPrice: 0 },
+    { id: uid('p'), code: 'A3', kind: 'sheet', name: 'A3 paper',                                 supplier: '', sheetPrice: 0 }
+  ];
+  return {
+    currency: '£', unit: 'in',
+    density: { light: 0.6, medium: 1.0, intense: 1.4 },
+    inks, papers
+  };
+}
+
+// ---------- variants + supply recipes (seeded once; Mae edits names/prices and can add rows) ----------
+// printer: 'p7500' (nightly ink estimate) | '8500' (fixed ink per page).
+// paper:  'roll' (A2/20x30 — MQ or SP picked per line) | 'sheet' (A4/A3) | 'CW' (canvas, fixed).
+// A supply row: { name, supplier, unit:'each'|'m', price, qty, perSet }  — perSet multiplies by set size.
+function defaultSupplies() {
+  const r = (name, qty, unit, perSet) => ({ name, supplier: '', unit: unit || 'each', price: 0, qty: qty, perSet: !!perSet });
+  const variants = [
+    { key: 'a4_unframed', label: 'A4 — Unframed', wIn: 8.27, hIn: 11.69, printer: '8500', inkPerPage: 0.10, paper: 'sheet', paperCode: 'A4', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Envelope White',1), r('Book Mailer',1), r('Cello bag',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
+    { key: 'a3_unframed', label: 'A3 — Unframed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Tube A3',1), r('Cello bag A3',1), r('Sticker',4), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
+    { key: 'a2_unframed', label: 'A2 — Unframed', wIn: 16.54, hIn: 23.39, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
+    { key: '20x30_unframed', label: '20x30" — Unframed', wIn: 20, hIn: 30, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
+    { key: 'a4_framed', label: 'A4 — Framed', wIn: 8.27, hIn: 11.69, printer: '8500', inkPerPage: 0.10, paper: 'sheet', paperCode: 'A4', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Cardboard Envelope A4',1), r('Wrap mailer A4',1), r('Sticker',2), r('Printed tissue',1), r('Bubbles',1,'m'), r('Kraft tape',3,'m'), r('Translucent tape',3,'m'), r('Thank you card',1), r('Cello bag A4',1), r('Fragile',2), r('Postage label',1) ] },
+    { key: 'a3_framed', label: 'A3 — Framed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Cardboard Envelope A3',1), r('Wrap mailer A3',1), r('Sticker',4), r('Printed tissue',1), r('Bubbles',1.5,'m'), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Cello bag A3',1), r('Fragile',2), r('Postage label',1) ] },
+    { key: 'a2_framed', label: 'A2 — Framed', wIn: 16.54, hIn: 23.39, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+      rows: [ r('A2 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',3,'m'), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
+    { key: '20x30_framed', label: '20x30" — Framed', wIn: 20, hIn: 30, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+      rows: [ r('A1 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',6,'m'), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
+    { key: 'canvas_12x16', label: 'Canvas 12x16"', wIn: 12, hIn: 16, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('12" bars',2,'each',true), r('16" bars',2,'each',true), r('Hangers set',1,'each',true), r('Bubbles',1.5,'m'), r('A3 Wrap mailer',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',1), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Fragile',2), r('Postage label',1) ] },
+    { key: 'canvas_a2', label: 'Canvas A2 (16x22")', wIn: 16, hIn: 22, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('16" bars',2,'each',true), r('22" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',3,'m'), r('A2 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
+    { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('20" bars',2,'each',true), r('30" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',6,'m'), r('A3 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] }
+  ];
+  return { variants };
+}
+
+// ---------- month report ----------
+const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
+function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
+  const cur = settings.currency || '£';
+  const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
+  const paperByCode = {}; const paperById = {};
+  for (const p of (settings.papers || [])) { if (p.code) paperByCode[p.code] = p; paperById[p.id] = p; }
+  const variantByKey = {};
+  for (const v of ((supplies && supplies.variants) || [])) variantByKey[v.key] = v;
+  const pricePerMeter = p => (p && p.rollPrice > 0 && p.rollMeters > 0) ? (p.rollPrice / p.rollMeters) : 0;
+  const rollPpms = (settings.papers || []).filter(p => p.kind === 'roll' && pricePerMeter(p) > 0).map(pricePerMeter);
+  const avgRollPpm = rollPpms.length ? rollPpms.reduce((a, b) => a + b, 0) / rollPpms.length : 0;
+  const inkPriceByName = {};
+  for (const i of (settings.inks || [])) inkPriceByName[i.name] = Number(i.price) || 0;
+
+  // ---- window of readings: the month, plus the night before so day 1 counts ----
+  const sorted = snaps.slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+  const inMonthIdx = sorted.map((s, i) => ({ s, i })).filter(x => String(x.s.date || '').slice(0, 7) === monthKey).map(x => x.i);
+  let series = [];
+  if (inMonthIdx.length) {
+    const first = inMonthIdx[0];
+    series = sorted.slice(first > 0 ? first - 1 : first, inMonthIdx[inMonthIdx.length - 1] + 1);
+  }
+
+  // ---- P7500 ink used this month (sum of nightly % drops × cartridge price) ----
+  const dropPctByName = {};
+  for (let k = 1; k < series.length; k++) {
+    const pm = {}; for (const it of (series[k - 1].inks || [])) pm[it.name] = Number(it.level);
+    for (const it of (series[k].inks || [])) {
+      const was = pm[it.name]; const now = Number(it.level);
+      if (was == null || isNaN(was) || isNaN(now)) continue;
+      const drop = was - now;
+      if (drop > 0) dropPctByName[it.name] = (dropPctByName[it.name] || 0) + drop;
+    }
+  }
+  const inkByColor = []; let monthInkCost = 0;
+  const names = new Set([...Object.keys(dropPctByName), ...Object.keys(inkPriceByName)]);
+  for (const nm of names) {
+    const pct = dropPctByName[nm] || 0, price = inkPriceByName[nm] || 0, cost = (pct / 100) * price;
+    if (pct > 0 || price > 0) inkByColor.push({ name: friendlyInk(nm), dropPct: Math.round(pct * 10) / 10, cost: r2(cost) });
+    monthInkCost += cost;
+  }
+  inkByColor.sort((a, b) => b.cost - a.cost);
+
+  // ---- real P7500 paper used this month (sum of nightly metres-remaining drops) ----
+  let realMetres = 0;
+  for (let k = 1; k < series.length; k++) {
+    const a = series[k - 1].roll && series[k - 1].roll.metersRemaining;
+    const b = series[k].roll && series[k].roll.metersRemaining;
+    if (a == null || b == null || isNaN(a) || isNaN(b)) continue;
+    const drop = Number(a) - Number(b);     // a reload makes this negative -> ignored
+    if (drop > 0) realMetres += drop;
+  }
+
+  // ---- orders this month ----
+  const monthOrders = (orders || []).filter(o => String(o.date || '').slice(0, 7) === monthKey);
+  const notes = [];
+  let totalWeight = 0;            // P7500 ink weight, ALL prints (internal absorbs its share)
+  let calcRollMetres = 0;         // P7500 roll metres the orders account for (client + internal)
+  let clientRollMetres = 0;       // P7500 roll metres on client orders (waste apportioning)
+  const perOrder = [];
+
+  for (const o of monthOrders) {
+    let weight = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
+    for (const ln of (o.lines || [])) {
+      const copies = Math.max(1, Number(ln.copies) || 1);
+      const set = Math.max(1, Number(ln.setSize || ln.set) || 1);
+      const pieces = copies * set;
+      const v = variantByKey[ln.variantKey];
+      if (!v) { notes.push(`Order ${o.orderNo || o.id}: unknown variant "${ln.variantKey || ''}".`); continue; }
+      // paper
+      let p = null;
+      if (v.canvas) p = paperByCode['CW'];
+      else if (v.paper === 'sheet') p = paperByCode[v.paperCode];
+      else p = paperByCode[ln.paperCode] || paperByCode['SP'];
+      if (!p) notes.push(`Order ${o.orderNo || o.id}: no paper for "${v.label}".`);
+      if (p && p.kind === 'sheet') {
+        paper += (Number(p.sheetPrice) || 0) * pieces;
+        if (p.sheetPrice ? false : true) notes.push(`"${p.name}" has no price — counted as £0.`);
+      } else if (p) {
+        const along = alongInches(v.wIn, v.hIn, p.widthIn || 24);
+        const lenM = inToM(along) * pieces;
+        rollMetres += lenM;
+        paper += lenM * pricePerMeter(p);
+        if (pricePerMeter(p) === 0) notes.push(`"${p.name}" has no roll price/metres — paper counted as £0.`);
+      }
+      // ink
+      if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
+      else weight += (Number(v.wIn) || 0) * (Number(v.hIn) || 0) * pieces * densityOf(ln.density);
+      // supplies
+      for (const row of (v.rows || [])) {
+        const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
+        supCost += eff * (Number(row.price) || 0);
+      }
+      // printer fee (only P7500 variants) and mounts (A2/20x30 framed, from the order)
+      if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * copies;
+      if (v.mounts) mount += (Number(ln.mounts) || 0) * (Number(v.mountPrice) || 0);
+    }
+    totalWeight += weight;
+    calcRollMetres += rollMetres;
+    if (!o.internal) clientRollMetres += rollMetres;
+    perOrder.push({
+      id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
+      weight, rollMetres,
+      paper: r2(paper), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
+    });
+  }
+
+  // ---- auto roll waste = real metres (printer) − metres the orders used ----
+  const wasteMetres = Math.max(0, realMetres - calcRollMetres);
+  const wasteCost = wasteMetres * avgRollPpm;
+
+  // ---- apportion P7500 ink (by weight) and waste (by roll metres, client orders) ----
+  let bPaper = 0, bInkEst = 0, bInkFixed = 0, bSup = 0, bFee = 0, bMount = 0, bWaste = 0;
+  for (const po of perOrder) {
+    po.inkEst = totalWeight > 0 ? r2(monthInkCost * (po.weight / totalWeight)) : 0;
+    po.waste = (!po.internal && clientRollMetres > 0 && wasteCost > 0) ? r2(wasteCost * (po.rollMetres / clientRollMetres)) : 0;
+    po.total = r2(po.paper + po.inkFixed + po.inkEst + po.supplies + po.printerFee + po.mounts + po.waste);
+    if (!po.internal) { bPaper += po.paper; bInkEst += po.inkEst; bInkFixed += po.inkFixed; bSup += po.supplies; bFee += po.printerFee; bMount += po.mounts; bWaste += po.waste; }
+    delete po.weight; delete po.rollMetres;
+  }
+
+  return {
+    month: monthKey, currency: cur,
+    totals: {
+      paper: r2(bPaper),
+      inkEst: r2(bInkEst),           // P7500 estimated ink (client share)
+      inkFixed: r2(bInkFixed),       // Epson 8500 fixed ink per page (client)
+      supplies: r2(bSup),
+      printerFee: r2(bFee),
+      mounts: r2(bMount),
+      waste: r2(bWaste),
+      total: r2(bPaper + bInkEst + bInkFixed + bSup + bFee + bMount + bWaste),
+      inkConsumed: r2(monthInkCost), // all P7500 ink spent (incl. internal + cleaning)
+      realMetres: r2(realMetres), calcMetres: r2(calcRollMetres), wasteMetres: r2(wasteMetres)
+    },
+    orderCount: monthOrders.length,
+    clientCount: monthOrders.filter(o => !o.internal).length,
+    inkByColor,
+    orders: perOrder,
+    notes: Array.from(new Set(notes))
+  };
 }
 
 module.exports = async (req, res) => {
@@ -99,61 +371,237 @@ module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const action = (req.query && req.query.action) || '';
+  const q = req.query || {};
+  const action = q.action || '';
 
   try {
-    if (action === 'version') {
-      return res.status(200).json({ ok: true, version: VERSION });
+    if (action === 'version') return res.status(200).json({ ok: true, version: VERSION });
+
+    // ----- Etsy OAuth callback (Etsy redirects back here with ?code=) -----
+    if (q.code) {
+      const ck = parseCookies(req);
+      if (!ck.p_etsy_state || q.state !== ck.p_etsy_state) { res.status(400).send('State mismatch. Please connect Etsy again.'); return; }
+      const ex = await etsyTokenExchange({ grant_type: 'authorization_code', client_id: ETSY_KEY, redirect_uri: ETSY_REDIRECT, code: q.code, code_verifier: ck.p_etsy_cv || '' });
+      if (!ex.ok || !ex.json.refresh_token) { res.status(400).send('Etsy token error: ' + JSON.stringify(ex.json)); return; }
+      await ghUpdate(ETSY_TOKEN_FILE, () => ({ refresh_token: ex.json.refresh_token, updatedAt: new Date().toISOString() }), 'printer etsy token', {});
+      res.setHeader('Set-Cookie', [cookie('p_etsy_cv', '', 0), cookie('p_etsy_state', '', 0)]);
+      res.writeHead(302, { Location: '/printer-tracker.html?etsy=connected' });
+      res.end();
+      return;
+    }
+
+    // ----- Etsy: start "Connect" (PKCE). Needs tools.aboutwallart.com/api/printer whitelisted in your Etsy app. -----
+    if (action === 'etsy-auth') {
+      if (!ETSY_KEY) return res.status(500).json({ ok: false, error: 'ETSY_KEYSTRING not set in Vercel' });
+      const verifier = b64url(crypto.randomBytes(32));
+      const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+      const state = b64url(crypto.randomBytes(16));
+      const url = 'https://www.etsy.com/oauth/connect?response_type=code'
+        + '&client_id=' + encodeURIComponent(ETSY_KEY)
+        + '&redirect_uri=' + encodeURIComponent(ETSY_REDIRECT)
+        + '&scope=' + encodeURIComponent(ETSY_SCOPES)
+        + '&state=' + state + '&code_challenge=' + challenge + '&code_challenge_method=S256';
+      res.setHeader('Set-Cookie', [cookie('p_etsy_cv', verifier, 600), cookie('p_etsy_state', state, 600)]);
+      res.writeHead(302, { Location: url });
+      res.end();
+      return;
+    }
+
+    if (action === 'etsy-status') {
+      const t = await ghReadObj(ETSY_TOKEN_FILE);
+      return res.status(200).json({ ok: true, version: VERSION, connected: !!(t && t.refresh_token) });
+    }
+
+    if (action === 'shopify-order') {
+      const raw = String(q.order || '').trim().replace(/^#/, '');
+      if (!raw) return res.status(400).json({ ok: false, error: 'order_missing' });
+      const data = await shopifyGQL(
+        `query($q:String!){orders(first:1,query:$q){edges{node{name createdAt displayFulfillmentStatus customer{displayName} lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`,
+        { q: `name:#${raw}` }
+      );
+      const edge = ((data.orders || {}).edges || [])[0];
+      if (!edge) return res.status(200).json({ ok: true, version: VERSION, found: false });
+      const n = edge.node;
+      const lines = ((n.lineItems || {}).edges || []).map(e => ({ title: e.node.title || '', variant: e.node.variantTitle || '', sku: e.node.sku || '', quantity: e.node.quantity }));
+      return res.status(200).json({ ok: true, version: VERSION, found: true, order: { name: n.name, date: n.createdAt, customer: (n.customer && n.customer.displayName) || '', fulfillment: n.displayFulfillmentStatus || '', lines } });
+    }
+
+    if (action === 'etsy-order') {
+      const receipt = String(q.receipt || q.order || '').replace(/[^0-9]/g, '');
+      if (!receipt) return res.status(400).json({ ok: false, error: 'receipt_missing' });
+      let at;
+      try { at = await etsyAccessToken(); }
+      catch (e) { return res.status(200).json({ ok: true, version: VERSION, found: false, error: String(e && e.message || e) }); }
+      const r = await fetch(`${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts/${receipt}/transactions`, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return res.status(200).json({ ok: true, version: VERSION, found: false, error: 'etsy_' + r.status + '_' + JSON.stringify(j).slice(0, 200) });
+      const lines = (j.results || []).map(t => ({
+        title: t.title || '',
+        variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || v.values && v.values.join('/') || '')).join(', '),
+        sku: t.sku || '', quantity: t.quantity
+      }));
+      return res.status(200).json({ ok: true, version: VERSION, found: lines.length > 0, order: { name: '#' + receipt, lines } });
     }
 
     if (action === 'latest') {
-      const cur = await ghGet(SNAP_FILE);
-      const arr = Array.isArray(cur.json) ? cur.json : [];
+      const arr = await ghReadArr(SNAP_FILE);
       return res.status(200).json({ ok: true, version: VERSION, latest: arr[arr.length - 1] || null, count: arr.length });
     }
-
     if (action === 'list') {
-      const cur = await ghGet(SNAP_FILE);
-      const arr = Array.isArray(cur.json) ? cur.json : [];
-      const limit = Math.max(1, Math.min(1000, parseInt((req.query && req.query.limit) || '60', 10) || 60));
+      const arr = await ghReadArr(SNAP_FILE);
+      const limit = Math.max(1, Math.min(2000, parseInt(q.limit || '60', 10) || 60));
       return res.status(200).json({ ok: true, version: VERSION, count: arr.length, snapshots: arr.slice(-limit) });
     }
 
     if (action === 'snapshot') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
-
-      if (body.serial !== EXPECTED_SERIAL) {
-        return res.status(403).json({ ok: false, error: 'serial_mismatch' });
-      }
-      if (!Array.isArray(body.inks) || body.inks.length === 0) {
-        return res.status(400).json({ ok: false, error: 'inks_missing' });
-      }
-
-      const ts = typeof body.ts === 'string' && body.ts ? body.ts : new Date().toISOString();
+      if (body.serial !== EXPECTED_SERIAL) return res.status(403).json({ ok: false, error: 'serial_mismatch' });
+      if (!Array.isArray(body.inks) || !body.inks.length) return res.status(400).json({ ok: false, error: 'inks_missing' });
+      const ts = (typeof body.ts === 'string' && body.ts) ? body.ts : new Date().toISOString();
       const record = {
-        ts,
-        date: londonDate(ts),
-        serial: body.serial,
+        ts, date: londonDate(ts), serial: body.serial,
         inks: body.inks.map(i => ({ name: String(i.name || ''), level: Number(i.level) })),
-        maintenanceBox: (body.maintenanceBox == null ? null : Number(body.maintenanceBox)),
-        roll: body.roll && typeof body.roll === 'object' ? {
-          type: String(body.roll.type || ''),
-          widthMm: (body.roll.widthMm == null ? null : Number(body.roll.widthMm)),
-          metersRemaining: (body.roll.metersRemaining == null ? null : Number(body.roll.metersRemaining))
+        maintenanceBox: body.maintenanceBox == null ? null : Number(body.maintenanceBox),
+        roll: (body.roll && typeof body.roll === 'object') ? {
+          type: String(body.roll.type || ''), widthMm: body.roll.widthMm == null ? null : Number(body.roll.widthMm),
+          metersRemaining: body.roll.metersRemaining == null ? null : Number(body.roll.metersRemaining)
         } : null,
         state: String(body.state || '')
       };
-
-      const count = await appendSnapshot(record);
-      return res.status(200).json({ ok: true, version: VERSION, saved: true, count, date: record.date });
+      const next = await ghUpdate(SNAP_FILE, arr => { arr = Array.isArray(arr) ? arr : []; arr.push(record); return arr; }, `printer snapshot ${record.date}`, []);
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, count: next.length, date: record.date });
     }
 
-    return res.status(200).json({
-      ok: true, version: VERSION,
-      help: 'actions: snapshot (POST), latest (GET), list (GET), version (GET)'
-    });
+    if (action === 'settings') {
+      let s = await ghReadObj(SETTINGS_FILE);
+      if (!s) { const arr = await ghReadArr(SNAP_FILE); s = defaultSettings(arr[arr.length - 1] || null); }
+      return res.status(200).json({ ok: true, version: VERSION, settings: s });
+    }
+    if (action === 'save-settings') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const s = body.settings || body;
+      if (!s || typeof s !== 'object') return res.status(400).json({ ok: false, error: 'settings_missing' });
+      await ghUpdate(SETTINGS_FILE, () => s, 'printer settings', {});
+      return res.status(200).json({ ok: true, version: VERSION, saved: true });
+    }
+
+    if (action === 'supplies') {
+      let s = await ghReadObj(SUPPLIES_FILE);
+      if (!s || !Array.isArray(s.variants) || !s.variants.length) s = defaultSupplies();
+      return res.status(200).json({ ok: true, version: VERSION, supplies: s });
+    }
+    if (action === 'save-supplies') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const s = body.supplies || body;
+      if (!s || !Array.isArray(s.variants)) return res.status(400).json({ ok: false, error: 'supplies_missing' });
+      await ghUpdate(SUPPLIES_FILE, () => s, 'printer supplies', {});
+      return res.status(200).json({ ok: true, version: VERSION, saved: true });
+    }
+
+    if (action === 'orders') {
+      const arr = await ghReadArr(ORDERS_FILE);
+      return res.status(200).json({ ok: true, version: VERSION, orders: arr });
+    }
+    if (action === 'save-order') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const o = body.order || body;
+      if (!o || typeof o !== 'object') return res.status(400).json({ ok: false, error: 'order_missing' });
+      if (!o.id) o.id = uid('o');
+      if (!o.date) o.date = londonDate();
+      o.lines = Array.isArray(o.lines) ? o.lines : [];
+      const next = await ghUpdate(ORDERS_FILE, arr => {
+        arr = Array.isArray(arr) ? arr : [];
+        const i = arr.findIndex(x => x.id === o.id);
+        if (i >= 0) arr[i] = o; else arr.push(o);
+        return arr;
+      }, `printer order ${o.orderNo || o.id}`, []);
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id: o.id, count: next.length });
+    }
+    if (action === 'delete-order') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      if (!body.id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      await ghUpdate(ORDERS_FILE, arr => (Array.isArray(arr) ? arr : []).filter(x => x.id !== body.id), `printer delete order ${body.id}`, []);
+      return res.status(200).json({ ok: true, version: VERSION, deleted: true });
+    }
+
+    if (action === 'rolls') {
+      const arr = await ghReadArr(ROLLS_FILE);
+      return res.status(200).json({ ok: true, version: VERSION, rolls: arr });
+    }
+    if (action === 'save-roll') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const r = body.roll || body;
+      if (!r || typeof r !== 'object') return res.status(400).json({ ok: false, error: 'roll_missing' });
+      if (!r.id) r.id = uid('r');
+      if (!r.startedDate) r.startedDate = londonDate();
+      if (r.finishedDate === undefined) r.finishedDate = null;
+      if (r.wasteMeters === undefined) r.wasteMeters = null;
+      const next = await ghUpdate(ROLLS_FILE, arr => {
+        arr = Array.isArray(arr) ? arr : [];
+        const i = arr.findIndex(x => x.id === r.id);
+        if (i >= 0) arr[i] = r; else arr.push(r);
+        return arr;
+      }, `printer roll ${r.id}`, []);
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id: r.id, count: next.length });
+    }
+    if (action === 'finish-roll') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      if (!body.id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      const finished = body.finishedDate || londonDate();
+      const orders = await ghReadArr(ORDERS_FILE);
+      const next = await ghUpdate(ROLLS_FILE, arr => {
+        arr = Array.isArray(arr) ? arr : [];
+        const r = arr.find(x => x.id === body.id);
+        if (!r) return arr;
+        let used = 0;
+        for (const o of orders) {
+          const d = String(o.date || '');
+          if (d < String(r.startedDate || '') || d > finished) continue;
+          for (const ln of (o.lines || [])) {
+            if (ln.paperId !== r.paperId) continue;
+            used += ((Number(ln.hCm) || 0) * (Number(ln.copies) || 0) * Math.max(1, Number(ln.setSize) || 1)) / 100;
+          }
+        }
+        const total = Number(r.totalMeters) || 0;
+        r.finishedDate = finished;
+        r.usedMeters = Math.round(used * 100) / 100;
+        r.wasteMeters = Math.max(0, Math.round((total - used) * 100) / 100);
+        return arr;
+      }, `printer finish roll ${body.id}`, []);
+      const r = next.find(x => x.id === body.id) || null;
+      return res.status(200).json({ ok: true, version: VERSION, roll: r });
+    }
+
+    if (action === 'monthly' || action === 'monthly-run') {
+      const month = action === 'monthly-run' ? prevMonthKey() : (q.month || londonDate().slice(0, 7));
+      const [snaps, settings0, orders, rolls, supplies0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE)
+      ]);
+      let settings = settings0;
+      if (!settings) { settings = defaultSettings(snaps[snaps.length - 1] || null); }
+      const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+      const report = computeMonthly(month, snaps, settings, orders, rolls, supplies);
+
+      if (action === 'monthly-run') {
+        const summary = Object.assign({ ranAt: month, shouldEmail: report.orderCount > 0, generatedAt: new Date().toISOString() }, report);
+        await ghUpdate(MONTHLY_FILE, () => summary, `printer monthly ${month}`, {});
+        return res.status(200).json({ ok: true, version: VERSION, wrote: true, month, shouldEmail: summary.shouldEmail });
+      }
+      return res.status(200).json({ ok: true, version: VERSION, report });
+    }
+
+    return res.status(200).json({ ok: true, version: VERSION, help: 'see file header for actions' });
   } catch (e) {
     return res.status(500).json({ ok: false, version: VERSION, error: String(e && e.message || e) });
   }
 };
+
+// test-only handles (no effect on Vercel; used by local compute checks)
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings };
