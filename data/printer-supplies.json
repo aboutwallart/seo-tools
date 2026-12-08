@@ -512,7 +512,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 2,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Postage label",
@@ -520,7 +520,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "A3 Frame",
@@ -528,7 +528,7 @@
           "unit": "each",
           "price": 5.17,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         },
         {
           "name": "White Tissue",
@@ -536,7 +536,7 @@
           "unit": "each",
           "price": 0.1,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         }
       ]
     },
