@@ -1,4 +1,4 @@
-// printer.js — v2.2 (8 Dec 2026)
+// printer.js — v2.3 (8 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -32,7 +32,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.2';
+const VERSION = '2.3';
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -199,23 +199,23 @@ function defaultSupplies() {
       rows: [ r('Envelope White',1), r('Book Mailer',1), r('Cello bag',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
     { key: 'a3_unframed', label: 'A3 — Unframed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Tube A3',1), r('Cello bag A3',1), r('Sticker',4), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
-    { key: 'a2_unframed', label: 'A2 — Unframed', wIn: 16.54, hIn: 23.39, printer: 'p7500', inkEst: 1.76, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'a2_unframed', label: 'A2 — Unframed', wIn: 16.54, hIn: 23.39, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 42, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
-    { key: '20x30_unframed', label: '20x30" — Unframed', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: '20x30_unframed', label: '20x30" — Unframed', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 76.2, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
     { key: 'a4_framed', label: 'A4 — Framed', wIn: 8.27, hIn: 11.69, printer: '8500', inkPerPage: 0.10, paper: 'sheet', paperCode: 'A4', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Cardboard Envelope A4',1), r('Wrap mailer A4',1), r('Sticker',2), r('Printed tissue',1), r('Bubbles',1,'m'), r('Kraft tape',3,'m'), r('Translucent tape',3,'m'), r('Thank you card',1), r('Cello bag A4',1), r('Fragile',2), r('Postage label',1) ] },
     { key: 'a3_framed', label: 'A3 — Framed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Cardboard Envelope A3',1), r('Wrap mailer A3',1), r('Sticker',4), r('Printed tissue',1), r('Bubbles',1.5,'m'), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Cello bag A3',1), r('Fragile',2), r('Postage label',1) ] },
-    { key: 'a2_framed', label: 'A2 — Framed', wIn: 16.54, hIn: 23.39, printer: 'p7500', inkEst: 1.76, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+    { key: 'a2_framed', label: 'A2 — Framed', wIn: 16.54, hIn: 23.39, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 42, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
       rows: [ r('A2 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',3,'m'), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
-    { key: '20x30_framed', label: '20x30" — Framed', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+    { key: '20x30_framed', label: '20x30" — Framed', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 76.2, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
       rows: [ r('A1 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',6,'m'), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
-    { key: 'canvas_12x16', label: 'Canvas 12x16"', wIn: 12, hIn: 16, printer: 'p7500', inkEst: 0, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'canvas_12x16', label: 'Canvas 12x16"', wIn: 12, hIn: 16, printer: 'p7500', inkEst: 0, rollCmPerPrint: 30.48, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('12" bars',2,'each',true), r('16" bars',2,'each',true), r('Hangers set',1,'each',true), r('Bubbles',1.5,'m'), r('A3 Wrap mailer',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',1), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Fragile',2), r('Postage label',1) ] },
-    { key: 'canvas_a2', label: 'Canvas A2 (16x22")', wIn: 16, hIn: 22, printer: 'p7500', inkEst: 1.76, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'canvas_a2', label: 'Canvas A2 (16x22")', wIn: 16, hIn: 22, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 70, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('16" bars',2,'each',true), r('22" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',3,'m'), r('A2 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
-    { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 87.2, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('20" bars',2,'each',true), r('30" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',6,'m'), r('A3 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] }
   ];
   return { variants };
@@ -312,8 +312,8 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
         paper += (Number(p.sheetPrice) || 0) * pieces;
         if (p.sheetPrice ? false : true) notes.push(`"${p.name}" has no price — counted as £0.`);
       } else if (p) {
-        const along = alongInches(v.wIn, v.hIn, p.widthIn || 24);
-        const lenM = inToM(along) * pieces;
+        const lenPerPrint = (Number(v.rollCmPerPrint) > 0) ? (Number(v.rollCmPerPrint) / 100) : inToM(alongInches(v.wIn, v.hIn, p.widthIn || 24));
+        const lenM = lenPerPrint * pieces;
         rollMetres += lenM;
         paper += lenM * pricePerMeter(p);
         if (pricePerMeter(p) === 0) notes.push(`"${p.name}" has no roll price/metres — paper counted as £0.`);
