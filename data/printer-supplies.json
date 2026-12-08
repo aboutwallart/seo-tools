@@ -229,7 +229,8 @@
           "perSet": false
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 42
     },
     {
       "key": "20x30_unframed",
@@ -300,7 +301,8 @@
           "perSet": false
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 76.2
     },
     {
       "key": "a4_framed",
@@ -659,7 +661,8 @@
           "perSet": true
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 42
     },
     {
       "key": "20x30_framed",
@@ -762,7 +765,8 @@
           "perSet": true
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 76.2
     },
     {
       "key": "canvas_12x16",
@@ -882,7 +886,8 @@
           "perSet": false
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 30.48
     },
     {
       "key": "canvas_a2",
@@ -1002,7 +1007,8 @@
           "perSet": false
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 70
     },
     {
       "key": "canvas_20x30",
@@ -1122,7 +1128,8 @@
           "perSet": false
         }
       ],
-      "inkEst": 1.76
+      "inkEst": 1.76,
+      "rollCmPerPrint": 87.2
     }
   ]
 }
