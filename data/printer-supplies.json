@@ -68,7 +68,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Small Fragile Label",
@@ -76,7 +76,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 2,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Kraft Tape",
@@ -84,7 +84,7 @@
           "unit": "each",
           "price": 0.081,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         }
       ]
     },
