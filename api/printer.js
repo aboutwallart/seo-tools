@@ -1,4 +1,4 @@
-// printer.js — v1.2 (7 Dec 2026)
+// printer.js — v2.0 (8 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -32,7 +32,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '1.2';
+const VERSION = '2.0';
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -40,6 +40,18 @@ const SETTINGS_FILE = 'data/printer-settings.json';
 const ORDERS_FILE   = 'data/printer-orders.json';
 const ROLLS_FILE    = 'data/printer-rolls.json';
 const MONTHLY_FILE  = 'data/printer-monthly-last.json';
+const SUPPLIES_FILE = 'data/printer-supplies.json';
+
+const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
+// A2 (and anything that fits) prints sideways, so the shorter side runs along the roll.
+// If the longer side fits across the roll width, that side goes across and the shorter
+// side is what gets used up the roll; otherwise the longer side runs along.
+function alongInches(wIn, hIn, rollWidthIn) {
+  const big = Math.max(Number(wIn) || 0, Number(hIn) || 0);
+  const small = Math.min(Number(wIn) || 0, Number(hIn) || 0);
+  const rw = Number(rollWidthIn) || 24;
+  return (big <= rw) ? small : big;
+}
 
 const crypto = require('crypto');
 // --- Shopify (read an order) — same connection your other tools use ---
@@ -159,146 +171,195 @@ async function shopifyGQL(query, variables) {
 function defaultSettings(latestSnap) {
   const inks = [];
   if (latestSnap && Array.isArray(latestSnap.inks)) {
-    for (const i of latestSnap.inks) inks.push({ name: i.name, label: friendlyInk(i.name), sizeMl: 700, price: 0 });
+    for (const i of latestSnap.inks) inks.push({ name: i.name, label: friendlyInk(i.name), sizeMl: 350, price: 0 });
   }
-  const rollW = (latestSnap && latestSnap.roll && latestSnap.roll.widthMm) || null;
+  // Papers: P7500 rolls (matched by code from the SKU) + Epson 8500 sheets (A4/A3).
   const papers = [
-    { id: uid('p'), name: 'Matte', rollPrice: 0, rollMeters: 0, widthMm: rollW },
-    { id: uid('p'), name: 'Satin', rollPrice: 0, rollMeters: 0, widthMm: null }
-  ];
-  const sizes = [
-    { id: uid('s'), name: 'A4', wCm: 21, hCm: 29.7 },
-    { id: uid('s'), name: 'A3', wCm: 29.7, hCm: 42 },
-    { id: uid('s'), name: 'A2', wCm: 42, hCm: 59.4 },
-    { id: uid('s'), name: '20x30', wCm: 20, hCm: 30 },
-    { id: uid('s'), name: 'Canvas S', wCm: 0, hCm: 0 },
-    { id: uid('s'), name: 'Canvas M', wCm: 0, hCm: 0 },
-    { id: uid('s'), name: 'Canvas L', wCm: 0, hCm: 0 }
+    { id: uid('p'), code: 'MQ', kind: 'roll',  name: 'Ultra Smooth Paper 280gsm 24"',           supplier: '', rollPrice: 0, rollMeters: 0, widthIn: 24 },
+    { id: uid('p'), code: 'SP', kind: 'roll',  name: 'Premium Satin Photo Paper 260gsm 24"',    supplier: '', rollPrice: 0, rollMeters: 0, widthIn: 24 },
+    { id: uid('p'), code: 'CW', kind: 'roll',  name: 'Production Polyester Canvas 260gsm 24"',   supplier: '', rollPrice: 0, rollMeters: 0, widthIn: 24 },
+    { id: uid('p'), code: 'A4', kind: 'sheet', name: 'A4 paper',                                 supplier: '', sheetPrice: 0 },
+    { id: uid('p'), code: 'A3', kind: 'sheet', name: 'A3 paper',                                 supplier: '', sheetPrice: 0 }
   ];
   return {
-    currency: '£', unit: 'cm',
+    currency: '£', unit: 'in',
     density: { light: 0.6, medium: 1.0, intense: 1.4 },
-    inks, papers, sizes
+    inks, papers
   };
 }
 
+// ---------- variants + supply recipes (seeded once; Mae edits names/prices and can add rows) ----------
+// printer: 'p7500' (nightly ink estimate) | '8500' (fixed ink per page).
+// paper:  'roll' (A2/20x30 — MQ or SP picked per line) | 'sheet' (A4/A3) | 'CW' (canvas, fixed).
+// A supply row: { name, supplier, unit:'each'|'m', price, qty, perSet }  — perSet multiplies by set size.
+function defaultSupplies() {
+  const r = (name, qty, unit, perSet) => ({ name, supplier: '', unit: unit || 'each', price: 0, qty: qty, perSet: !!perSet });
+  const variants = [
+    { key: 'a4_unframed', label: 'A4 — Unframed', wIn: 8.27, hIn: 11.69, printer: '8500', inkPerPage: 0.10, paper: 'sheet', paperCode: 'A4', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Envelope White',1), r('Book Mailer',1), r('Cello bag',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
+    { key: 'a3_unframed', label: 'A3 — Unframed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Tube A3',1), r('Cello bag A3',1), r('Sticker',4), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
+    { key: 'a2_unframed', label: 'A2 — Unframed', wIn: 16.54, hIn: 23.39, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
+    { key: '20x30_unframed', label: '20x30" — Unframed', wIn: 20, hIn: 30, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
+    { key: 'a4_framed', label: 'A4 — Framed', wIn: 8.27, hIn: 11.69, printer: '8500', inkPerPage: 0.10, paper: 'sheet', paperCode: 'A4', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Cardboard Envelope A4',1), r('Wrap mailer A4',1), r('Sticker',2), r('Printed tissue',1), r('Bubbles',1,'m'), r('Kraft tape',3,'m'), r('Translucent tape',3,'m'), r('Thank you card',1), r('Cello bag A4',1), r('Fragile',2), r('Postage label',1) ] },
+    { key: 'a3_framed', label: 'A3 — Framed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('Cardboard Envelope A3',1), r('Wrap mailer A3',1), r('Sticker',4), r('Printed tissue',1), r('Bubbles',1.5,'m'), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Cello bag A3',1), r('Fragile',2), r('Postage label',1) ] },
+    { key: 'a2_framed', label: 'A2 — Framed', wIn: 16.54, hIn: 23.39, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+      rows: [ r('A2 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',3,'m'), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
+    { key: '20x30_framed', label: '20x30" — Framed', wIn: 20, hIn: 30, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+      rows: [ r('A1 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',6,'m'), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
+    { key: 'canvas_12x16', label: 'Canvas 12x16"', wIn: 12, hIn: 16, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('12" bars',2,'each',true), r('16" bars',2,'each',true), r('Hangers set',1,'each',true), r('Bubbles',1.5,'m'), r('A3 Wrap mailer',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',1), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Fragile',2), r('Postage label',1) ] },
+    { key: 'canvas_a2', label: 'Canvas A2 (16x22")', wIn: 16, hIn: 22, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('16" bars',2,'each',true), r('22" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',3,'m'), r('A2 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
+    { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+      rows: [ r('20" bars',2,'each',true), r('30" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',6,'m'), r('A3 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] }
+  ];
+  return { variants };
+}
+
 // ---------- month report ----------
-function computeMonthly(monthKey, snaps, settings, orders, rolls) {
+const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
+function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   const cur = settings.currency || '£';
-  const densityOf = d => {
-    const map = settings.density || {};
-    return (d && map[d] != null) ? Number(map[d]) : 1;
-  };
-  const paperById = {};
-  for (const p of (settings.papers || [])) paperById[p.id] = p;
+  const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
+  const paperByCode = {}; const paperById = {};
+  for (const p of (settings.papers || [])) { if (p.code) paperByCode[p.code] = p; paperById[p.id] = p; }
+  const variantByKey = {};
+  for (const v of ((supplies && supplies.variants) || [])) variantByKey[v.key] = v;
   const pricePerMeter = p => (p && p.rollPrice > 0 && p.rollMeters > 0) ? (p.rollPrice / p.rollMeters) : 0;
+  const rollPpms = (settings.papers || []).filter(p => p.kind === 'roll' && pricePerMeter(p) > 0).map(pricePerMeter);
+  const avgRollPpm = rollPpms.length ? rollPpms.reduce((a, b) => a + b, 0) / rollPpms.length : 0;
   const inkPriceByName = {};
   for (const i of (settings.inks || [])) inkPriceByName[i.name] = Number(i.price) || 0;
 
-  // ---- ink used this month (sum of nightly % drops × price) ----
+  // ---- window of readings: the month, plus the night before so day 1 counts ----
   const sorted = snaps.slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
   const inMonthIdx = sorted.map((s, i) => ({ s, i })).filter(x => String(x.s.date || '').slice(0, 7) === monthKey).map(x => x.i);
   let series = [];
   if (inMonthIdx.length) {
     const first = inMonthIdx[0];
-    const start = first > 0 ? first - 1 : first;   // include the night before, so day 1 counts
-    series = sorted.slice(start, inMonthIdx[inMonthIdx.length - 1] + 1);
+    series = sorted.slice(first > 0 ? first - 1 : first, inMonthIdx[inMonthIdx.length - 1] + 1);
   }
+
+  // ---- P7500 ink used this month (sum of nightly % drops × cartridge price) ----
   const dropPctByName = {};
   for (let k = 1; k < series.length; k++) {
-    const prev = series[k - 1], cur2 = series[k];
-    const pm = {}; for (const it of (prev.inks || [])) pm[it.name] = Number(it.level);
-    for (const it of (cur2.inks || [])) {
+    const pm = {}; for (const it of (series[k - 1].inks || [])) pm[it.name] = Number(it.level);
+    for (const it of (series[k].inks || [])) {
       const was = pm[it.name]; const now = Number(it.level);
       if (was == null || isNaN(was) || isNaN(now)) continue;
       const drop = was - now;
       if (drop > 0) dropPctByName[it.name] = (dropPctByName[it.name] || 0) + drop;
     }
   }
-  const inkByColor = [];
-  let monthInkCost = 0;
+  const inkByColor = []; let monthInkCost = 0;
   const names = new Set([...Object.keys(dropPctByName), ...Object.keys(inkPriceByName)]);
   for (const nm of names) {
-    const pct = dropPctByName[nm] || 0;
-    const price = inkPriceByName[nm] || 0;
-    const cost = (pct / 100) * price;
-    if (pct > 0 || price > 0) inkByColor.push({ name: friendlyInk(nm), dropPct: Math.round(pct * 10) / 10, cost: Math.round(cost * 100) / 100 });
+    const pct = dropPctByName[nm] || 0, price = inkPriceByName[nm] || 0, cost = (pct / 100) * price;
+    if (pct > 0 || price > 0) inkByColor.push({ name: friendlyInk(nm), dropPct: Math.round(pct * 10) / 10, cost: r2(cost) });
     monthInkCost += cost;
   }
   inkByColor.sort((a, b) => b.cost - a.cost);
 
+  // ---- real P7500 paper used this month (sum of nightly metres-remaining drops) ----
+  let realMetres = 0;
+  for (let k = 1; k < series.length; k++) {
+    const a = series[k - 1].roll && series[k - 1].roll.metersRemaining;
+    const b = series[k].roll && series[k].roll.metersRemaining;
+    if (a == null || b == null || isNaN(a) || isNaN(b)) continue;
+    const drop = Number(a) - Number(b);     // a reload makes this negative -> ignored
+    if (drop > 0) realMetres += drop;
+  }
+
   // ---- orders this month ----
   const monthOrders = (orders || []).filter(o => String(o.date || '').slice(0, 7) === monthKey);
   const notes = [];
-  let totalWeight = 0;            // ALL prints (client + internal) — so internal absorbs its share
+  let totalWeight = 0;            // P7500 ink weight, ALL prints (internal absorbs its share)
+  let calcRollMetres = 0;         // P7500 roll metres the orders account for (client + internal)
+  let clientRollMetres = 0;       // P7500 roll metres on client orders (waste apportioning)
   const perOrder = [];
-  let clientPaperLenTotal = 0;    // metres on client orders, for waste apportioning
 
   for (const o of monthOrders) {
-    let weight = 0, paperCost = 0, paperLen = 0;
-    const lines = [];
+    let weight = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
     for (const ln of (o.lines || [])) {
-      const copies = Math.max(0, Number(ln.copies) || 0);
-      const setSize = Math.max(1, Number(ln.setSize) || 1);   // pieces in the set (e.g. Set of 3)
-      const pieces = copies * setSize;
-      const across = Math.max(0, Number(ln.wCm) || 0);
-      const along = Math.max(0, Number(ln.hCm) || 0);
-      const dens = densityOf(ln.density);
-      const area = across * along * pieces * dens;
-      weight += area;
-      const p = paperById[ln.paperId];
-      const ppm = pricePerMeter(p);
-      const lenM = (along * pieces) / 100;
-      paperLen += lenM;
-      const cost = lenM * ppm;
-      paperCost += cost;
-      if (!p) notes.push(`Order ${o.orderNo || o.id}: a print has no paper selected.`);
-      else if (ppm === 0) notes.push(`Paper "${p.name}" has no price set — paper cost counted as £0.`);
-      lines.push({ sizeName: ln.sizeName || '', wCm: across, hCm: along, density: ln.density || 'medium', copies, setSize, pieces, paperId: ln.paperId || '', paperName: p ? p.name : '', lengthM: Math.round(lenM * 1000) / 1000, paperCost: Math.round(cost * 100) / 100 });
+      const copies = Math.max(1, Number(ln.copies) || 1);
+      const set = Math.max(1, Number(ln.setSize || ln.set) || 1);
+      const pieces = copies * set;
+      const v = variantByKey[ln.variantKey];
+      if (!v) { notes.push(`Order ${o.orderNo || o.id}: unknown variant "${ln.variantKey || ''}".`); continue; }
+      // paper
+      let p = null;
+      if (v.canvas) p = paperByCode['CW'];
+      else if (v.paper === 'sheet') p = paperByCode[v.paperCode];
+      else p = paperByCode[ln.paperCode] || paperByCode['SP'];
+      if (!p) notes.push(`Order ${o.orderNo || o.id}: no paper for "${v.label}".`);
+      if (p && p.kind === 'sheet') {
+        paper += (Number(p.sheetPrice) || 0) * pieces;
+        if (p.sheetPrice ? false : true) notes.push(`"${p.name}" has no price — counted as £0.`);
+      } else if (p) {
+        const along = alongInches(v.wIn, v.hIn, p.widthIn || 24);
+        const lenM = inToM(along) * pieces;
+        rollMetres += lenM;
+        paper += lenM * pricePerMeter(p);
+        if (pricePerMeter(p) === 0) notes.push(`"${p.name}" has no roll price/metres — paper counted as £0.`);
+      }
+      // ink
+      if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
+      else weight += (Number(v.wIn) || 0) * (Number(v.hIn) || 0) * pieces * densityOf(ln.density);
+      // supplies
+      for (const row of (v.rows || [])) {
+        const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
+        supCost += eff * (Number(row.price) || 0);
+      }
+      // printer fee (only P7500 variants) and mounts (A2/20x30 framed, from the order)
+      if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * copies;
+      if (v.mounts) mount += (Number(ln.mounts) || 0) * (Number(v.mountPrice) || 0);
     }
     totalWeight += weight;
-    if (!o.internal) clientPaperLenTotal += paperLen;
-    perOrder.push({ id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal, weight, paperLen, paperCost: Math.round(paperCost * 100) / 100, lines });
+    calcRollMetres += rollMetres;
+    if (!o.internal) clientRollMetres += rollMetres;
+    perOrder.push({
+      id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
+      weight, rollMetres,
+      paper: r2(paper), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
+    });
   }
 
-  // ---- roll waste finished this month ----
-  let wasteCost = 0;
-  const wasteDetail = [];
-  for (const r of (rolls || [])) {
-    if (!r.finishedDate || String(r.finishedDate).slice(0, 7) !== monthKey) continue;
-    const p = (settings.papers || []).find(x => x.id === r.paperId) || paperById[r.paperId];
-    const ppm = pricePerMeter(p);
-    const w = Number(r.wasteMeters) || 0;
-    const c = w * ppm;
-    wasteCost += c;
-    wasteDetail.push({ paper: p ? p.name : (r.paperId || ''), wasteMeters: Math.round(w * 100) / 100, cost: Math.round(c * 100) / 100 });
-  }
+  // ---- auto roll waste = real metres (printer) − metres the orders used ----
+  const wasteMetres = Math.max(0, realMetres - calcRollMetres);
+  const wasteCost = wasteMetres * avgRollPpm;
 
-  // ---- apportion ink (by weight, all prints) and waste (by paper length, client orders) ----
-  let billedInk = 0, clientPaper = 0, clientWaste = 0;
+  // ---- apportion P7500 ink (by weight) and waste (by roll metres, client orders) ----
+  let bPaper = 0, bInkEst = 0, bInkFixed = 0, bSup = 0, bFee = 0, bMount = 0, bWaste = 0;
   for (const po of perOrder) {
-    po.inkCost = totalWeight > 0 ? Math.round(monthInkCost * (po.weight / totalWeight) * 100) / 100 : 0;
-    po.wasteCost = 0;
-    if (!po.internal && clientPaperLenTotal > 0 && wasteCost > 0) {
-      po.wasteCost = Math.round(wasteCost * (po.paperLen / clientPaperLenTotal) * 100) / 100;
-    }
-    po.total = Math.round((po.paperCost + po.inkCost + po.wasteCost) * 100) / 100;
-    if (!po.internal) { billedInk += po.inkCost; clientPaper += po.paperCost; clientWaste += po.wasteCost; }
-    delete po.weight; delete po.paperLen;
+    po.inkEst = totalWeight > 0 ? r2(monthInkCost * (po.weight / totalWeight)) : 0;
+    po.waste = (!po.internal && clientRollMetres > 0 && wasteCost > 0) ? r2(wasteCost * (po.rollMetres / clientRollMetres)) : 0;
+    po.total = r2(po.paper + po.inkFixed + po.inkEst + po.supplies + po.printerFee + po.mounts + po.waste);
+    if (!po.internal) { bPaper += po.paper; bInkEst += po.inkEst; bInkFixed += po.inkFixed; bSup += po.supplies; bFee += po.printerFee; bMount += po.mounts; bWaste += po.waste; }
+    delete po.weight; delete po.rollMetres;
   }
 
   return {
     month: monthKey, currency: cur,
     totals: {
-      inkConsumed: Math.round(monthInkCost * 100) / 100,   // all ink spent (incl. internal + cleaning)
-      inkBilled: Math.round(billedInk * 100) / 100,        // ink charged to client orders
-      paper: Math.round(clientPaper * 100) / 100,
-      waste: Math.round(clientWaste * 100) / 100,
-      total: Math.round((billedInk + clientPaper + clientWaste) * 100) / 100
+      paper: r2(bPaper),
+      inkEst: r2(bInkEst),           // P7500 estimated ink (client share)
+      inkFixed: r2(bInkFixed),       // Epson 8500 fixed ink per page (client)
+      supplies: r2(bSup),
+      printerFee: r2(bFee),
+      mounts: r2(bMount),
+      waste: r2(bWaste),
+      total: r2(bPaper + bInkEst + bInkFixed + bSup + bFee + bMount + bWaste),
+      inkConsumed: r2(monthInkCost), // all P7500 ink spent (incl. internal + cleaning)
+      realMetres: r2(realMetres), calcMetres: r2(calcRollMetres), wasteMetres: r2(wasteMetres)
     },
     orderCount: monthOrders.length,
     clientCount: monthOrders.filter(o => !o.internal).length,
-    inkByColor, wasteDetail,
+    inkByColor,
     orders: perOrder,
     notes: Array.from(new Set(notes))
   };
@@ -426,6 +487,20 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, version: VERSION, saved: true });
     }
 
+    if (action === 'supplies') {
+      let s = await ghReadObj(SUPPLIES_FILE);
+      if (!s || !Array.isArray(s.variants) || !s.variants.length) s = defaultSupplies();
+      return res.status(200).json({ ok: true, version: VERSION, supplies: s });
+    }
+    if (action === 'save-supplies') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const s = body.supplies || body;
+      if (!s || !Array.isArray(s.variants)) return res.status(400).json({ ok: false, error: 'supplies_missing' });
+      await ghUpdate(SUPPLIES_FILE, () => s, 'printer supplies', {});
+      return res.status(200).json({ ok: true, version: VERSION, saved: true });
+    }
+
     if (action === 'orders') {
       const arr = await ghReadArr(ORDERS_FILE);
       return res.status(200).json({ ok: true, version: VERSION, orders: arr });
@@ -506,12 +581,13 @@ module.exports = async (req, res) => {
 
     if (action === 'monthly' || action === 'monthly-run') {
       const month = action === 'monthly-run' ? prevMonthKey() : (q.month || londonDate().slice(0, 7));
-      const [snaps, settings0, orders, rolls] = await Promise.all([
-        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE)
+      const [snaps, settings0, orders, rolls, supplies0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE)
       ]);
       let settings = settings0;
       if (!settings) { settings = defaultSettings(snaps[snaps.length - 1] || null); }
-      const report = computeMonthly(month, snaps, settings, orders, rolls);
+      const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+      const report = computeMonthly(month, snaps, settings, orders, rolls, supplies);
 
       if (action === 'monthly-run') {
         const summary = Object.assign({ ranAt: month, shouldEmail: report.orderCount > 0, generatedAt: new Date().toISOString() }, report);
@@ -526,3 +602,6 @@ module.exports = async (req, res) => {
     return res.status(500).json({ ok: false, version: VERSION, error: String(e && e.message || e) });
   }
 };
+
+// test-only handles (no effect on Vercel; used by local compute checks)
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings };
