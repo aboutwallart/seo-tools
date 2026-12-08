@@ -77,6 +77,14 @@
           "price": 0.05,
           "qty": 2,
           "perSet": true
+        },
+        {
+          "name": "New supply",
+          "supplier": "",
+          "unit": "each",
+          "price": 0,
+          "qty": 1,
+          "perSet": false
         }
       ]
     },
