@@ -606,7 +606,7 @@
           "unit": "m",
           "price": 0.012,
           "qty": 9,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Thank you card",
@@ -614,7 +614,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Fragile Big",
@@ -622,7 +622,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 4,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Postage label",
@@ -630,7 +630,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "A2 Frames",
@@ -638,7 +638,7 @@
           "unit": "each",
           "price": 9.75,
           "qty": 1,
-          "perSet": false
+          "perSet": true
         }
       ]
     },
