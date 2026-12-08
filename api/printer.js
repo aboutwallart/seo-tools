@@ -1,4 +1,4 @@
-// printer.js — v2.3 (8 Dec 2026)
+// printer.js — v2.4 (8 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -32,7 +32,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.3';
+const VERSION = '2.4';
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -221,6 +221,111 @@ function defaultSupplies() {
   return { variants };
 }
 
+// ---------- auto-pull: map a Shopify/Etsy order line to a variant ----------
+// Rules (from Mae): Shopify SKUs carry MQ/SP/CW (A4/A3 are sheet on the 8500, no code → SP family, still mapped).
+// Etsy never prints MQ. Canvas is identified by the word "canvas" in the title/variant (Shopify also by CW in the SKU).
+function mapOrderLine(l, platform) {
+  const title = String(l.title || ''), variant = String(l.variant || ''), sku = String(l.sku || '');
+  const tv = (title + ' ' + variant).toLowerCase();
+  const txt = (title + ' ' + variant + ' ' + sku).toLowerCase();
+  const SKU = sku.toUpperCase();
+  const isMount = /\bmount(s)?\b/.test(txt);
+  let size = '';
+  if (/12\s*[x×]\s*16/.test(txt)) size = '12x16';
+  else if (/20\s*[x×]\s*30/.test(txt)) size = '20x30';
+  else if (/\ba2\b/.test(txt)) size = 'a2';
+  else if (/\ba3\b/.test(txt)) size = 'a3';
+  else if (/\ba4\b/.test(txt)) size = 'a4';
+  const framed = /frame/.test(txt) && !/unframe/.test(txt);
+  let set = 1; const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1;
+  const isCanvas = /canvas/.test(tv) || (platform === 'shopify' && /\bCW\b|CW\d|-CW/.test(SKU));
+  let code = 'SP';
+  if (isCanvas) code = 'CW';
+  else if (platform === 'shopify' && (/\bMQ\b|MQ\d|MQUN|-MQ/.test(SKU))) code = 'MQ'; // Etsy stays SP always
+  let key = '';
+  if (isCanvas) key = size === '12x16' ? 'canvas_12x16' : size === '20x30' ? 'canvas_20x30' : size === 'a2' ? 'canvas_a2' : '';
+  else if (size === 'a4') key = 'a4_' + (framed ? 'framed' : 'unframed');
+  else if (size === 'a3') key = 'a3_' + (framed ? 'framed' : 'unframed');
+  else if (size === 'a2') key = 'a2_' + (framed ? 'framed' : 'unframed');
+  else if (size === '20x30') key = '20x30_' + (framed ? 'framed' : 'unframed');
+  return { key, code, set, copies: Math.max(1, Number(l.quantity) || 1), isMount };
+}
+
+function buildPulledOrder(o, platform, variantByKey, notes) {
+  const lines = []; let mountQty = 0;
+  for (const l of (o.lines || [])) {
+    const mp = mapOrderLine(l, platform);
+    if (mp.isMount) { mountQty += mp.copies; continue; }
+    if (mp.key && variantByKey[mp.key]) {
+      lines.push({ variantKey: mp.key, paperCode: mp.code, setSize: mp.set, copies: mp.copies, density: 'medium', mounts: 0 });
+    } else {
+      const d = [(l.title || '').slice(0, 44), l.variant || '', l.sku ? ('[' + l.sku + ']') : ''].filter(Boolean).join(' / ');
+      notes.push(`${platform} ${o.name}: couldn't map "${d}" (×${Math.max(1, Number(l.quantity) || 1)}).`);
+    }
+  }
+  if (mountQty > 0) {   // mounts come as a separate Shopify item — attach to the framed A2/20x30 line
+    const fr = lines.find(x => x.variantKey === 'a2_framed' || x.variantKey === '20x30_framed');
+    if (fr) fr.mounts = mountQty; else notes.push(`${platform} ${o.name}: ${mountQty} mount(s) found but no framed A2/20x30 to attach them to.`);
+  }
+  return { id: platform + '_' + o.name, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10), internal: false, customer: o.customer || '', lines };
+}
+
+async function pullShopifyMonth(monthKey) {
+  const [y, m] = monthKey.split('-').map(Number);
+  const start = `${monthKey}-01`;
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
+  const out = []; let cursor = null, pages = 0;
+  do {
+    const data = await shopifyGQL(
+      `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`,
+      { q: qstr, after: cursor });
+    const conn = data.orders || {}; const edges = conn.edges || [];
+    for (const e of edges) {
+      const n = e.node;
+      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity })) });
+    }
+    cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
+  } while (cursor && pages < 60);
+  return out;
+}
+
+async function pullEtsyMonth(monthKey) {
+  const at = await etsyAccessToken();
+  const [y, m] = monthKey.split('-').map(Number);
+  const min = Math.floor(Date.UTC(y, m - 1, 1) / 1000);
+  const max = Math.floor(Date.UTC(y, m, 1) / 1000) - 1;
+  const out = []; let offset = 0;
+  for (let i = 0; i < 25; i++) {
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('etsy_' + r.status + '_' + JSON.stringify(j).slice(0, 120));
+    const results = j.results || [];
+    for (const rc of results) {
+      const ts = rc.created_timestamp || rc.create_timestamp || min;
+      const lines = (rc.transactions || []).map(t => ({
+        title: t.title || '',
+        variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
+        sku: t.sku || '', quantity: t.quantity
+      }));
+      out.push({ name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(), customer: rc.name || '', lines });
+    }
+    if (results.length < 100) break; offset += 100;
+  }
+  return out;
+}
+
+async function pullMonthOrders(monthKey, variantByKey) {
+  const notes = []; const orders = [];
+  let shopOk = false, etsyOk = false;
+  try { const shop = await pullShopifyMonth(monthKey); for (const o of shop) orders.push(buildPulledOrder(o, 'shopify', variantByKey, notes)); shopOk = true; }
+  catch (e) { notes.push('Shopify pull failed: ' + (e && e.message || e)); }
+  try { const etsy = await pullEtsyMonth(monthKey); for (const o of etsy) orders.push(buildPulledOrder(o, 'etsy', variantByKey, notes)); etsyOk = true; }
+  catch (e) { notes.push('Etsy pull: ' + (e && e.message || e)); }
+  return { orders, notes, shopOk, etsyOk };
+}
+
 // ---------- month report ----------
 const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
 function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
@@ -278,13 +383,12 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   // ---- orders this month ----
   const monthOrders = (orders || []).filter(o => String(o.date || '').slice(0, 7) === monthKey);
   const notes = [];
-  let totalWeight = 0;            // P7500 ink weight, ALL prints (internal absorbs its share)
   let calcRollMetres = 0;         // P7500 roll metres the orders account for (client + internal)
   let clientRollMetres = 0;       // P7500 roll metres on client orders (waste apportioning)
   const perOrder = [];
 
   for (const o of monthOrders) {
-    let weight = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
+    let inkEstCost = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
     for (const ln of (o.lines || [])) {
       // Frozen line: the deterministic prices were captured on the order's day. Use them as-is.
       if (ln.f && typeof ln.f === 'object') {
@@ -293,7 +397,7 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
         supCost += Number(ln.f.supplies) || 0;
         fee += Number(ln.f.printerFee) || 0;
         mount += Number(ln.f.mounts) || 0;
-        weight += Number(ln.f.weight) || 0;     // for P7500 ink apportioning
+        inkEstCost += Number(ln.f.inkEst) || 0;   // P7500 ink estimate frozen at save
         rollMetres += Number(ln.f.rollMetres) || 0;
         continue;
       }
@@ -318,9 +422,9 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
         paper += lenM * pricePerMeter(p);
         if (pricePerMeter(p) === 0) notes.push(`"${p.name}" has no roll price/metres — paper counted as £0.`);
       }
-      // ink
+      // ink — 8500 fixed per page; P7500 = per-print estimate (real comes from the printer at month close, Batch 3)
       if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
-      else weight += (Number(v.wIn) || 0) * (Number(v.hIn) || 0) * pieces * densityOf(ln.density);
+      else inkEstCost += (Number(v.inkEst) || 0) * pieces;
       // supplies
       for (const row of (v.rows || [])) {
         const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
@@ -330,13 +434,12 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
       if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * pieces;
       if (v.mounts) mount += (Number(ln.mounts) || 0) * (Number(v.mountPrice) || 0);
     }
-    totalWeight += weight;
     calcRollMetres += rollMetres;
     if (!o.internal) clientRollMetres += rollMetres;
     perOrder.push({
       id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
-      weight, rollMetres,
-      paper: r2(paper), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
+      rollMetres,
+      paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
   }
 
@@ -347,11 +450,10 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   // ---- apportion P7500 ink (by weight) and waste (by roll metres, client orders) ----
   let bPaper = 0, bInkEst = 0, bInkFixed = 0, bSup = 0, bFee = 0, bMount = 0, bWaste = 0;
   for (const po of perOrder) {
-    po.inkEst = totalWeight > 0 ? r2(monthInkCost * (po.weight / totalWeight)) : 0;
     po.waste = (!po.internal && clientRollMetres > 0 && wasteCost > 0) ? r2(wasteCost * (po.rollMetres / clientRollMetres)) : 0;
     po.total = r2(po.paper + po.inkFixed + po.inkEst + po.supplies + po.printerFee + po.mounts + po.waste);
     if (!po.internal) { bPaper += po.paper; bInkEst += po.inkEst; bInkFixed += po.inkFixed; bSup += po.supplies; bFee += po.printerFee; bMount += po.mounts; bWaste += po.waste; }
-    delete po.weight; delete po.rollMetres;
+    delete po.rollMetres;
   }
 
   return {
@@ -598,7 +700,14 @@ module.exports = async (req, res) => {
       let settings = settings0;
       if (!settings) { settings = defaultSettings(snaps[snaps.length - 1] || null); }
       const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
-      const report = computeMonthly(month, snaps, settings, orders, rolls, supplies);
+      // auto-pull Shopify + Etsy orders of the month; keep only internal saved orders (client orders come from the platforms)
+      const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+      const pulled = await pullMonthOrders(month, variantByKey);
+      const internalSaved = (orders || []).filter(o => o && o.internal);
+      const allOrders = pulled.orders.concat(internalSaved);
+      const report = computeMonthly(month, snaps, settings, allOrders, rolls, supplies);
+      report.pull = { shopOk: pulled.shopOk, etsyOk: pulled.etsyOk };
+      report.notes = Array.from(new Set((report.notes || []).concat(pulled.notes)));
 
       if (action === 'monthly-run') {
         const summary = Object.assign({ ranAt: month, shouldEmail: report.orderCount > 0, generatedAt: new Date().toISOString() }, report);
@@ -615,4 +724,4 @@ module.exports = async (req, res) => {
 };
 
 // test-only handles (no effect on Vercel; used by local compute checks)
-module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings };
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder };
