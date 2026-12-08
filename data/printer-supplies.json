@@ -368,7 +368,7 @@
           "unit": "m",
           "price": 0.012,
           "qty": 3,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Thank you card",
@@ -376,7 +376,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "A4 Cello bag",
@@ -392,7 +392,7 @@
           "unit": "each",
           "price": 0.02,
           "qty": 2,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Postage label",
