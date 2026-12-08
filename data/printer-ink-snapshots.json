@@ -122,5 +122,67 @@
       "metersRemaining": 7.7
     },
     "state": "Available."
+  },
+  {
+    "ts": "2026-12-08T23:00:07Z",
+    "date": "2026-12-08",
+    "serial": "X6F2003073",
+    "inks": [
+      {
+        "name": "Photo Black Ink Cartridge T44J1/T44Q1",
+        "level": 83
+      },
+      {
+        "name": "Matte Black Ink Cartridge T44J8/T44Q8",
+        "level": 60
+      },
+      {
+        "name": "Cyan Ink Cartridge T44J2/T44Q2",
+        "level": 28
+      },
+      {
+        "name": "Vivid Magenta Ink Cartridge T44J3/T44Q3",
+        "level": 52
+      },
+      {
+        "name": "Yellow Ink Cartridge T44J4/T44Q4",
+        "level": 24
+      },
+      {
+        "name": "Light Cyan Ink Cartridge T44J5/T44Q5",
+        "level": 73
+      },
+      {
+        "name": "Vivid Light Magenta Ink Cartridge T44J6/T44Q6",
+        "level": 54
+      },
+      {
+        "name": "Violet Ink Cartridge T44JD/T44QD",
+        "level": 57
+      },
+      {
+        "name": "Orange Ink Cartridge T44JA/T44QA",
+        "level": 45
+      },
+      {
+        "name": "Green Ink Cartridge T44JB/T44QB",
+        "level": 63
+      },
+      {
+        "name": "Gray Ink Cartridge T44J7/T44Q7",
+        "level": 96
+      },
+      {
+        "name": "Light Gray Ink Cartridge T44J9/T44Q9",
+        "level": 41
+      }
+    ],
+    "maintenanceBox": 68,
+    "roll": {
+      "type": "Premium Luster Photo Paper(260)",
+      "widthMm": 609.6,
+      "metersRemaining": 26.2
+    },
+    "state": "Available."
   }
 ]
