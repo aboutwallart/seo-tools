@@ -77,7 +77,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.3</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.4</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -243,8 +243,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.2';
-const PAGE_VERSION = '2.3';
+const MIN_BACKEND = '2.3';
+const PAGE_VERSION = '2.4';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { variants:[] };
 let ORDERS = [], LATEST = null;
@@ -279,7 +279,7 @@ function lineCost(v, paperCode, set, copies, mounts){
   let paper=0, inkFixed=0, inkEst=0, sup=0, fee=0, mount=0;
   const p=variantPaper(v,paperCode);
   if(p && p.kind==='sheet') paper=(Number(p.sheetPrice)||0)*pieces;
-  else if(p) paper=inToM(alongIn(v.wIn,v.hIn,p.widthIn||24))*pieces*ppm(p);
+  else if(p){ const lpp=(Number(v.rollCmPerPrint)>0)?(Number(v.rollCmPerPrint)/100):inToM(alongIn(v.wIn,v.hIn,p.widthIn||24)); paper=lpp*pieces*ppm(p); }
   if(v.printer==='8500') inkFixed=(Number(v.inkPerPage)||0)*pieces;
   else inkEst=(Number(v.inkEst)||0)*pieces;   // P7500 ink estimate (per print) until monthly real data
   (v.rows||[]).forEach(r=>{ const eff=r.perSet? r.qty*pieces : r.qty*copies; sup+=eff*(Number(r.price)||0); });
@@ -294,7 +294,7 @@ function freezeLine(ln){
   const c=lineCost(v, ln.paperCode, set, copies, ln.mounts);
   const dens=(S.density&&S.density[ln.density]!=null)?Number(S.density[ln.density]):1;
   const p=variantPaper(v,ln.paperCode);
-  const rollMetres=(p&&p.kind!=='sheet')?inToM(alongIn(v.wIn,v.hIn,p.widthIn||24))*pieces:0;
+  const rollMetres=(p&&p.kind!=='sheet')?((Number(v.rollCmPerPrint)>0?Number(v.rollCmPerPrint)/100:inToM(alongIn(v.wIn,v.hIn,p.widthIn||24)))*pieces):0;
   const weight=(v.printer==='8500')?0:((Number(v.wIn)||0)*(Number(v.hIn)||0)*pieces*dens);
   return { paper:round2(c.paper), inkFixed:round2(c.inkFixed), supplies:round2(c.sup), printerFee:round2(c.fee), mounts:round2(c.mount), weight:weight, rollMetres:rollMetres };
 }
@@ -326,10 +326,12 @@ function switchTab(name){
 async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); }
 // seed P7500 ink estimate (per print) on any variant saved before inkEst existed — never overwrites a value already set
 const INK_EST_SEED = { a2_unframed:1.76, '20x30_unframed':1.76, a2_framed:1.76, '20x30_framed':1.76, canvas_a2:1.76, canvas_20x30:1.76, canvas_12x16:0 };
+const ROLL_CM_SEED = { a2_unframed:42, '20x30_unframed':76.2, a2_framed:42, '20x30_framed':76.2, canvas_a2:70, canvas_20x30:87.2, canvas_12x16:30.48 };
 function mergeSupDefaults(sup){
   let changed=false;
   (sup.variants||[]).forEach(v=>{
     if(v.printer!=='8500' && v.inkEst===undefined){ v.inkEst = (INK_EST_SEED[v.key]!=null?INK_EST_SEED[v.key]:0); changed=true; }
+    if(v.printer!=='8500' && v.rollCmPerPrint===undefined){ v.rollCmPerPrint = (ROLL_CM_SEED[v.key]!=null?ROLL_CM_SEED[v.key]:0); changed=true; }
   });
   return changed;
 }
@@ -546,7 +548,8 @@ function renderVariants(){
       (v.rows||[]).forEach((row,ri)=>{ const eff=(row.perSet? row.qty*set : row.qty); if(subCells[ri]) subCells[ri].textContent=money(eff*(Number(row.price)||0)); });
       const c = lineCost(v, selPaper, set, 1, 0);
       const paperLabel = v.canvas?'Canvas':(v.paper==='sheet'?(v.paperCode+' sheet'):(selPaper==='MQ'?'Fine art':'Satin'));
-      const paperNote = ' · paper: '+paperLabel;
+      const cmNote = (v.printer!=='8500') ? (' ('+(Number(v.rollCmPerPrint)||0)+' cm/print)') : '';
+      const paperNote = ' · paper: '+paperLabel+cmNote;
       tot.textContent = money(c.total)+' / set '+set;
       breakdown.textContent = 'Total per set '+set+' (copies 1): '+money(c.total)+' = paper '+money(c.paper)+' + supplies '+money(c.sup)+(c.inkFixed?(' + ink '+money(c.inkFixed)):'')+(c.inkEst?(' + ink est. '+money(c.inkEst)):'')+(c.fee?(' + printer '+money(c.fee)):'')+paperNote;
     }
@@ -556,6 +559,7 @@ function renderVariants(){
     const extra=el('div',{className:'row',style:'margin:2px 0 10px'});
     if(v.printer==='8500'){ const f=el('div',{className:'field'}); f.append(el('label',{textContent:'Ink per page'})); const i=el('input',{type:'number',step:'0.01',value:v.inkPerPage||0,style:'width:90px;text-align:right'}); i.oninput=()=>{v.inkPerPage=parseFloat(i.value)||0; recompute(); scheduleSaveSupplies();}; f.append(i); extra.append(f); }
     if(v.printer!=='8500'){ const f=el('div',{className:'field'}); f.append(el('label',{textContent:'P7500 ink est. (per print)'})); const i=el('input',{type:'number',step:'0.01',value:(v.inkEst!=null?v.inkEst:0),style:'width:110px;text-align:right'}); i.oninput=()=>{v.inkEst=parseFloat(i.value)||0; recompute(); scheduleSaveSupplies();}; f.append(i); extra.append(f); }
+    if(v.printer!=='8500'){ const f=el('div',{className:'field'}); f.append(el('label',{textContent:'Roll cm per print (est.)'})); const i=el('input',{type:'number',step:'0.1',value:(v.rollCmPerPrint!=null?v.rollCmPerPrint:0),style:'width:110px;text-align:right'}); i.oninput=()=>{v.rollCmPerPrint=parseFloat(i.value)||0; recompute(); scheduleSaveSupplies();}; f.append(i); extra.append(f); }
     if(v.printerFee){ const f=el('div',{className:'field'}); f.append(el('label',{textContent:'Printer cost (per print)'})); const i=el('input',{type:'number',step:'0.01',value:v.printerFeeAmt||0,style:'width:100px;text-align:right'}); i.oninput=()=>{v.printerFeeAmt=parseFloat(i.value)||0; recompute(); scheduleSaveSupplies();}; f.append(i); extra.append(f); }
     if(v.mounts){ const f=el('div',{className:'field'}); f.append(el('label',{textContent:'Mount price (each)'})); const i=el('input',{type:'number',step:'0.01',value:v.mountPrice||0,style:'width:100px;text-align:right'}); i.oninput=()=>{v.mountPrice=parseFloat(i.value)||0; recompute(); scheduleSaveSupplies();}; f.append(i); extra.append(f); }
     if(extra.children.length) card.append(extra);
