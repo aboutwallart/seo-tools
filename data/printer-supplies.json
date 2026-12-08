@@ -819,7 +819,7 @@
           "unit": "each",
           "price": 0.1,
           "qty": 1,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Kraft tape",
@@ -827,7 +827,7 @@
           "unit": "m",
           "price": 0.081,
           "qty": 4,
-          "perSet": true
+          "perSet": false
         },
         {
           "name": "Translucent tape",
