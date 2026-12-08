@@ -77,7 +77,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.5</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.6</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -243,8 +243,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.4';
-const PAGE_VERSION = '2.5';
+const MIN_BACKEND = '2.5';
+const PAGE_VERSION = '2.6';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { variants:[] };
 let ORDERS = [], LATEST = null;
@@ -523,10 +523,11 @@ async function runMonthly(){
     const bd=el('tbody'); rep.inkByColor.forEach(i=>{ const tr=el('tr'); tr.append(el('td',{textContent:i.name})); tr.append(el('td',{className:'num',textContent:(i.dropPct||0)+'%'})); tr.append(el('td',{className:'num',textContent:money(i.cost)})); bd.append(tr); }); tb.append(bd); body.append(tb);
   }
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per order'}));
-  const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th class="num">Paper</th><th class="num">Ink est.</th><th class="num">8500 ink</th><th class="num">Supplies</th><th class="num">Fee</th><th class="num">Mounts</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
+  const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th>Name</th><th>Country</th><th class="num">Paper</th><th class="num">Epson 7500 ink</th><th class="num">Epson 8500 ink</th><th class="num">Supplies</th><th class="num">Printer recovery fee</th><th class="num">Mounts</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
   const ob=el('tbody');
-  if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:9,className:'muted',textContent:'No orders this month.'}))); }
+  if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:11,className:'muted',textContent:'No orders this month.'}))); }
   (rep.orders||[]).forEach(o=>{ const tr=el('tr'); const plat=(o.platform&&o.platform!=='manual')?el('span',{className:'pill',style:'margin-left:6px',textContent:o.platform}):document.createTextNode(''); tr.append(el('td',{},[document.createTextNode(o.orderNo||'(no #)'), plat, o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]));
+    tr.append(el('td',{textContent:o.customer||''})); tr.append(el('td',{textContent:o.country||''}));
     [o.paper,o.inkEst,o.inkFixed,o.supplies,o.printerFee,o.mounts,o.waste,o.total].forEach((v,i)=>tr.append(el('td',{className:'num'+(i===7?'':' '),textContent:money(v)})));
     ob.append(tr); });
   ot.append(ob); body.append(ot);
