@@ -1,4 +1,4 @@
-// printer.js — v2.0 (8 Dec 2026)
+// printer.js — v2.1 (8 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -32,7 +32,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.0';
+const VERSION = '2.1';
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -286,6 +286,17 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   for (const o of monthOrders) {
     let weight = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
     for (const ln of (o.lines || [])) {
+      // Frozen line: the deterministic prices were captured on the order's day. Use them as-is.
+      if (ln.f && typeof ln.f === 'object') {
+        paper += Number(ln.f.paper) || 0;
+        inkFixed += Number(ln.f.inkFixed) || 0;
+        supCost += Number(ln.f.supplies) || 0;
+        fee += Number(ln.f.printerFee) || 0;
+        mount += Number(ln.f.mounts) || 0;
+        weight += Number(ln.f.weight) || 0;     // for P7500 ink apportioning
+        rollMetres += Number(ln.f.rollMetres) || 0;
+        continue;
+      }
       const copies = Math.max(1, Number(ln.copies) || 1);
       const set = Math.max(1, Number(ln.setSize || ln.set) || 1);
       const pieces = copies * set;
