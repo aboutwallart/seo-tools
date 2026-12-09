@@ -1,5 +1,18 @@
 [
   {
+    "at": "2026-12-09T21:00:35.199Z",
+    "label": "2026-12-09 night",
+    "since": "2026-12-09T07:00:35.199Z",
+    "found": 0,
+    "isBurst": false,
+    "addedToWatch": 0,
+    "confirmedFromWatch": 0,
+    "released": 0,
+    "suppressed": 0,
+    "watchlist": 12,
+    "action": "watch-only"
+  },
+  {
     "at": "2026-12-09T09:00:18.443Z",
     "label": "2026-12-09 day",
     "since": "2026-12-08T19:00:18.443Z",
@@ -860,19 +873,6 @@
     "released": 0,
     "suppressed": 0,
     "watchlist": 61,
-    "action": "watch-only"
-  },
-  {
-    "at": "2026-11-09T21:00:35.678Z",
-    "label": "2026-11-09 night",
-    "since": "2026-11-09T07:00:35.678Z",
-    "found": 5,
-    "isBurst": false,
-    "addedToWatch": 4,
-    "confirmedFromWatch": 0,
-    "released": 0,
-    "suppressed": 0,
-    "watchlist": 56,
     "action": "watch-only"
   }
 ]
