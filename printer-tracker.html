@@ -92,7 +92,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.9</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.10</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -281,8 +281,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.8';
-const PAGE_VERSION = '2.9';
+const MIN_BACKEND = '2.9';
+const PAGE_VERSION = '2.10';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -564,7 +564,7 @@ async function runMonthly(){
   const rep=r.report; const t=rep.totals||{};
   const tot=$('#monthlyTotals'); tot.innerHTML='';
   const stat=(v,l)=>{ const d=el('div',{className:'stat'}); d.append(el('b',{textContent:money(v)})); d.append(el('span',{textContent:l})); return d; };
-  tot.append(stat(t.total,'Total billed'));
+  tot.append(stat(t.total,'Total cost'));
   tot.append(stat(t.paper,'Paper'));
   tot.append(stat(t.inkEst,'Epson 7500 ink (est.)'));
   tot.append(stat(t.inkFixed,'Epson 8500 ink'));
@@ -588,18 +588,42 @@ async function runMonthly(){
     const bd=el('tbody'); rep.inkByColor.forEach(i=>{ const tr=el('tr'); tr.append(el('td',{textContent:i.name})); tr.append(el('td',{className:'num',textContent:(i.dropPct||0)+'%'})); tr.append(el('td',{className:'num',textContent:money(i.cost)})); bd.append(tr); }); tb.append(bd); body.append(tb);
   }
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per order'}));
-  const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th>Name</th><th>Country</th><th>Density</th><th class="num">Paper</th><th class="num">Epson 7500 ink</th><th class="num">Epson 8500 ink</th><th class="num">Supplies</th><th class="num">Printer recovery fee</th><th class="num">Mounts</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
-  const ob=el('tbody');
-  if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:12,className:'muted',textContent:'No orders this month.'}))); }
-  (rep.orders||[]).forEach(o=>{ const tr=el('tr'); const plat=(o.platform&&o.platform!=='manual')?el('span',{className:'pill',style:'margin-left:6px',textContent:o.platform}):document.createTextNode(''); tr.append(el('td',{},[document.createTextNode(o.orderNo||'(no #)'), plat, o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]));
-    tr.append(el('td',{textContent:o.customer||''})); tr.append(el('td',{textContent:o.country||''}));
-    // density selector (saved per order; feeds the real-ink estimate)
-    const dsel=el('select',{style:'font-size:12px;padding:3px 6px'}); [['light','Light'],['medium','Medium'],['intense','Intense']].forEach(([v,l])=>dsel.append(el('option',{value:v,textContent:l}))); dsel.value=o.density||'medium';
-    dsel.onchange=async()=>{ o.density=dsel.value; try{ await api('save-density',{body:{id:o.id,density:dsel.value}}); flash('#monthlyMsg','Density saved ✓','var(--accent)'); }catch(e){ flash('#monthlyMsg','Could not save density','var(--danger)'); } };
-    tr.append(el('td',{},dsel));
-    [o.paper,o.inkEst,o.inkFixed,o.supplies,o.printerFee,o.mounts,o.waste,o.total].forEach((v,i)=>tr.append(el('td',{className:'num'+(i===7?'':' '),textContent:money(v)})));
-    ob.append(tr); });
-  ot.append(ob); body.append(ot);
+  const orders=(rep.orders||[]).slice();
+  // columns: label + key + kind (num = numeric sort & right-aligned). cell() makes a custom <td>; otherwise a money cell.
+  const densityCell=o=>{ const dsel=el('select',{style:'font-size:12px;padding:3px 6px'}); [['light','Light'],['medium','Medium'],['intense','Intense']].forEach(([v,l])=>dsel.append(el('option',{value:v,textContent:l}))); dsel.value=o.density||'medium'; dsel.onchange=async()=>{ o.density=dsel.value; try{ await api('save-density',{body:{id:o.id,density:dsel.value}}); flash('#monthlyMsg','Density saved ✓','var(--accent)'); }catch(e){ flash('#monthlyMsg','Could not save density','var(--danger)'); } }; return el('td',{},dsel); };
+  const orderCell=o=>{ const plat=(o.platform&&o.platform!=='manual')?el('span',{className:'pill',style:'margin-left:6px',textContent:o.platform}):document.createTextNode(''); return el('td',{},[document.createTextNode(o.orderNo||'(no #)'), plat, o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]); };
+  const cols=[
+    {label:'Order', kind:'str', sort:o=>o.orderNo||'', cell:orderCell},
+    {label:'Date', kind:'str', sort:o=>o.date||'', cell:o=>el('td',{textContent:o.date||''})},
+    {label:'Name', kind:'str', sort:o=>o.customer||'', cell:o=>el('td',{textContent:o.customer||''})},
+    {label:'SKU', kind:'str', sort:o=>(o.skus||[]).join(', '), cell:o=>el('td',{className:'small',style:'max-width:200px',textContent:(o.skus||[]).join(', ')})},
+    {label:'Country', kind:'str', sort:o=>o.country||'', cell:o=>el('td',{textContent:o.country||''})},
+    {label:'Density', kind:'str', sort:o=>o.density||'', cell:densityCell},
+    {label:'Paper', kind:'num', sort:o=>o.paper},
+    {label:'Epson 7500 ink', kind:'num', sort:o=>o.inkEst},
+    {label:'Epson 8500 ink', kind:'num', sort:o=>o.inkFixed},
+    {label:'Supplies', kind:'num', sort:o=>o.supplies},
+    {label:'Printer recovery fee', kind:'num', sort:o=>o.printerFee},
+    {label:'Mounts', kind:'num', sort:o=>o.mounts},
+    {label:'Waste', kind:'num', sort:o=>o.waste},
+    {label:'Total', kind:'num', sort:o=>o.total}
+  ];
+  const numKeys=['paper','inkEst','inkFixed','supplies','printerFee','mounts','waste','total'];
+  let sortCol=-1, sortDir=1;
+  const ot=el('table'); const thead=el('thead'); const htr=el('tr');
+  cols.forEach((c,i)=>{ const th=el('th',{textContent:c.label, className:(c.kind==='num'?'num':''), style:'cursor:pointer;user-select:none'}); th.title='Click to sort'; th.onclick=()=>{ if(sortCol===i) sortDir=-sortDir; else { sortCol=i; sortDir=1; } drawBody(); updateHeads(); }; htr.append(th); });
+  thead.append(htr); ot.append(thead);
+  const ob=el('tbody'); ot.append(ob);
+  function updateHeads(){ [...htr.children].forEach((th,i)=>{ th.textContent = (i===sortCol)? cols[i].label+(sortDir>0?' ▲':' ▼') : cols[i].label; }); }
+  function drawBody(){
+    ob.innerHTML='';
+    let rows=orders.slice();
+    if(sortCol>=0){ const c=cols[sortCol]; rows.sort((a,b)=>{ let x=c.sort(a), y=c.sort(b); if(c.kind==='num'){ return ((Number(x)||0)-(Number(y)||0))*sortDir; } x=String(x||'').toLowerCase(); y=String(y||'').toLowerCase(); return (x<y?-1:x>y?1:0)*sortDir; }); }
+    if(!rows.length){ ob.append(el('tr',{},el('td',{colSpan:cols.length,className:'muted',textContent:'No orders this month.'}))); return; }
+    rows.forEach(o=>{ const tr=el('tr'); cols.forEach((c,i)=>{ if(c.cell){ tr.append(c.cell(o)); } else { tr.append(el('td',{className:'num',textContent:money(o[numKeys[i-6]])})); } }); ob.append(tr); });
+  }
+  drawBody();
+  body.append(ot);
   if((rep.notes||[]).length){ const n=el('div',{className:'banner info',style:'margin-top:14px'}); n.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>n.append(el('div',{className:'small',textContent:'• '+x}))); body.append(n); }
 }
 
