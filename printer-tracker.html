@@ -43,6 +43,21 @@
   .tabs button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
   .tab{display:none}
   .tab.show{display:block}
+  .subtabs{display:flex;gap:6px;margin:4px 0 14px;flex-wrap:wrap}
+  .subtabs button{border-radius:999px;font-size:13px;padding:6px 14px}
+  .subtabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .subpane{display:none}
+  .subpane.show{display:block}
+  .sup-pick{position:relative;min-width:180px}
+  .sup-pick input{width:100%}
+  .sup-pick .menu{position:absolute;top:100%;left:0;right:0;z-index:30;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);margin-top:3px;max-height:230px;overflow:auto;display:none}
+  .sup-pick .menu.open{display:block}
+  .sup-pick .menu .opt{padding:7px 10px;cursor:pointer;font-size:13px}
+  .sup-pick .menu .opt:hover,.sup-pick .menu .opt.hi{background:var(--accent-soft)}
+  .sup-pick .menu .opt .px{color:var(--muted);font-size:11px;margin-left:6px}
+  .sup-pick .menu .create{border-top:1px solid var(--line);color:var(--accent);font-weight:600}
+  .sup-create{display:flex;gap:6px;align-items:center;padding:8px 10px;border-top:1px solid var(--line)}
+  .sup-create input{width:74px}
   .banner{border-radius:10px;padding:12px 14px;margin:12px 0;font-weight:600}
   .banner.warn{background:var(--warn-soft);color:var(--warn);border:1px solid #fde68a}
   .banner.ok{background:var(--accent-soft);color:var(--accent);border:1px solid #cfe6da}
@@ -77,7 +92,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.6</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.8</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -160,21 +175,40 @@
 
   <!-- ===================== SUPPLIES ===================== -->
   <section class="tab" id="tab-supplies">
-    <div class="card">
-      <h2>Supplies by variant</h2>
-      <p class="small muted">Load each supply with the name you buy it as, supplier and price. Paper &amp; ink are computed from Printer inputs — not listed here. Totals use copies = 1; pick a set size to check against your sheet.</p>
-      <div class="row">
-        <div class="field"><label>Preview set size</label><input id="supSet" type="number" min="1" step="1" value="3" style="width:90px"></div>
-        <div class="field"><label>Paper (for roll sizes)</label><select id="supPaper" style="width:150px"><option value="SP">Satin (SP)</option><option value="MQ">Fine art (MQ)</option></select></div>
-        <div class="field"><label>&nbsp;</label><button id="saveSupplies" class="primary">Save supplies</button></div>
-        <span id="suppliesMsg" class="small"></span>
+    <div class="subtabs">
+      <button data-sub="list" class="active">Supplies list</button>
+      <button data-sub="variants">Costs per variant</button>
+    </div>
+
+    <!-- Sub-tab 1: the central list (one price per supply, shared everywhere) -->
+    <div class="subpane show" id="sub-list">
+      <div class="card">
+        <h2>Supplies list</h2>
+        <p class="small muted">One price per supply, shared by every variant that uses it. Change a price here and it updates everywhere. Unit (each / m) is only a label — it doesn't change the cost.</p>
+        <div id="catalogTable"></div>
+        <button id="addCatalog" class="ghost tiny" style="margin-top:10px">+ Add supply</button>
+        <div style="margin-top:8px"><span id="catalogMsg" class="small"></span></div>
       </div>
     </div>
-    <div id="variantCards"></div>
-    <div class="card">
-      <div class="row" style="align-items:center">
-        <button id="saveSupplies2" class="primary">Save supplies</button>
-        <span id="suppliesMsg2" class="small"></span>
+
+    <!-- Sub-tab 2: assign supplies to each variant -->
+    <div class="subpane" id="sub-variants">
+      <div class="card">
+        <h2>Costs per variant</h2>
+        <p class="small muted">Pick each supply from your list and set the quantity. Paper &amp; ink come from Printer inputs — not here. Totals use copies = 1; pick a set size to check against your sheet.</p>
+        <div class="row">
+          <div class="field"><label>Preview set size</label><input id="supSet" type="number" min="1" step="1" value="3" style="width:90px"></div>
+          <div class="field"><label>Paper (for roll sizes)</label><select id="supPaper" style="width:150px"><option value="SP">Satin (SP)</option><option value="MQ">Fine art (MQ)</option></select></div>
+          <div class="field"><label>&nbsp;</label><button id="saveSupplies" class="primary">Save supplies</button></div>
+          <span id="suppliesMsg" class="small"></span>
+        </div>
+      </div>
+      <div id="variantCards"></div>
+      <div class="card">
+        <div class="row" style="align-items:center">
+          <button id="saveSupplies2" class="primary">Save supplies</button>
+          <span id="suppliesMsg2" class="small"></span>
+        </div>
       </div>
     </div>
   </section>
@@ -243,10 +277,10 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.5';
-const PAGE_VERSION = '2.6';
+const MIN_BACKEND = '2.7';
+const PAGE_VERSION = '2.8';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
-let SUP = { variants:[] };
+let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
 let draftLines = [], editingId = null;
 
@@ -272,6 +306,28 @@ function alongIn(wIn,hIn,rw){ const big=Math.max(wIn||0,hIn||0), small=Math.min(
 function paperByCode(c){ return (S.papers||[]).find(p=>p.code===c)||null; }
 function ppm(p){ return (p && p.rollPrice>0 && p.rollMeters>0) ? p.rollPrice/p.rollMeters : 0; }
 function variantByKey(k){ return (SUP.variants||[]).find(v=>v.key===k)||null; }
+// ---------- central supplies catalog (chained prices) ----------
+function catalogGet(id){ return (SUP.catalog||[]).find(c=>c.id===id)||null; }
+function catalogPrice(id){ const c=catalogGet(id); return c?(Number(c.price)||0):0; }
+function catalogUsageCount(id){ let n=0; (SUP.variants||[]).forEach(v=>(v.rows||[]).forEach(r=>{ if(r.supplyId===id) n++; })); return n; }
+function nextCatalogId(){ let max=0; (SUP.catalog||[]).forEach(c=>{ const m=/^s(\d+)$/.exec(c.id||''); if(m) max=Math.max(max, parseInt(m[1])||0); }); return 's'+(max+1); }
+function addCatalogSupply(name, unit, price){ SUP.catalog=SUP.catalog||[]; const e={id:nextCatalogId(), name:String(name||'New supply').trim()||'New supply', supplier:'', unit:unit||'each', price:Number(price)||0}; SUP.catalog.push(e); return e; }
+// same old->new migration as the backend, so the page is safe even if it ever gets old-shape data
+function canonSupplyNameP(raw){ const n=String(raw||'').trim(); if(/^white tissue( paper)?$/i.test(n)) return 'White Tissue'; if(/^kraft tape$/i.test(n)) return 'Kraft Tape'; return n; }
+function migrateSuppliesP(sup){
+  if(!sup||typeof sup!=='object') return {schema:2,catalog:[],variants:[]};
+  if(sup.schema===2 && Array.isArray(sup.catalog)) return sup;
+  const variants=Array.isArray(sup.variants)?sup.variants:[]; const catalog=[]; const byKey={};
+  function getEntry(rawName,rawUnit,rawPrice,rawSup){ const name=canonSupplyNameP(rawName); const key=name.toLowerCase(); let e=byKey[key];
+    if(!e){ e={id:'s'+(catalog.length+1),name,supplier:'',unit:(rawUnit||'each'),price:0}; catalog.push(e); byKey[key]=e; }
+    if(rawSup&&!e.supplier) e.supplier=rawSup;
+    if(name==='Kraft Tape') e.unit='m';
+    let pr=Number(rawPrice)||0;
+    if(name==='A4 Cello bag'){ e.price=0.092; } else if(pr>0&&(!e.price||e.price===0)) e.price=pr;
+    return e; }
+  const outV=variants.map(v=>{ const rows=(Array.isArray(v.rows)?v.rows:[]).map(r=>{ const e=getEntry(r.name,r.unit,r.price,r.supplier); return {supplyId:e.id,qty:Number(r.qty)||0,perSet:!!r.perSet}; }); const nv=Object.assign({},v); nv.rows=rows; return nv; });
+  return {schema:2,catalog,variants:outV};
+}
 function variantPaper(v, paperCode){ if(!v) return null; if(v.canvas) return paperByCode('CW'); if(v.paper==='sheet') return paperByCode(v.paperCode); return paperByCode(paperCode)||paperByCode('SP'); }
 // deterministic line cost (paper + 8500 ink + supplies + printer fee + mounts). P7500 ink excluded (monthly).
 function lineCost(v, paperCode, set, copies, mounts){
@@ -282,7 +338,7 @@ function lineCost(v, paperCode, set, copies, mounts){
   else if(p){ const lpp=(Number(v.rollCmPerPrint)>0)?(Number(v.rollCmPerPrint)/100):inToM(alongIn(v.wIn,v.hIn,p.widthIn||24)); paper=lpp*pieces*ppm(p); }
   if(v.printer==='8500') inkFixed=(Number(v.inkPerPage)||0)*pieces;
   else inkEst=(Number(v.inkEst)||0)*pieces;   // P7500 ink estimate (per print) until monthly real data
-  (v.rows||[]).forEach(r=>{ const eff=r.perSet? r.qty*pieces : r.qty*copies; sup+=eff*(Number(r.price)||0); });
+  (v.rows||[]).forEach(r=>{ const eff=r.perSet? r.qty*pieces : r.qty*copies; const pr=r.supplyId? catalogPrice(r.supplyId) : (Number(r.price)||0); sup+=eff*(Number(pr)||0); });
   if(v.printerFee) fee=(Number(v.printerFeeAmt)||0)*pieces;
   if(v.mounts) mount=(Number(mounts)||0)*(Number(v.mountPrice)||0);
   return { paper, inkFixed, inkEst, sup, fee, mount, total: paper+inkFixed+inkEst+sup+fee+mount };
@@ -306,6 +362,7 @@ function round2(x){ return Math.round((Number(x)||0)*100)/100; }
   $('#oDate').value = todayStr();
   $('#mMonth').value = thisMonth();
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+  document.querySelectorAll('.subtabs button').forEach(b=>b.onclick=()=>switchSupSub(b.dataset.sub));
   wireEvents();
   try{
     const v = await api('version');
@@ -322,6 +379,10 @@ function switchTab(name){
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('show', t.id==='tab-'+name));
 }
+function switchSupSub(name){
+  document.querySelectorAll('.subtabs button').forEach(b=>b.classList.toggle('active', b.dataset.sub===name));
+  document.querySelectorAll('.subpane').forEach(p=>p.classList.toggle('show', p.id==='sub-'+name));
+}
 
 async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); }
 // seed P7500 ink estimate (per print) on any variant saved before inkEst existed — never overwrites a value already set
@@ -335,7 +396,7 @@ function mergeSupDefaults(sup){
   });
   return changed;
 }
-async function loadSupplies(){ const r=await api('supplies'); if(r&&r.supplies&&Array.isArray(r.supplies.variants)) SUP=r.supplies; const seeded=mergeSupDefaults(SUP); renderVariants(); if(seeded) scheduleSaveSupplies(); }
+async function loadSupplies(){ const r=await api('supplies'); if(r&&r.supplies&&Array.isArray(r.supplies.variants)) SUP=migrateSuppliesP(r.supplies); const seeded=mergeSupDefaults(SUP); renderCatalog(); renderVariants(); if(seeded) scheduleSaveSupplies(); }
 async function loadOrders(){ const r=await api('orders'); ORDERS=(r&&r.orders)||[]; renderOrders(); }
 async function loadLatest(){ const r=await api('latest'); LATEST=(r&&r.latest)||null; renderStatus(); }
 async function loadEtsy(){ try{ const r=await api('etsy-status'); $('#etsyStatus').textContent = (r&&r.connected)?'Connected ✓ — Etsy orders can be fetched.':'Not connected yet.'; }catch(e){ $('#etsyStatus').textContent='Could not check.'; } }
@@ -501,10 +562,10 @@ async function runMonthly(){
   const stat=(v,l)=>{ const d=el('div',{className:'stat'}); d.append(el('b',{textContent:money(v)})); d.append(el('span',{textContent:l})); return d; };
   tot.append(stat(t.total,'Total billed'));
   tot.append(stat(t.paper,'Paper'));
-  tot.append(stat(t.inkEst,'P7500 ink (est.)'));
-  tot.append(stat(t.inkFixed,'8500 ink'));
+  tot.append(stat(t.inkEst,'Epson 7500 ink (est.)'));
+  tot.append(stat(t.inkFixed,'Epson 8500 ink'));
   tot.append(stat(t.supplies,'Supplies'));
-  tot.append(stat(t.printerFee,'Printer fee'));
+  tot.append(stat(t.printerFee,'Printer recovery fee'));
   tot.append(stat(t.mounts,'Mounts'));
   tot.append(stat(t.waste,'Paper waste'));
   const body=$('#monthlyBody'); body.innerHTML='';
@@ -534,7 +595,78 @@ async function runMonthly(){
   if((rep.notes||[]).length){ const n=el('div',{className:'banner info',style:'margin-top:14px'}); n.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>n.append(el('div',{className:'small',textContent:'• '+x}))); body.append(n); }
 }
 
-// ---------- supplies tab ----------
+// ---------- supplies tab : central list ----------
+function renderCatalog(){
+  const host=$('#catalogTable'); if(!host) return; host.innerHTML='';
+  const list=(SUP.catalog||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  if(!list.length){ host.append(el('p',{className:'small muted',textContent:'No supplies yet. Add one below, or they appear here after the first save.'})); return; }
+  const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Supply</th><th>Supplier</th><th>Unit</th><th class="num">Price</th><th class="num">Used in</th><th></th></tr></thead>';
+  const bd=el('tbody');
+  list.forEach(c=>{
+    const tr=el('tr');
+    const nm=el('input',{value:c.name||'',style:'min-width:170px'}); nm.oninput=()=>{c.name=nm.value; scheduleSaveSupplies();};
+    const sp=el('input',{value:c.supplier||'',style:'min-width:120px'}); sp.oninput=()=>{c.supplier=sp.value; scheduleSaveSupplies();};
+    const un=el('select'); ['each','m'].forEach(u=>un.append(el('option',{value:u,textContent:u}))); un.value=c.unit||'each'; un.onchange=()=>{c.unit=un.value; scheduleSaveSupplies();};
+    const pr=el('input',{type:'number',step:'0.001',value:(c.price!=null?c.price:''),style:'width:90px;text-align:right'}); pr.oninput=()=>{c.price=parseFloat(pr.value)||0; refreshVariantTotals(); scheduleSaveSupplies();};
+    const uses=catalogUsageCount(c.id);
+    tr.append(el('td',{},nm)); tr.append(el('td',{},sp)); tr.append(el('td',{},un)); tr.append(el('td',{className:'num'},pr));
+    tr.append(el('td',{className:'num small muted',textContent:uses+(uses===1?' size':' sizes')}));
+    const del=el('button',{className:'tiny danger',textContent:'×'});
+    del.onclick=()=>{ const n=catalogUsageCount(c.id); if(n>0){ flash('#catalogMsg','“'+(c.name||'')+'” is used in '+n+(n===1?' size':' sizes') + ' — remove it there first.','var(--warn)'); return;} SUP.catalog=SUP.catalog.filter(x=>x.id!==c.id); renderCatalog(); scheduleSaveSupplies(); };
+    tr.append(el('td',{},del));
+    bd.append(tr);
+  });
+  tbl.append(bd); host.append(tbl);
+}
+
+// typeahead picker: type letters -> matching supplies; no match -> create inline (asks unit + price)
+function makeSupplyPicker(row, onChange){
+  const wrap=el('div',{className:'sup-pick'});
+  const cur=catalogGet(row.supplyId);
+  const inp=el('input',{value:cur?cur.name:'',placeholder:'Type to find a supply…'});
+  const menu=el('div',{className:'menu'});
+  wrap.append(inp); wrap.append(menu);
+  let hi=-1, opts=[];
+  function close(){ menu.classList.remove('open'); menu.innerHTML=''; hi=-1; opts=[]; }
+  function pick(c){ row.supplyId=c.id; inp.value=c.name; close(); onChange&&onChange(); scheduleSaveSupplies(); }
+  function openCreate(name){
+    menu.innerHTML='';
+    const box=el('div',{className:'sup-create'});
+    const un=el('select'); ['each','m'].forEach(u=>un.append(el('option',{value:u,textContent:u})));
+    const pr=el('input',{type:'number',step:'0.001',placeholder:'price'});
+    const add=el('button',{className:'primary tiny',textContent:'Add'});
+    add.onclick=()=>{ const e=addCatalogSupply(name, un.value, parseFloat(pr.value)||0); renderCatalog(); pick(e); };
+    box.append(el('span',{className:'small',textContent:'New “'+name+'”:'})); box.append(un); box.append(pr); box.append(add);
+    menu.append(box); menu.classList.add('open');
+  }
+  function render(q){
+    menu.innerHTML=''; opts=[];
+    const ql=String(q||'').trim().toLowerCase();
+    let matches=(SUP.catalog||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+    if(ql) matches=matches.filter(c=>String(c.name||'').toLowerCase().indexOf(ql)>=0);
+    matches.slice(0,12).forEach(c=>{
+      const o=el('div',{className:'opt'}); o.append(el('span',{textContent:c.name})); o.append(el('span',{className:'px',textContent:money(c.price)+' / '+(c.unit||'each')}));
+      o.onmousedown=(e)=>{e.preventDefault(); pick(c);}; menu.append(o); opts.push(o);
+    });
+    const exact=(SUP.catalog||[]).some(c=>String(c.name||'').toLowerCase()===ql);
+    if(ql && !exact){ const o=el('div',{className:'opt create',textContent:'+ Create “'+q.trim()+'”'}); o.onmousedown=(e)=>{e.preventDefault(); openCreate(q.trim());}; menu.append(o); }
+    if(!matches.length && !ql){ menu.append(el('div',{className:'opt small muted',textContent:'Type to search your list'})); }
+    menu.classList.add('open');
+  }
+  inp.oninput=()=>render(inp.value);
+  inp.onfocus=()=>render(inp.value);
+  inp.onblur=()=>setTimeout(close,150);
+  inp.onkeydown=(e)=>{
+    if(e.key==='ArrowDown'){ e.preventDefault(); hi=Math.min(opts.length-1,hi+1); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); hi=Math.max(0,hi-1); }
+    else if(e.key==='Enter'){ if(hi>=0&&opts[hi]){ e.preventDefault(); opts[hi].dispatchEvent(new MouseEvent('mousedown')); } return; }
+    else return;
+    opts.forEach((o,i)=>o.classList.toggle('hi',i===hi));
+  };
+  return wrap;
+}
+
+// ---------- supplies tab : costs per variant ----------
 function renderVariants(){
   const host=$('#variantCards'); if(!host) return; host.innerHTML='';
   (SUP.variants||[]).forEach((v,vi)=>{
@@ -554,7 +686,7 @@ function renderVariants(){
     function recompute(){
       const set=Math.max(1,parseInt($('#supSet')&&$('#supSet').value)||1);
       const selPaper=($('#supPaper')&&$('#supPaper').value)||'SP';
-      (v.rows||[]).forEach((row,ri)=>{ const eff=(row.perSet? row.qty*set : row.qty); if(subCells[ri]) subCells[ri].textContent=money(eff*(Number(row.price)||0)); });
+      (v.rows||[]).forEach((row,ri)=>{ const eff=(row.perSet? row.qty*set : row.qty); if(subCells[ri]) subCells[ri].textContent=money(eff*catalogPrice(row.supplyId)); });
       const c = lineCost(v, selPaper, set, 1, 0);
       const paperLabel = v.canvas?'Canvas':(v.paper==='sheet'?(v.paperCode+' sheet'):(selPaper==='MQ'?'Fine art':'Satin'));
       const cmNote = (v.printer!=='8500') ? (' ('+(Number(v.rollCmPerPrint)||0)+' cm/print)') : '';
@@ -573,24 +705,24 @@ function renderVariants(){
     if(v.mounts){ const f=el('div',{className:'field'}); f.append(el('label',{textContent:'Mount price (each)'})); const i=el('input',{type:'number',step:'0.01',value:v.mountPrice||0,style:'width:100px;text-align:right'}); i.oninput=()=>{v.mountPrice=parseFloat(i.value)||0; recompute(); scheduleSaveSupplies();}; f.append(i); extra.append(f); }
     if(extra.children.length) card.append(extra);
 
-    // rows table
-    const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Supply</th><th>Supplier</th><th>Unit</th><th class="num">Price</th><th class="num">Qty</th><th>× set</th><th class="num">Subtotal</th><th></th></tr></thead>';
+    // rows table — each row points at a supply from the central list
+    const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Supply</th><th>Unit</th><th class="num">Price</th><th class="num">Qty</th><th>× set</th><th class="num">Subtotal</th><th></th></tr></thead>';
     const bd=el('tbody');
     (v.rows||[]).forEach((row,ri)=>{
       const tr=el('tr');
-      const nm=el('input',{value:row.name||'',style:'min-width:150px'}); nm.oninput=()=>{row.name=nm.value; scheduleSaveSupplies();};
-      const sup=el('input',{value:row.supplier||'',style:'min-width:110px'}); sup.oninput=()=>{row.supplier=sup.value; scheduleSaveSupplies();};
-      const un=el('select'); ['each','m'].forEach(u=>un.append(el('option',{value:u,textContent:u}))); un.value=row.unit||'each'; un.onchange=()=>{row.unit=un.value; scheduleSaveSupplies();};
-      const pr=el('input',{type:'number',step:'0.01',value:row.price||'',style:'width:90px;text-align:right'}); pr.oninput=()=>{row.price=parseFloat(pr.value)||0; recompute(); scheduleSaveSupplies();};
+      const c=catalogGet(row.supplyId);
+      const pickTd=el('td'); pickTd.append(makeSupplyPicker(row, ()=>renderVariants()));
+      const unTd=el('td',{className:'small muted',textContent:c?(c.unit||'each'):'—'});
+      const prTd=el('td',{className:'num small muted',textContent:c?money(c.price):'—'});
       const qt=el('input',{type:'number',step:'0.1',value:row.qty||0,style:'width:80px;text-align:right'}); qt.oninput=()=>{row.qty=parseFloat(qt.value)||0; recompute(); scheduleSaveSupplies();};
       const ps=el('input',{type:'checkbox'}); ps.checked=!!row.perSet; ps.onchange=()=>{row.perSet=ps.checked; recompute(); scheduleSaveSupplies();};
       const subTd=el('td',{className:'num'}); subCells[ri]=subTd;
-      tr.append(el('td',{},nm)); tr.append(el('td',{},sup)); tr.append(el('td',{},un)); tr.append(el('td',{className:'num'},pr)); tr.append(el('td',{className:'num'},qt)); tr.append(el('td',{style:'text-align:center'},ps)); tr.append(subTd);
+      tr.append(pickTd); tr.append(unTd); tr.append(prTd); tr.append(el('td',{className:'num'},qt)); tr.append(el('td',{style:'text-align:center'},ps)); tr.append(subTd);
       const del=el('button',{className:'tiny danger',textContent:'×'}); del.onclick=()=>{v.rows.splice(ri,1); renderVariants(); scheduleSaveSupplies();}; tr.append(el('td',{},del));
       bd.append(tr);
     });
     tbl.append(bd); card.append(tbl);
-    const add=el('button',{className:'ghost tiny',style:'margin-top:8px',textContent:'+ Add supply'}); add.onclick=()=>{ v.rows=v.rows||[]; v.rows.push({name:'New supply',supplier:'',unit:'each',price:0,qty:1,perSet:false}); renderVariants(); scheduleSaveSupplies(); };
+    const add=el('button',{className:'ghost tiny',style:'margin-top:8px',textContent:'+ Add supply'}); add.onclick=()=>{ v.rows=v.rows||[]; v.rows.push({supplyId:'',qty:1,perSet:false}); renderVariants(); scheduleSaveSupplies(); };
     card.append(add);
     card.append(breakdown);
     host.append(card);
@@ -603,7 +735,7 @@ async function saveSupplies(){
   const r=await api('save-supplies',{body:{supplies:SUP}});
   if(!(r&&r.ok)){ flash('#suppliesMsg','Save failed.','var(--danger)'); flash('#suppliesMsg2','Save failed.','var(--danger)'); return; }
   const chk=await api('supplies');
-  if(chk&&chk.supplies){ SUP=chk.supplies; renderVariants(); renderLines(); flash('#suppliesMsg','Saved ✓','var(--accent)'); flash('#suppliesMsg2','Saved ✓','var(--accent)'); }
+  if(chk&&chk.supplies){ SUP=migrateSuppliesP(chk.supplies); renderCatalog(); renderVariants(); renderLines(); flash('#suppliesMsg','Saved ✓','var(--accent)'); flash('#suppliesMsg2','Saved ✓','var(--accent)'); }
   else { flash('#suppliesMsg','Saved, could not verify.','var(--warn)'); flash('#suppliesMsg2','Saved, could not verify.','var(--warn)'); }
 }
 
@@ -663,6 +795,7 @@ function wireEvents(){
   $('#saveSettings').onclick=saveSettings;
   $('#saveSupplies').onclick=saveSupplies;
   $('#saveSupplies2').onclick=saveSupplies;
+  $('#addCatalog').onclick=()=>{ const e=addCatalogSupply('New supply','each',0); renderCatalog(); scheduleSaveSupplies(); const host=$('#catalogTable'); const inputs=host.querySelectorAll('tbody tr input'); for(const inp of inputs){ if(inp.value==='New supply'){ inp.focus(); inp.select(); break; } } };
   $('#supSet').oninput=()=>refreshVariantTotals();
   $('#supPaper').onchange=()=>refreshVariantTotals();
   $('#etsyConnect').onclick=()=>{ window.location='/api/printer?action=etsy-auth'; };
