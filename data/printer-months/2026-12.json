@@ -1,0 +1,311 @@
+{
+  "month": "2026-12",
+  "frozenAt": "2026-12-10T11:11:26.766Z",
+  "currency": "£",
+  "totals": {
+    "paper": 29.9,
+    "inkEst": 21.12,
+    "inkFixed": 4.3,
+    "supplies": 253.41,
+    "printerFee": 21.6,
+    "mounts": 0,
+    "waste": 0,
+    "total": 330.33,
+    "inkConsumed": 4.87,
+    "realMetres": 0,
+    "calcMetres": 7.2,
+    "wasteMetres": 0
+  },
+  "orderCount": 13,
+  "clientCount": 13,
+  "inkByColor": [
+    {
+      "name": "Photo Black",
+      "dropPct": 1,
+      "cost": 1.22
+    },
+    {
+      "name": "Light Cyan",
+      "dropPct": 1,
+      "cost": 1.22
+    },
+    {
+      "name": "Orange",
+      "dropPct": 1,
+      "cost": 1.22
+    },
+    {
+      "name": "Gray",
+      "dropPct": 1,
+      "cost": 1.22
+    },
+    {
+      "name": "Matte Black",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Cyan",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Vivid Magenta",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Yellow",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Vivid Light Magenta",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Violet",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Green",
+      "dropPct": 0,
+      "cost": 0
+    },
+    {
+      "name": "Light Gray",
+      "dropPct": 0,
+      "cost": 0
+    }
+  ],
+  "orders": [
+    {
+      "id": "shopify_#1694",
+      "orderNo": "#1694",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Karen Chatikyan",
+      "country": "GB",
+      "density": "medium",
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 17.33,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 19.22
+    },
+    {
+      "id": "shopify_#1695",
+      "orderNo": "#1695",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Amanda Platt",
+      "country": "GB",
+      "density": "medium",
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 17.33,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 19.22
+    },
+    {
+      "id": "shopify_#1696",
+      "orderNo": "#1696",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Diego Ultra",
+      "country": "GB",
+      "density": "medium",
+      "paper": 0.65,
+      "inkEst": 0,
+      "inkFixed": 0.3,
+      "supplies": 13.7,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 14.65
+    },
+    {
+      "id": "shopify_#1697",
+      "orderNo": "#1697",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Diego Ultra",
+      "country": "GB",
+      "density": "medium",
+      "paper": 0.43,
+      "inkEst": 0,
+      "inkFixed": 0.2,
+      "supplies": 7.72,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 8.35
+    },
+    {
+      "id": "shopify_#1698",
+      "orderNo": "#1698",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Jason Mckelvie",
+      "country": "GB",
+      "density": "medium",
+      "paper": 2.06,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.37,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 47.11
+    },
+    {
+      "id": "shopify_#1699",
+      "orderNo": "#1699",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Catherine Kiamari",
+      "country": "GB",
+      "density": "medium",
+      "paper": 12.83,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.83,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 64.34
+    },
+    {
+      "id": "shopify_#1700",
+      "orderNo": "#1700",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Darren Laterza",
+      "country": "US",
+      "density": "medium",
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 17.33,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 19.22
+    },
+    {
+      "id": "shopify_#1701",
+      "orderNo": "#1701",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Alick Thomson",
+      "country": "GB",
+      "density": "medium",
+      "paper": 2.06,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.37,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 47.11
+    },
+    {
+      "id": "shopify_#1702",
+      "orderNo": "#1702",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Darren Laterza",
+      "country": "US",
+      "density": "medium",
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 17.33,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 19.22
+    },
+    {
+      "id": "shopify_#1704",
+      "orderNo": "#1704",
+      "platform": "shopify",
+      "internal": false,
+      "customer": "Angie Lamley",
+      "country": "GB",
+      "density": "medium",
+      "paper": 0.43,
+      "inkEst": 0,
+      "inkFixed": 0.2,
+      "supplies": 9.89,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 10.52
+    },
+    {
+      "id": "etsy_#4274874394",
+      "orderNo": "#4274874394",
+      "platform": "etsy",
+      "internal": false,
+      "customer": "Bob Gotelli",
+      "country": "US",
+      "density": "medium",
+      "paper": 3.7,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.83,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 55.21
+    },
+    {
+      "id": "etsy_#4267547750",
+      "orderNo": "#4267547750",
+      "platform": "etsy",
+      "internal": false,
+      "customer": "Lorraine Leonard",
+      "country": "GB",
+      "density": "medium",
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.08
+    },
+    {
+      "id": "etsy_#4261163099",
+      "orderNo": "#4261163099",
+      "platform": "etsy",
+      "internal": false,
+      "customer": "Pete Moon",
+      "country": "GB",
+      "density": "medium",
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.08
+    }
+  ],
+  "notes": [],
+  "pull": {
+    "shopOk": true,
+    "etsyOk": true
+  }
+}
