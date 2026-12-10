@@ -1,4 +1,4 @@
-// printer.js — v2.9 (10 Dec 2026)
+// printer.js — v2.10 (10 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -36,7 +36,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.9';
+const VERSION = '2.10';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -313,7 +313,7 @@ function buildPulledOrder(o, platform, variantByKey, notes) {
     const mp = mapOrderLine(l, platform);
     if (mp.isMount) { mountQty += mp.copies; continue; }
     if (mp.key && variantByKey[mp.key]) {
-      lines.push({ variantKey: mp.key, paperCode: mp.code, setSize: mp.set, copies: mp.copies, density: 'medium', mounts: 0, sku: l.sku || '' });
+      lines.push({ variantKey: mp.key, paperCode: mp.code, setSize: mp.set, copies: mp.copies, density: 'medium', mounts: 0, sku: l.sku || '', variant: l.variant || '' });
     } else {
       const d = [(l.title || '').slice(0, 44), l.variant || '', l.sku ? ('[' + l.sku + ']') : ''].filter(Boolean).join(' / ');
       notes.push(`${platform} ${o.name}: couldn't map "${d}" (×${Math.max(1, Number(l.quantity) || 1)}).`);
@@ -517,6 +517,7 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
       customer: o.customer || '', country: o.country || '',
       density: o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'),
       skus: (o.lines || []).map(ln => ln.sku).filter(Boolean),
+      items: (o.lines || []).map(ln => ({ sku: ln.sku || '', variant: ln.variant || '' })),
       rollMetres,
       paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
