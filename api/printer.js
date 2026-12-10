@@ -1,4 +1,4 @@
-// printer.js — v2.8 (10 Dec 2026)
+// printer.js — v2.9 (10 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -36,8 +36,9 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.8';
-const OWN_VENDOR = 'about wall art';   // Shopify: only import line items whose product vendor is ours (drops Collective/dropship)
+const VERSION = '2.9';
+const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
+const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -277,18 +278,22 @@ function mapOrderLine(l, platform) {
   const txt = (title + ' ' + variant + ' ' + sku).toLowerCase();
   const SKU = sku.toUpperCase();
   const isMount = /\bmount(s)?\b/.test(txt);
+  // Size & frame come from the VARIANT NAME (tv = title + variant), never the SKU — Mae's SKUs abbreviate
+  // (e.g. "A1" means 20x30), so reading the SKU mis-sizes. The variant name says the true size ("20 x 30 in").
   let size = '';
-  if (/12\s*[x×]\s*16/.test(txt)) size = '12x16';
-  else if (/20\s*[x×]\s*30/.test(txt)) size = '20x30';
-  else if (/\ba2\b/.test(txt)) size = 'a2';
-  else if (/\ba3\b/.test(txt)) size = 'a3';
-  else if (/\ba4\b/.test(txt)) size = 'a4';
-  const framed = /frame/.test(txt) && !/unframe/.test(txt);
+  if (/12\s*[x×]\s*16/.test(tv)) size = '12x16';
+  else if (/20\s*[x×]\s*30/.test(tv)) size = '20x30';
+  else if (/16\s*[x×]\s*22/.test(tv)) size = 'a2';   // Canvas A2 is sold as "16 x 22 inches" (no "A2" in the variant name)
+  else if (/\ba2\b/.test(tv)) size = 'a2';
+  else if (/\ba3\b/.test(tv)) size = 'a3';
+  else if (/\ba4\b/.test(tv)) size = 'a4';
+  const framed = /frame/.test(tv) && !/unframe/.test(tv);
   let set = 1; const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1;
   const isCanvas = /canvas/.test(tv) || (platform === 'shopify' && /\bCW\b|CW\d|-CW/.test(SKU));
   let code = 'SP';
   if (isCanvas) code = 'CW';
-  else if (platform === 'shopify' && (/\bMQ\b|MQ\d|MQUN|-MQ/.test(SKU))) code = 'MQ'; // Etsy stays SP always
+  // paper: Museum Quality (MQ) read from the variant name ("Matte Museum Quality…"), SKU MQ kept as a backup. Etsy is always SP.
+  else if (platform === 'shopify' && (/museum/.test(tv) || /\bMQ\b|MQ\d|MQUN|-MQ/.test(SKU))) code = 'MQ';
   let key = '';
   if (isCanvas) key = size === '12x16' ? 'canvas_12x16' : size === '20x30' ? 'canvas_20x30' : size === 'a2' ? 'canvas_a2' : '';
   else if (size === 'a4') key = 'a4_' + (framed ? 'framed' : 'unframed');
@@ -301,13 +306,14 @@ function mapOrderLine(l, platform) {
 function buildPulledOrder(o, platform, variantByKey, notes) {
   const lines = []; let mountQty = 0;
   for (const l of (o.lines || [])) {
-    // Shopify: only our own products. A Collective/dropship line has a different vendor -> drop it silently.
-    // (Vendor missing/unknown -> keep, so a real product is never lost; it still shows as "couldn't map" if it is.)
-    if (platform === 'shopify' && l.vendor && String(l.vendor).trim().toLowerCase() !== OWN_VENDOR) continue;
+    // Shopify: only our own prints. They live in the "Discountable Products" collection; Collective/dropship don't.
+    // Vendor is NOT used (retailers tag our prints with their own vendor name). inCollection null/unknown -> keep,
+    // so a real product is never lost; it still shows as "couldn't map" if the size can't be read.
+    if (platform === 'shopify' && l.inCollection === false) continue;
     const mp = mapOrderLine(l, platform);
     if (mp.isMount) { mountQty += mp.copies; continue; }
     if (mp.key && variantByKey[mp.key]) {
-      lines.push({ variantKey: mp.key, paperCode: mp.code, setSize: mp.set, copies: mp.copies, density: 'medium', mounts: 0 });
+      lines.push({ variantKey: mp.key, paperCode: mp.code, setSize: mp.set, copies: mp.copies, density: 'medium', mounts: 0, sku: l.sku || '' });
     } else {
       const d = [(l.title || '').slice(0, 44), l.variant || '', l.sku ? ('[' + l.sku + ']') : ''].filter(Boolean).join(' / ');
       notes.push(`${platform} ${o.name}: couldn't map "${d}" (×${Math.max(1, Number(l.quantity) || 1)}).`);
@@ -328,8 +334,8 @@ async function pullShopifyMonth(monthKey, notes) {
   const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
   // RICH asks for customer name + country (needs read_customers scope). If the token lacks it,
   // Shopify denies the whole query, so we fall back to LEAN (orders + costs still pull).
-  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle vendor}}}}}}}`;
-  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle vendor}}}}}}}`;
+  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}")}}}}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}")}}}}}}}}`;
   let useQuery = RICH, warned = false;
   const out = []; let cursor = null, pages = 0;
   do {
@@ -349,7 +355,7 @@ async function pullShopifyMonth(monthKey, notes) {
     const conn = data.orders || {}; const edges = conn.edges || [];
     for (const e of edges) {
       const n = e.node;
-      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, vendor: x.node.vendor || '' })) });
+      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, vendor: x.node.vendor || '', inCollection: x.node.product ? !!x.node.product.inCollection : null })) });
     }
     cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
   } while (cursor && pages < 60);
@@ -507,8 +513,10 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
     if (!o.internal) clientRollMetres += rollMetres;
     perOrder.push({
       id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
+      date: o.date || '',
       customer: o.customer || '', country: o.country || '',
       density: o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'),
+      skus: (o.lines || []).map(ln => ln.sku).filter(Boolean),
       rollMetres,
       paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
