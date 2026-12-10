@@ -92,7 +92,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.8</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.9</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -166,9 +166,12 @@
       <div class="row">
         <div class="field"><label>Month</label><input id="mMonth" type="month"></div>
         <div class="field"><label>&nbsp;</label><button id="runMonthly" class="primary">Run report</button></div>
+        <div class="field"><label>&nbsp;</label><button id="updateInk" class="ghost">Update ink from last month</button></div>
         <span id="monthlyMsg" class="small muted"></span>
       </div>
+      <p class="small muted" style="margin-top:2px">“Update ink” turns this month's real P7500 cartridge spend into the per-print estimate (uses each order's density). It only runs when there's real ink data — it never overwrites with guesses.</p>
       <div id="monthlyTotals" class="row" style="margin-top:14px"></div>
+      <div id="inkUpdateBox"></div>
       <div id="monthlyBody"></div>
     </div>
   </section>
@@ -185,6 +188,7 @@
       <div class="card">
         <h2>Supplies list</h2>
         <p class="small muted">One price per supply, shared by every variant that uses it. Change a price here and it updates everywhere. Unit (each / m) is only a label — it doesn't change the cost.</p>
+        <div class="field" style="margin-bottom:10px"><input id="catalogSearch" type="search" placeholder="Search supplies…" style="min-width:240px"></div>
         <div id="catalogTable"></div>
         <button id="addCatalog" class="ghost tiny" style="margin-top:10px">+ Add supply</button>
         <div style="margin-top:8px"><span id="catalogMsg" class="small"></span></div>
@@ -277,8 +281,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.7';
-const PAGE_VERSION = '2.8';
+const MIN_BACKEND = '2.8';
+const PAGE_VERSION = '2.9';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -584,22 +588,51 @@ async function runMonthly(){
     const bd=el('tbody'); rep.inkByColor.forEach(i=>{ const tr=el('tr'); tr.append(el('td',{textContent:i.name})); tr.append(el('td',{className:'num',textContent:(i.dropPct||0)+'%'})); tr.append(el('td',{className:'num',textContent:money(i.cost)})); bd.append(tr); }); tb.append(bd); body.append(tb);
   }
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per order'}));
-  const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th>Name</th><th>Country</th><th class="num">Paper</th><th class="num">Epson 7500 ink</th><th class="num">Epson 8500 ink</th><th class="num">Supplies</th><th class="num">Printer recovery fee</th><th class="num">Mounts</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
+  const ot=el('table'); ot.innerHTML='<thead><tr><th>Order</th><th>Name</th><th>Country</th><th>Density</th><th class="num">Paper</th><th class="num">Epson 7500 ink</th><th class="num">Epson 8500 ink</th><th class="num">Supplies</th><th class="num">Printer recovery fee</th><th class="num">Mounts</th><th class="num">Waste</th><th class="num">Total</th></tr></thead>';
   const ob=el('tbody');
-  if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:11,className:'muted',textContent:'No orders this month.'}))); }
+  if(!(rep.orders||[]).length){ ob.append(el('tr',{},el('td',{colSpan:12,className:'muted',textContent:'No orders this month.'}))); }
   (rep.orders||[]).forEach(o=>{ const tr=el('tr'); const plat=(o.platform&&o.platform!=='manual')?el('span',{className:'pill',style:'margin-left:6px',textContent:o.platform}):document.createTextNode(''); tr.append(el('td',{},[document.createTextNode(o.orderNo||'(no #)'), plat, o.internal?el('span',{className:'pill int',style:'margin-left:6px',textContent:'INTERNAL'}):document.createTextNode('')]));
     tr.append(el('td',{textContent:o.customer||''})); tr.append(el('td',{textContent:o.country||''}));
+    // density selector (saved per order; feeds the real-ink estimate)
+    const dsel=el('select',{style:'font-size:12px;padding:3px 6px'}); [['light','Light'],['medium','Medium'],['intense','Intense']].forEach(([v,l])=>dsel.append(el('option',{value:v,textContent:l}))); dsel.value=o.density||'medium';
+    dsel.onchange=async()=>{ o.density=dsel.value; try{ await api('save-density',{body:{id:o.id,density:dsel.value}}); flash('#monthlyMsg','Density saved ✓','var(--accent)'); }catch(e){ flash('#monthlyMsg','Could not save density','var(--danger)'); } };
+    tr.append(el('td',{},dsel));
     [o.paper,o.inkEst,o.inkFixed,o.supplies,o.printerFee,o.mounts,o.waste,o.total].forEach((v,i)=>tr.append(el('td',{className:'num'+(i===7?'':' '),textContent:money(v)})));
     ob.append(tr); });
   ot.append(ob); body.append(ot);
   if((rep.notes||[]).length){ const n=el('div',{className:'banner info',style:'margin-top:14px'}); n.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>n.append(el('div',{className:'small',textContent:'• '+x}))); body.append(n); }
 }
 
+// Part D — manual: turn the month's real P7500 ink into the per-print estimate (writes inkEst per variant)
+async function updateInk(){
+  const m=$('#mMonth').value||thisMonth();
+  const box=$('#inkUpdateBox'); box.innerHTML='';
+  $('#monthlyMsg').textContent='Reading real ink for '+m+'…';
+  let r; try{ r=await api('update-ink',{qs:'&month='+m}); }catch(e){ r=null; }
+  $('#monthlyMsg').textContent='';
+  if(!r||!r.ok){ box.append(el('div',{className:'banner warn',textContent:'Could not update ink.'})); return; }
+  if(!r.updated){
+    const why=r.reason==='no_real_ink'?'No real P7500 ink data for '+m+' yet (the printer readings are still at 0%). Nothing was changed.':'No P7500 orders found for '+m+'. Nothing was changed.';
+    box.append(el('div',{className:'banner info',textContent:why}));
+    return;
+  }
+  const bn=el('div',{className:'banner info'}); bn.append(el('div',{textContent:'Ink estimate updated from '+m+' — real P7500 ink this month '+money(r.realInk)+'. Supplies backed up first.'}));
+  const tb=el('table',{style:'margin-top:8px'}); tb.innerHTML='<thead><tr><th>Variant</th><th class="num">Prints</th><th class="num">Before</th><th class="num">After</th></tr></thead>';
+  const bd=el('tbody'); (r.changes||[]).forEach(c=>{ const tr=el('tr'); tr.append(el('td',{textContent:c.label||c.key})); tr.append(el('td',{className:'num',textContent:c.pieces})); tr.append(el('td',{className:'num',textContent:money(c.before)})); tr.append(el('td',{className:'num',textContent:money(c.after)})); bd.append(tr); }); tb.append(bd);
+  bn.append(tb); box.append(bn);
+  try{ const sp=await api('supplies'); if(sp&&sp.supplies){ SUP=migrateSuppliesP(sp.supplies); renderCatalog(); renderVariants(); } }catch(e){}
+}
+
 // ---------- supplies tab : central list ----------
+let catalogFilter='';
 function renderCatalog(){
   const host=$('#catalogTable'); if(!host) return; host.innerHTML='';
-  const list=(SUP.catalog||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
-  if(!list.length){ host.append(el('p',{className:'small muted',textContent:'No supplies yet. Add one below, or they appear here after the first save.'})); return; }
+  const q=catalogFilter.trim().toLowerCase();
+  let list=(SUP.catalog||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  const total=list.length;
+  if(q) list=list.filter(c=>String(c.name||'').toLowerCase().indexOf(q)>=0 || String(c.supplier||'').toLowerCase().indexOf(q)>=0);
+  if(!total){ host.append(el('p',{className:'small muted',textContent:'No supplies yet. Add one below, or they appear here after the first save.'})); return; }
+  if(!list.length){ host.append(el('p',{className:'small muted',textContent:'No supplies match “'+catalogFilter.trim()+'”.'})); return; }
   const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Supply</th><th>Supplier</th><th>Unit</th><th class="num">Price</th><th class="num">Used in</th><th></th></tr></thead>';
   const bd=el('tbody');
   list.forEach(c=>{
@@ -792,10 +825,12 @@ function wireEvents(){
   $('#saveOrder').onclick=saveOrder;
   $('#clearOrder').onclick=clearOrderForm;
   $('#runMonthly').onclick=runMonthly;
+  if($('#updateInk')) $('#updateInk').onclick=updateInk;
   $('#saveSettings').onclick=saveSettings;
   $('#saveSupplies').onclick=saveSupplies;
   $('#saveSupplies2').onclick=saveSupplies;
-  $('#addCatalog').onclick=()=>{ const e=addCatalogSupply('New supply','each',0); renderCatalog(); scheduleSaveSupplies(); const host=$('#catalogTable'); const inputs=host.querySelectorAll('tbody tr input'); for(const inp of inputs){ if(inp.value==='New supply'){ inp.focus(); inp.select(); break; } } };
+  $('#addCatalog').onclick=()=>{ catalogFilter=''; if($('#catalogSearch')) $('#catalogSearch').value=''; const e=addCatalogSupply('New supply','each',0); renderCatalog(); scheduleSaveSupplies(); const host=$('#catalogTable'); const inputs=host.querySelectorAll('tbody tr input'); for(const inp of inputs){ if(inp.value==='New supply'){ inp.focus(); inp.select(); break; } } };
+  if($('#catalogSearch')) $('#catalogSearch').oninput=(e)=>{ catalogFilter=e.target.value||''; renderCatalog(); };
   $('#supSet').oninput=()=>refreshVariantTotals();
   $('#supPaper').onchange=()=>refreshVariantTotals();
   $('#etsyConnect').onclick=()=>{ window.location='/api/printer?action=etsy-auth'; };
