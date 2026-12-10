@@ -1,23 +1,23 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-10T11:11:26.766Z",
+  "frozenAt": "2026-12-10T11:53:47.193Z",
   "currency": "£",
   "totals": {
-    "paper": 29.9,
-    "inkEst": 21.12,
+    "paper": 42.73,
+    "inkEst": 26.4,
     "inkFixed": 4.3,
-    "supplies": 253.41,
-    "printerFee": 21.6,
+    "supplies": 294.24,
+    "printerFee": 27,
     "mounts": 0,
     "waste": 0,
-    "total": 330.33,
+    "total": 394.67,
     "inkConsumed": 4.87,
     "realMetres": 0,
-    "calcMetres": 7.2,
+    "calcMetres": 9.51,
     "wasteMetres": 0
   },
-  "orderCount": 13,
-  "clientCount": 13,
+  "orderCount": 14,
+  "clientCount": 14,
   "inkByColor": [
     {
       "name": "Photo Black",
@@ -86,9 +86,13 @@
       "orderNo": "#1694",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-01",
       "customer": "Karen Chatikyan",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "OFFICELIVMIDCEN3- A3FB SP"
+      ],
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -103,9 +107,13 @@
       "orderNo": "#1695",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-02",
       "customer": "Amanda Platt",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "NURSERY FAIRIES2- A3FW SP"
+      ],
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -120,9 +128,13 @@
       "orderNo": "#1696",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-02",
       "customer": "Diego Ultra",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "LIVLND2- A4FB SP"
+      ],
       "paper": 0.65,
       "inkEst": 0,
       "inkFixed": 0.3,
@@ -137,9 +149,13 @@
       "orderNo": "#1697",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-04",
       "customer": "Diego Ultra",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "LIVLND27- A3FB SP"
+      ],
       "paper": 0.43,
       "inkEst": 0,
       "inkFixed": 0.2,
@@ -154,9 +170,13 @@
       "orderNo": "#1698",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-05",
       "customer": "Jason Mckelvie",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "BOTTRAD1- A2FO SP"
+      ],
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -171,9 +191,13 @@
       "orderNo": "#1699",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-05",
       "customer": "Catherine Kiamari",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "TRAVSEASIDE03 - A1FO MQ"
+      ],
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -188,9 +212,13 @@
       "orderNo": "#1700",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-06",
       "customer": "Darren Laterza",
       "country": "US",
       "density": "medium",
+      "skus": [
+        "SEASPEACH1- A3FO SP"
+      ],
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -205,9 +233,13 @@
       "orderNo": "#1701",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-06",
       "customer": "Alick Thomson",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "FIRLIVWILD6- A2FB SP"
+      ],
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -222,9 +254,13 @@
       "orderNo": "#1702",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-06",
       "customer": "Darren Laterza",
       "country": "US",
       "density": "medium",
+      "skus": [
+        "LIVBOT19- A3FB SP"
+      ],
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -239,9 +275,13 @@
       "orderNo": "#1704",
       "platform": "shopify",
       "internal": false,
+      "date": "2026-12-08",
       "customer": "Angie Lamley",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "BATHLIVBOTH04- A4FB SP"
+      ],
       "paper": 0.43,
       "inkEst": 0,
       "inkFixed": 0.2,
@@ -252,13 +292,38 @@
       "total": 10.52
     },
     {
+      "id": "shopify_#1705",
+      "orderNo": "#1705",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-09",
+      "customer": "MOOAZAA Collective",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "KITTRAVITALY10 - A1FO MQ"
+      ],
+      "paper": 12.83,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.83,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 64.34
+    },
+    {
       "id": "etsy_#4274874394",
       "orderNo": "#4274874394",
       "platform": "etsy",
       "internal": false,
+      "date": "2026-12-09",
       "customer": "Bob Gotelli",
       "country": "US",
       "density": "medium",
+      "skus": [
+        "BATHBOT57"
+      ],
       "paper": 3.7,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -273,9 +338,13 @@
       "orderNo": "#4267547750",
       "platform": "etsy",
       "internal": false,
+      "date": "2026-12-05",
       "customer": "Lorraine Leonard",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "LIVJPN12"
+      ],
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -290,9 +359,13 @@
       "orderNo": "#4261163099",
       "platform": "etsy",
       "internal": false,
+      "date": "2026-12-03",
       "customer": "Pete Moon",
       "country": "GB",
       "density": "medium",
+      "skus": [
+        "BATHBOT2"
+      ],
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
