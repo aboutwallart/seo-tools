@@ -1,4 +1,4 @@
-// printer.js — v2.5 (8 Dec 2026)
+// printer.js — v2.7 (10 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -32,7 +32,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.5';
+const VERSION = '2.7';
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -41,6 +41,7 @@ const ORDERS_FILE   = 'data/printer-orders.json';
 const ROLLS_FILE    = 'data/printer-rolls.json';
 const MONTHLY_FILE  = 'data/printer-monthly-last.json';
 const SUPPLIES_FILE = 'data/printer-supplies.json';
+const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // one-time safety copy before the chained-supplies migration
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
 // A2 (and anything that fits) prints sideways, so the shorter side runs along the roll.
@@ -218,7 +219,46 @@ function defaultSupplies() {
     { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 87.2, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('20" bars',2,'each',true), r('30" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',6,'m'), r('A3 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] }
   ];
-  return { variants };
+  return migrateSupplies({ variants });
+}
+
+// ---------- chained supplies: one central catalog, variants reference it by id ----------
+// New shape: { schema:2, catalog:[{id,name,supplier,unit,price}], variants:[{...,rows:[{supplyId,qty,perSet}]}] }
+// Old shape: variants[].rows:[{name,supplier,unit,price,qty,perSet}] (price baked into every row).
+// migrateSupplies() turns old -> new: it groups rows by name into ONE catalog entry so a price is edited once.
+// It is idempotent (returns new-shape data unchanged) and applies Mae's approved corrections
+// (A4 Cello bag -> £0.092; Kraft Tape unit -> m; White Tissue / White tissue / White Tissue paper -> one entry).
+function canonSupplyName(raw) {
+  const n = String(raw || '').trim();
+  if (/^white tissue( paper)?$/i.test(n)) return 'White Tissue';
+  if (/^kraft tape$/i.test(n)) return 'Kraft Tape';
+  return n;
+}
+function migrateSupplies(sup) {
+  if (!sup || typeof sup !== 'object') return { schema: 2, catalog: [], variants: [] };
+  if (sup.schema === 2 && Array.isArray(sup.catalog)) return sup; // already migrated
+  const variants = Array.isArray(sup.variants) ? sup.variants : [];
+  const catalog = []; const byKey = {};
+  function getEntry(rawName, rawUnit, rawPrice, rawSupplier) {
+    const name = canonSupplyName(rawName);
+    const key = name.toLowerCase();
+    let e = byKey[key];
+    if (!e) { e = { id: 's' + (catalog.length + 1), name, supplier: '', unit: (rawUnit || 'each'), price: 0 }; catalog.push(e); byKey[key] = e; }
+    if (rawSupplier && !e.supplier) e.supplier = rawSupplier;
+    if (name === 'Kraft Tape') e.unit = 'm';                 // approved unit fix
+    let pr = Number(rawPrice) || 0;
+    if (name === 'A4 Cello bag') { e.price = 0.092; }        // approved price fix (overrides any row value)
+    else if (pr > 0 && (!e.price || e.price === 0)) e.price = pr;  // first non-zero price wins (rows in a group agree)
+    return e;
+  }
+  const outVariants = variants.map(v => {
+    const rows = (Array.isArray(v.rows) ? v.rows : []).map(r => {
+      const e = getEntry(r.name, r.unit, r.price, r.supplier);
+      return { supplyId: e.id, qty: Number(r.qty) || 0, perSet: !!r.perSet };
+    });
+    const nv = Object.assign({}, v); nv.rows = rows; return nv;
+  });
+  return { schema: 2, catalog, variants: outVariants };
 }
 
 // ---------- auto-pull: map a Shopify/Etsy order line to a variant ----------
@@ -290,9 +330,10 @@ async function pullShopifyMonth(monthKey, notes) {
       if (useQuery === RICH && /ACCESS_DENIED|read_customers/.test(msg)) {
         useQuery = LEAN;
         if (notes && !warned) { notes.push('Shopify name/country skipped — your Shopify token needs the read_customers scope. Orders and costs still pulled.'); warned = true; }
-        continue;   // retry this page with the lean query
+        data = await shopifyGQL(useQuery, { q: qstr, after: cursor });   // retry this same page with the lean query
+      } else {
+        throw e;
       }
-      throw e;
     }
     const conn = data.orders || {}; const edges = conn.edges || [];
     for (const e of edges) {
@@ -347,6 +388,8 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
   const paperByCode = {}; const paperById = {};
   for (const p of (settings.papers || [])) { if (p.code) paperByCode[p.code] = p; paperById[p.id] = p; }
+  supplies = migrateSupplies(supplies);   // works whether the saved file is old-shape or already chained
+  const catalogById = {}; for (const c of (supplies.catalog || [])) catalogById[c.id] = c;
   const variantByKey = {};
   for (const v of ((supplies && supplies.variants) || [])) variantByKey[v.key] = v;
   const pricePerMeter = p => (p && p.rollPrice > 0 && p.rollMeters > 0) ? (p.rollPrice / p.rollMeters) : 0;
@@ -439,10 +482,11 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
       // ink — 8500 fixed per page; P7500 = per-print estimate (real comes from the printer at month close, Batch 3)
       if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
       else inkEstCost += (Number(v.inkEst) || 0) * pieces;
-      // supplies
+      // supplies (price comes from the central catalog; old rows carried their own price)
       for (const row of (v.rows || [])) {
         const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
-        supCost += eff * (Number(row.price) || 0);
+        const price = row.supplyId ? ((catalogById[row.supplyId] || {}).price || 0) : (Number(row.price) || 0);
+        supCost += eff * (Number(price) || 0);
       }
       // printer fee (only P7500 variants) and mounts (A2/20x30 framed, from the order)
       if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * pieces;
@@ -616,16 +660,35 @@ module.exports = async (req, res) => {
     }
 
     if (action === 'supplies') {
-      let s = await ghReadObj(SUPPLIES_FILE);
-      if (!s || !Array.isArray(s.variants) || !s.variants.length) s = defaultSupplies();
-      return res.status(200).json({ ok: true, version: VERSION, supplies: s });
+      const raw = await ghGet(SUPPLIES_FILE);
+      const hasFile = raw.json && Array.isArray(raw.json.variants) && raw.json.variants.length;
+      const base = hasFile ? raw.json : defaultSupplies();
+      // already chained? serve as-is
+      if (base.schema === 2 && Array.isArray(base.catalog)) {
+        return res.status(200).json({ ok: true, version: VERSION, supplies: base });
+      }
+      // old-shape on disk -> one-time migration. Back the old file up first (undo), then write the chained version.
+      const migrated = migrateSupplies(base);
+      if (hasFile && GITHUB_TOKEN) {
+        try { const bkp = await ghGet(SUPPLIES_BACKUP_FILE); if (!bkp.json) await ghPutRaw(SUPPLIES_BACKUP_FILE, raw.json, 'printer supplies backup (pre-chain)', null); } catch (e) {}
+      }
+      let out = migrated;
+      if (GITHUB_TOKEN) {
+        try {
+          out = await ghUpdate(SUPPLIES_FILE, cur => {
+            const b = (cur && Array.isArray(cur.variants) && cur.variants.length) ? cur : defaultSupplies();
+            return migrateSupplies(b);   // idempotent: if another call already migrated, keeps it
+          }, 'printer supplies migrate to catalog', defaultSupplies());
+        } catch (e) {}
+      }
+      return res.status(200).json({ ok: true, version: VERSION, supplies: out });
     }
     if (action === 'save-supplies') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
       const s = body.supplies || body;
       if (!s || !Array.isArray(s.variants)) return res.status(400).json({ ok: false, error: 'supplies_missing' });
-      await ghUpdate(SUPPLIES_FILE, () => s, 'printer supplies', {});
+      await ghUpdate(SUPPLIES_FILE, () => migrateSupplies(s), 'printer supplies', {});
       return res.status(200).json({ ok: true, version: VERSION, saved: true });
     }
 
@@ -739,4 +802,4 @@ module.exports = async (req, res) => {
 };
 
 // test-only handles (no effect on Vercel; used by local compute checks)
-module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder };
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder, migrateSupplies };
