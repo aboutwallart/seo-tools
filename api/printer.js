@@ -1,4 +1,4 @@
-// printer.js — v2.7 (10 Dec 2026)
+// printer.js — v2.8 (10 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -18,8 +18,12 @@
 // GET  ?action=rolls              -> all roll records
 // POST ?action=save-roll          -> add or replace one roll
 // POST ?action=finish-roll        -> { id }  (computes leftover waste from orders)
-// GET  ?action=monthly&month=YYYY-MM -> full month report (ink apportioned + paper + waste)
+// GET  ?action=monthly&month=YYYY-MM -> full month report; also freezes a snapshot to data/printer-months/, and
+//                                       falls back to that snapshot if a live platform pull fails (never blank)
 // GET  ?action=monthly-run        -> (cron, day 1) compute LAST month + write the email summary
+// POST ?action=save-density       -> { id, density }  save one order's ink density (light|medium|intense)
+// GET  ?action=update-ink&month=YYYY-MM -> manual: turn the month's real P7500 ink £ into a per-print estimate
+//                                         (writes each P7500 variant's inkEst; backs supplies up first)
 // GET  ?action=shopify-order&order=1234 -> what a Shopify order says (titles, options, qty) — read only
 // GET  ?action=etsy-auth           -> start Etsy "Connect" (reuses your Etsy app key; asks transactions_r)
 // GET  ?action=etsy-status         -> { connected }
@@ -32,7 +36,8 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.7';
+const VERSION = '2.8';
+const OWN_VENDOR = 'about wall art';   // Shopify: only import line items whose product vendor is ours (drops Collective/dropship)
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -42,6 +47,8 @@ const ROLLS_FILE    = 'data/printer-rolls.json';
 const MONTHLY_FILE  = 'data/printer-monthly-last.json';
 const SUPPLIES_FILE = 'data/printer-supplies.json';
 const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // one-time safety copy before the chained-supplies migration
+const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "light|medium|intense" } — Mae's per-order ink density
+const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
 // A2 (and anything that fits) prints sideways, so the shorter side runs along the roll.
@@ -294,6 +301,9 @@ function mapOrderLine(l, platform) {
 function buildPulledOrder(o, platform, variantByKey, notes) {
   const lines = []; let mountQty = 0;
   for (const l of (o.lines || [])) {
+    // Shopify: only our own products. A Collective/dropship line has a different vendor -> drop it silently.
+    // (Vendor missing/unknown -> keep, so a real product is never lost; it still shows as "couldn't map" if it is.)
+    if (platform === 'shopify' && l.vendor && String(l.vendor).trim().toLowerCase() !== OWN_VENDOR) continue;
     const mp = mapOrderLine(l, platform);
     if (mp.isMount) { mountQty += mp.copies; continue; }
     if (mp.key && variantByKey[mp.key]) {
@@ -307,6 +317,7 @@ function buildPulledOrder(o, platform, variantByKey, notes) {
     const fr = lines.find(x => x.variantKey === 'a2_framed' || x.variantKey === '20x30_framed');
     if (fr) fr.mounts = mountQty; else notes.push(`${platform} ${o.name}: ${mountQty} mount(s) found but no framed A2/20x30 to attach them to.`);
   }
+  if (!lines.length && mountQty === 0) return null;   // nothing of ours in this order (all Collective/dropship) -> skip it entirely
   return { id: platform + '_' + o.name, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10), internal: false, customer: o.customer || '', country: o.country || '', lines };
 }
 
@@ -317,8 +328,8 @@ async function pullShopifyMonth(monthKey, notes) {
   const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
   // RICH asks for customer name + country (needs read_customers scope). If the token lacks it,
   // Shopify denies the whole query, so we fall back to LEAN (orders + costs still pull).
-  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`;
-  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle}}}}}}}`;
+  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle vendor}}}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle vendor}}}}}}}`;
   let useQuery = RICH, warned = false;
   const out = []; let cursor = null, pages = 0;
   do {
@@ -338,7 +349,7 @@ async function pullShopifyMonth(monthKey, notes) {
     const conn = data.orders || {}; const edges = conn.edges || [];
     for (const e of edges) {
       const n = e.node;
-      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity })) });
+      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, vendor: x.node.vendor || '' })) });
     }
     cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
   } while (cursor && pages < 60);
@@ -374,9 +385,9 @@ async function pullEtsyMonth(monthKey) {
 async function pullMonthOrders(monthKey, variantByKey) {
   const notes = []; const orders = [];
   let shopOk = false, etsyOk = false;
-  try { const shop = await pullShopifyMonth(monthKey, notes); for (const o of shop) orders.push(buildPulledOrder(o, 'shopify', variantByKey, notes)); shopOk = true; }
+  try { const shop = await pullShopifyMonth(monthKey, notes); for (const o of shop) { const po = buildPulledOrder(o, 'shopify', variantByKey, notes); if (po) orders.push(po); } shopOk = true; }
   catch (e) { notes.push('Shopify pull failed: ' + (e && e.message || e)); }
-  try { const etsy = await pullEtsyMonth(monthKey); for (const o of etsy) orders.push(buildPulledOrder(o, 'etsy', variantByKey, notes)); etsyOk = true; }
+  try { const etsy = await pullEtsyMonth(monthKey); for (const o of etsy) { const po = buildPulledOrder(o, 'etsy', variantByKey, notes); if (po) orders.push(po); } etsyOk = true; }
   catch (e) { notes.push('Etsy pull: ' + (e && e.message || e)); }
   return { orders, notes, shopOk, etsyOk };
 }
@@ -497,6 +508,7 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
     perOrder.push({
       id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
       customer: o.customer || '', country: o.country || '',
+      density: o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'),
       rollMetres,
       paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
@@ -772,17 +784,19 @@ module.exports = async (req, res) => {
 
     if (action === 'monthly' || action === 'monthly-run') {
       const month = action === 'monthly-run' ? prevMonthKey() : (q.month || londonDate().slice(0, 7));
-      const [snaps, settings0, orders, rolls, supplies0] = await Promise.all([
-        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE)
+      const [snaps, settings0, orders, rolls, supplies0, densMap0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE)
       ]);
       let settings = settings0;
       if (!settings) { settings = defaultSettings(snaps[snaps.length - 1] || null); }
       const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+      const densMap = densMap0 || {};
       // auto-pull Shopify + Etsy orders of the month; keep only internal saved orders (client orders come from the platforms)
       const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
       const pulled = await pullMonthOrders(month, variantByKey);
       const internalSaved = (orders || []).filter(o => o && o.internal);
       const allOrders = pulled.orders.concat(internalSaved);
+      for (const o of allOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }   // apply Mae's saved per-order density
       const report = computeMonthly(month, snaps, settings, allOrders, rolls, supplies);
       report.pull = { shopOk: pulled.shopOk, etsyOk: pulled.etsyOk };
       report.notes = Array.from(new Set((report.notes || []).concat(pulled.notes)));
@@ -792,7 +806,88 @@ module.exports = async (req, res) => {
         await ghUpdate(MONTHLY_FILE, () => summary, `printer monthly ${month}`, {});
         return res.status(200).json({ ok: true, version: VERSION, wrote: true, month, shouldEmail: summary.shouldEmail });
       }
-      return res.status(200).json({ ok: true, version: VERSION, report });
+
+      const liveOk = pulled.shopOk && pulled.etsyOk;
+      if (liveOk) {
+        // freeze this month to GitHub (totals + per-order detail + density) so it never shows blank later
+        const frozen = Object.assign({ month, frozenAt: new Date().toISOString() }, report);
+        try { await ghUpdate(monthFilePath(month), () => frozen, `printer month snapshot ${month}`, {}); } catch (e) {}
+        report.saved = true;
+        return res.status(200).json({ ok: true, version: VERSION, report });
+      }
+      // a platform pull failed -> show the saved frozen snapshot instead of blank/incomplete totals
+      const saved = await ghReadObj(monthFilePath(month));
+      if (saved && saved.totals) {
+        saved.servedFrom = 'saved';
+        saved.notes = Array.from(new Set((saved.notes || []).concat(['Showing the saved snapshot for this month — a live pull just failed, so these are the last good totals.'])));
+        return res.status(200).json({ ok: true, version: VERSION, report: saved });
+      }
+      return res.status(200).json({ ok: true, version: VERSION, report });   // no snapshot yet -> live totals with the warning banner
+    }
+
+    // ----- Part C: save one order's ink density (used by Part D's real-ink apportioning) -----
+    if (action === 'save-density') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const id = String(body.id || ''); const density = String(body.density || 'medium');
+      if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      if (['light', 'medium', 'intense'].indexOf(density) < 0) return res.status(400).json({ ok: false, error: 'bad_density' });
+      const next = await ghUpdate(DENSITY_FILE, m => { m = (m && typeof m === 'object') ? m : {}; m[id] = density; return m; }, `printer density ${id}=${density}`, {});
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id, density });
+    }
+
+    // ----- Part D: manual "Update ink from last month" — turn real cartridge spend into a per-print estimate -----
+    // Shares the month's real P7500 ink £ across every P7500 print by area x density x pieces, then writes
+    // each P7500 variant's inkEst (per print). Manual + safe: backs supplies up first, and does nothing if
+    // there is no real ink data yet (snapshots at 0%). Returns a before/after table.
+    if (action === 'update-ink') {
+      const month = q.month || londonDate().slice(0, 7);
+      const [snaps, settings0, orders, supplies0, densMap0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE)
+      ]);
+      const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
+      let supplies = migrateSupplies((supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies());
+      const densMap = densMap0 || {};
+      const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+      const pulled = await pullMonthOrders(month, variantByKey);
+      const allOrders = pulled.orders.concat((orders || []).filter(o => o && o.internal));
+      for (const o of allOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
+
+      // real P7500 ink £ spent this month (sum of nightly % drops x cartridge price)
+      const rep = computeMonthly(month, snaps, settings, allOrders, [], supplies);
+      const realInk = Number(rep.totals.inkConsumed) || 0;
+      const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
+
+      // total weight (area x density x pieces) over every P7500 piece, and per-variant weight-per-piece
+      let totalWeight = 0; const vWeightPerPiece = {}; const vPieces = {};
+      for (const o of allOrders.filter(o => String(o.date || '').slice(0, 7) === month)) {
+        const dens = densityOf(o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'));
+        for (const ln of (o.lines || [])) {
+          const v = variantByKey[ln.variantKey]; if (!v || v.printer === '8500') continue;
+          const pieces = Math.max(1, Number(ln.copies) || 1) * Math.max(1, Number(ln.setSize || ln.set) || 1);
+          const wPiece = (Number(v.wIn) || 0) * (Number(v.hIn) || 0) * dens;
+          totalWeight += wPiece * pieces;
+          if (!(v.key in vWeightPerPiece)) { vWeightPerPiece[v.key] = wPiece; vPieces[v.key] = 0; }
+          vPieces[v.key] += pieces;
+        }
+      }
+      if (realInk <= 0 || totalWeight <= 0) {
+        return res.status(200).json({ ok: true, version: VERSION, updated: false, reason: realInk <= 0 ? 'no_real_ink' : 'no_p7500_orders', month, realInk: r2(realInk) });
+      }
+      const perWeight = realInk / totalWeight;   // £ per unit of (area x density)
+      const changes = [];
+      for (const v of supplies.variants) {
+        if (v.printer === '8500' || !(v.key in vWeightPerPiece)) continue;
+        const before = Number(v.inkEst) || 0;
+        const after = r2(vWeightPerPiece[v.key] * perWeight);   // £ per print for this variant
+        changes.push({ key: v.key, label: v.label, before: r2(before), after, pieces: vPieces[v.key] });
+        v.inkEst = after;
+      }
+      if (!changes.length) return res.status(200).json({ ok: true, version: VERSION, updated: false, reason: 'no_p7500_orders', month });
+      // back supplies up (dated) before writing, then save
+      try { const bk = `data/printer-supplies.ink-${month}.bak.json`; const cur = await ghGet(SUPPLIES_FILE); if (cur.json) await ghPutRaw(bk, cur.json, `printer supplies backup before ink update ${month}`, null); } catch (e) {}
+      await ghUpdate(SUPPLIES_FILE, () => supplies, `printer ink update from ${month}`, {});
+      return res.status(200).json({ ok: true, version: VERSION, updated: true, month, realInk: r2(realInk), changes });
     }
 
     return res.status(200).json({ ok: true, version: VERSION, help: 'see file header for actions' });
