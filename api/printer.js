@@ -1,4 +1,4 @@
-// printer.js — v2.12 (12 Dec 2026)
+// printer.js — v2.13 (12 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -38,7 +38,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.12';
+const VERSION = '2.13';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -614,6 +614,27 @@ function revenueVariantText(lines) {
     .filter(l => !/\bmount(s)?\b/i.test((l.title || '') + ' ' + (l.variant || '')))
     .map(l => (l.variant || l.title || '').trim()).filter(Boolean).join(' · ');
 }
+// Short SKU-style code for a line, e.g. "A3FO SP" (A3 Frame Oak, Satin). From the SKU tail first (reliable);
+// otherwise derived from the variant title; empty if neither works (page then falls back to the full text).
+function variantCodeFromLine(l) {
+  const s = String((l && l.sku) || '');
+  let m = s.match(/A\s?([1-4])\s?(F[OBW]|UN|WH)\s*(SP|MQ)?/i);
+  if (m) return 'A' + m[1] + m[2].toUpperCase() + (m[3] ? ' ' + m[3].toUpperCase() : '');
+  const t = String((l && (l.variant || l.title)) || '');
+  let size = ''; const ms = t.match(/\bA([1-4])\b/i);
+  if (ms) size = 'A' + ms[1]; else if (/20\s*x\s*30\s*in/i.test(t)) size = 'A1';
+  let fr = '';
+  if (/oak frame/i.test(t)) fr = 'FO'; else if (/white frame/i.test(t)) fr = 'FW';
+  else if (/black frame/i.test(t)) fr = 'FB'; else if (/unframed/i.test(t)) fr = 'UN';
+  else if (/white mount/i.test(t)) fr = 'WH'; else if (/\bmount\b/i.test(t)) fr = 'MO';
+  let pr = ''; if (/matte museum/i.test(t)) pr = 'MQ'; else if (/satin photo/i.test(t)) pr = 'SP';
+  const code = size + fr;
+  return code ? (code + (pr ? ' ' + pr : '')) : '';
+}
+function revenueCodeText(lines) {
+  const codes = (lines || []).map(variantCodeFromLine).filter(Boolean);
+  return Array.from(new Set(codes)).join(' · ');
+}
 
 async function pullShopifyRevenue(monthKey, notes) {
   const [y, m] = monthKey.split('-').map(Number);
@@ -643,6 +664,9 @@ async function pullShopifyRevenue(monthKey, notes) {
       const shopCur = sm.currencyCode || '';
       const feeInfo = sumShopifyFees(n.transactions, shopCur);
       const hasFees = (n.transactions || []).some(t => (t.status === 'SUCCESS') && (t.fees || []).length > 0);
+      const saleTx = (n.transactions || []).find(t => t.status === 'SUCCESS' && (t.kind === 'SALE' || t.kind === 'CAPTURE')) || {};
+      const gateway = saleTx.gateway || '';
+      const paypal = /paypal/i.test(gateway);
       const netPay = Number(n.netPaymentSet && n.netPaymentSet.shopMoney && n.netPaymentSet.shopMoney.amount);
       const refunded = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) > 0;
       const tr = firstTracking(n.fulfillments);
@@ -655,6 +679,7 @@ async function pullShopifyRevenue(monthKey, notes) {
         netPayment: isNaN(netPay) ? (Number(sm.amount) || 0) : netPay,
         refunded,
         fee: feeInfo.fee, feeAuto: hasFees, feeForeign: feeInfo.foreign,
+        gateway, paypal,
         carrier: tr.carrier, tracking: tr.tracking, lines
       });
     }
@@ -685,24 +710,171 @@ async function pullEtsyRevenue(monthKey) {
         variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
         sku: t.sku || '', quantity: t.quantity, inCollection: null
       }));
-      // Etsy fees per order: the receipt's payment carries amount_fees (transaction + processing fee), in £.
-      let efee = 0, efeeAuto = false;
-      try {
-        const pr = await fetch(`${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts/${rc.receipt_id}/payments`, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
-        const pj = await pr.json().catch(() => ({}));
-        if (pr.ok) { const ps = pj.results || []; for (const p of ps) efee += Math.abs(money(p.amount_fees) || money(p.posted_fees) || 0); efeeAuto = ps.length > 0; }
-      } catch (e) { /* leave fee manual if the payment call fails */ }
       out.push({
         name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(),
         customer: rc.name || '', country: rc.country_iso || '',
         netPayment: r2(total), refunded: false,
-        fee: r2(efee), feeAuto: efeeAuto,
+        fee: 0, feeAuto: false,   // Etsy's API doesn't give the full fee (listing/transaction/regulatory) — entered by hand
         carrier: sh.carrier_name || '', tracking: sh.tracking_code || '', lines
       });
     }
     if (results.length < 100) break; offset += 100;
   }
   return out;
+}
+
+// Build the full Money-in report for a month (live): rows + 10 totals. Used by revenue-month and close-month.
+async function computeRevenueMonth(month) {
+  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0] = await Promise.all([
+    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE)
+  ]);
+  const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
+  const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+  const densMap = densMap0 || {};
+  const rev = rev0 || {}; const fields = rev.fields || {}; const manualRows = rev.manualRows || {};
+  const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+
+  const notes = [];
+  // cost side (H per order). computeMonthly drops Collective/dropship, so those simply get H = 0 here.
+  const pulledCost = await pullMonthOrders(month, variantByKey);
+  const internalSaved = (orders || []).filter(o => o && o.internal);
+  const allCostOrders = pulledCost.orders.concat(internalSaved);
+  for (const o of allCostOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
+  const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
+  const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
+
+  // revenue side — own pull, keeps Collective
+  let shopOk = false, etsyOk = false, shopRev = [], etsyRev = [];
+  try { shopRev = await pullShopifyRevenue(month, notes); shopOk = true; }
+  catch (e) { notes.push('Shopify revenue pull failed: ' + (e && e.message || e)); }
+  try { etsyRev = await pullEtsyRevenue(month); etsyOk = true; }
+  catch (e) { notes.push('Etsy revenue pull: ' + (e && e.message || e)); }
+
+  const autoRows = [];
+  const buildAuto = (o, platform) => {
+    const id = platform + '_' + o.name;
+    const isCollective = (o.lines || []).length > 0 && (o.lines || []).every(l => l.inCollection === false);
+    return {
+      id, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10),
+      customer: o.customer || '', country: o.country || '',
+      variant: revenueVariantText(o.lines), code: revenueCodeText(o.lines), units: revenueUnits(o.lines, platform),
+      carrier: o.carrier || '', tracking: o.tracking || '',
+      invoiced: r2(o.netPayment || 0), fee: r2(o.fee || 0), feeAuto: !!o.feeAuto,
+      gateway: o.gateway || '', paypal: !!o.paypal,
+      cost: r2(costById[id] || 0), refunded: !!o.refunded, collective: isCollective, manual: false
+    };
+  };
+  for (const o of shopRev) autoRows.push(buildAuto(o, 'shopify'));
+  for (const o of etsyRev) autoRows.push(buildAuto(o, 'etsy'));
+
+  // refund / tracking exclusion (over the auto rows)
+  const byTrack = {};
+  for (const r of autoRows) { if (r.tracking) (byTrack[r.tracking] = byTrack[r.tracking] || []).push(r); }
+  const kept = [];
+  for (const r of autoRows) {
+    const shared = !!(r.tracking && byTrack[r.tracking] && byTrack[r.tracking].length > 1);
+    if (r.invoiced === 0) {
+      if (shared) continue;         // cancel & re-buy — label reused on the other order; not a loss
+      if (!r.tracking) continue;    // never shipped — a wash
+    }
+    kept.push(r);
+  }
+
+  // manual rows for this month (fully hand-entered)
+  const normM = m => ({
+    id: m.id, orderNo: m.orderNo || '', platform: m.platform || 'manual', date: m.date || '',
+    customer: m.customer || '', country: m.country || '', variant: m.variant || '', code: '', units: Number(m.units) || 0,
+    carrier: m.carrier || '', tracking: m.tracking || '',
+    invoiced: r2(Number(m.invoiced) || 0), fee: r2(Number(m.fee) || 0), feeAuto: false,
+    gateway: '', paypal: false,
+    cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
+    shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
+    dispatch: m.dispatch || '', soldBy: m.soldBy || ''
+  });
+  const mrows = (manualRows[month] || []).map(normM);
+
+  const all = kept.concat(mrows);
+  const sharedAll = {};
+  for (const r of all) { if (r.tracking) sharedAll[r.tracking] = (sharedAll[r.tracking] || 0) + 1; }
+  for (const r of all) {
+    if (!r.manual) {
+      const mf = fields[r.id] || {};
+      r.shipping = r2(Number(mf.shipping) || 0);
+      r.collection = r2(Number(mf.collection) || 0);
+      r.customs = r2(Number(mf.customs) || 0);
+      r.dispatch = mf.dispatch || '';
+      r.soldBy = mf.soldBy || '';
+      if (!r.feeAuto && mf.feeManual != null && mf.feeManual !== '') r.fee = r2(Number(mf.feeManual) || 0);
+    }
+    r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
+    r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
+    r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
+  }
+  all.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderNo).localeCompare(String(b.orderNo)));
+
+  const n = all.length;
+  const sum = k => r2(all.reduce((a, r) => a + (Number(r[k]) || 0), 0));
+  const totInvoiced = sum('invoiced'), totFees = sum('fee'), totCost = sum('cost');
+  const totShipping = sum('shipping'), totCollection = sum('collection'), totCustoms = sum('customs'), totProfit = sum('profit');
+  const feesPctAvg = n ? r2(all.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0;
+
+  return {
+    month, currency: settings.currency || '£', rows: all,
+    totals: {
+      orders: n, invoiced: totInvoiced, fees: totFees, cost: totCost,
+      shipping: totShipping, collection: totCollection, customs: totCustoms, profit: totProfit,
+      profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
+      profitPerOrder: n ? r2(totProfit / n) : 0, feesPctAvg
+    },
+    pull: { shopOk, etsyOk }, frozen: false, closedAt: '',
+    notes: Array.from(new Set(notes))
+  };
+}
+
+// A closed (frozen) month: serve the saved snapshot, but re-check Shopify so a NEW refund still updates its own row.
+async function frozenRevenueMonth(month, snap) {
+  const notes = [];
+  let shopNow = [];
+  try { shopNow = await pullShopifyRevenue(month, notes); }
+  catch (e) { notes.push('Shopify refund check failed — showing the frozen figures: ' + (e && e.message || e)); }
+  const nowById = {}; for (const o of shopNow) nowById['shopify_' + o.name] = o;
+  const base = (snap.rows || []).map(r => Object.assign({}, r));
+  const sharedAll = {}; for (const r of base) { if (r.tracking) sharedAll[r.tracking] = (sharedAll[r.tracking] || 0) + 1; }
+  const outRows = [];
+  for (const r of base) {
+    r.frozen = true; r.refundChanged = false;
+    const now = nowById[r.id];
+    if (now) {
+      const newNet = r2(now.netPayment || 0);
+      const refundAppeared = (!!now.refunded && !r.refunded) || (newNet < Number(r.invoiced) - 0.005);
+      if (refundAppeared) {
+        r.invoiced = newNet; r.refunded = true; r.refundChanged = true;
+        if (newNet === 0) {
+          const shared = !!(r.tracking && sharedAll[r.tracking] > 1);
+          if (shared || !r.tracking) continue; // cancel&re-buy or never shipped — drops out, same rule as live
+        }
+      }
+    }
+    r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
+    outRows.push(r);
+  }
+  const n = outRows.length;
+  const sum = k => r2(outRows.reduce((a, r) => a + (Number(r[k]) || 0), 0));
+  const totInvoiced = sum('invoiced'), totProfit = sum('profit');
+  return {
+    month, currency: snap.currency || '£', rows: outRows,
+    totals: {
+      orders: n, invoiced: totInvoiced, fees: sum('fee'), cost: sum('cost'),
+      shipping: sum('shipping'), collection: sum('collection'), customs: sum('customs'), profit: totProfit,
+      profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
+      profitPerOrder: n ? r2(totProfit / n) : 0,
+      feesPctAvg: n ? r2(outRows.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0
+    },
+    pull: { shopOk: true, etsyOk: true }, frozen: true, closedAt: snap.closedAt || '',
+    notes: Array.from(new Set(notes))
+  };
 }
 
 module.exports = async (req, res) => {
@@ -991,118 +1163,40 @@ module.exports = async (req, res) => {
     // stays as a loss. Partial refunds keep what was left.
     if (action === 'revenue-month') {
       const month = q.month || londonDate().slice(0, 7);
-      const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0] = await Promise.all([
-        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE)
-      ]);
-      const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
-      const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
-      const densMap = densMap0 || {};
-      const rev = rev0 || {}; const fields = rev.fields || {}; const manualRows = rev.manualRows || {};
-      const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
-
-      const notes = [];
-      // cost side (H per order). computeMonthly drops Collective/dropship, so those simply get H = 0 here.
-      const pulledCost = await pullMonthOrders(month, variantByKey);
-      const internalSaved = (orders || []).filter(o => o && o.internal);
-      const allCostOrders = pulledCost.orders.concat(internalSaved);
-      for (const o of allCostOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
-      const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
-      const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
-
-      // revenue side — own pull, keeps Collective
-      let shopOk = false, etsyOk = false, shopRev = [], etsyRev = [];
-      try { shopRev = await pullShopifyRevenue(month, notes); shopOk = true; }
-      catch (e) { notes.push('Shopify revenue pull failed: ' + (e && e.message || e)); }
-      try { etsyRev = await pullEtsyRevenue(month); etsyOk = true; }
-      catch (e) { notes.push('Etsy revenue pull: ' + (e && e.message || e)); }
-
-      // build the auto (pulled) rows
-      const autoRows = [];
-      const buildAuto = (o, platform) => {
-        const id = platform + '_' + o.name;
-        const isCollective = (o.lines || []).length > 0 && (o.lines || []).every(l => l.inCollection === false);
-        return {
-          id, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10),
-          customer: o.customer || '', country: o.country || '',
-          variant: revenueVariantText(o.lines), units: revenueUnits(o.lines, platform),
-          carrier: o.carrier || '', tracking: o.tracking || '',
-          invoiced: r2(o.netPayment || 0), fee: r2(o.fee || 0), feeAuto: !!o.feeAuto,
-          cost: r2(costById[id] || 0), refunded: !!o.refunded, collective: isCollective, manual: false
-        };
-      };
-      for (const o of shopRev) autoRows.push(buildAuto(o, 'shopify'));
-      for (const o of etsyRev) autoRows.push(buildAuto(o, 'etsy'));
-
-      // refund / tracking exclusion (over the auto rows)
-      const byTrack = {};
-      for (const r of autoRows) { if (r.tracking) (byTrack[r.tracking] = byTrack[r.tracking] || []).push(r); }
-      const kept = [];
-      for (const r of autoRows) {
-        const shared = !!(r.tracking && byTrack[r.tracking] && byTrack[r.tracking].length > 1);
-        if (r.invoiced === 0) {
-          if (shared) continue;         // cancel & re-buy — label reused on the other order; not a loss
-          if (!r.tracking) continue;    // never shipped — a wash
-          // else: unique tracking + shipped -> a genuine return loss -> keep
-        }
-        kept.push(r);
-      }
-
-      // manual rows for this month (fully hand-entered)
-      const normM = m => ({
-        id: m.id, orderNo: m.orderNo || '', platform: m.platform || 'manual', date: m.date || '',
-        customer: m.customer || '', country: m.country || '', variant: m.variant || '', units: Number(m.units) || 0,
-        carrier: m.carrier || '', tracking: m.tracking || '',
-        invoiced: r2(Number(m.invoiced) || 0), fee: r2(Number(m.fee) || 0), feeAuto: false,
-        cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
-        shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
-        dispatch: m.dispatch || '', soldBy: m.soldBy || ''
-      });
-      const mrows = (manualRows[month] || []).map(normM);
-
-      const all = kept.concat(mrows);
-      // merge manual fields (auto rows) + compute fee / profit / flags for every row
-      const sharedAll = {};
-      for (const r of all) { if (r.tracking) sharedAll[r.tracking] = (sharedAll[r.tracking] || 0) + 1; }
-      for (const r of all) {
-        if (!r.manual) {
-          const mf = fields[r.id] || {};
-          r.shipping = r2(Number(mf.shipping) || 0);
-          r.collection = r2(Number(mf.collection) || 0);
-          r.customs = r2(Number(mf.customs) || 0);
-          r.dispatch = mf.dispatch || '';
-          r.soldBy = mf.soldBy || '';
-          if (!r.feeAuto && mf.feeManual != null && mf.feeManual !== '') r.fee = r2(Number(mf.feeManual) || 0);
-        }
-        r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
-        r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
-        r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
-        // a Shopify order with a purchased label (carrier/tracking) but no shipping cost yet -> prompt for the screenshot
-        r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
-      }
-      all.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderNo).localeCompare(String(b.orderNo)));
-
-      const n = all.length;
-      const sum = k => r2(all.reduce((a, r) => a + (Number(r[k]) || 0), 0));
-      const totInvoiced = sum('invoiced'), totFees = sum('fee'), totCost = sum('cost');
-      const totShipping = sum('shipping'), totCollection = sum('collection'), totCustoms = sum('customs'), totProfit = sum('profit');
-      const feesPctAvg = n ? r2(all.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0;
-
-      const report = {
-        month, currency: settings.currency || '£',
-        rows: all,
-        totals: {
-          orders: n,
-          invoiced: totInvoiced, fees: totFees, cost: totCost,
-          shipping: totShipping, collection: totCollection, customs: totCustoms,
-          profit: totProfit,
-          profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
-          profitPerOrder: n ? r2(totProfit / n) : 0,
-          feesPctAvg
-        },
-        pull: { shopOk, etsyOk },
-        notes: Array.from(new Set(notes))
-      };
+      const rev0 = await ghReadObj(REVENUE_FILE); const frozen = (rev0 && rev0.frozen) || {};
+      const report = frozen[month]
+        ? await frozenRevenueMonth(month, frozen[month])   // closed month: frozen snapshot + live refund re-check
+        : await computeRevenueMonth(month);                // open month: fully live
       return res.status(200).json({ ok: true, version: VERSION, report });
+    }
+
+    // ----- Money in: close (freeze) a month -> save a snapshot so it never changes (except a new refund) -----
+    if (action === 'close-month') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const snap = await computeRevenueMonth(month);
+      const closedAt = new Date().toISOString();
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {}; cur.frozen = cur.frozen || {};
+        cur.frozen[month] = { closedAt, currency: snap.currency, rows: snap.rows, totals: snap.totals };
+        return cur;
+      }, `printer close month ${month}`, { fields: {}, manualRows: {}, frozen: {} });
+      return res.status(200).json({ ok: true, version: VERSION, closed: true, month, closedAt });
+    }
+
+    // ----- Money in: re-open a closed month -> drop the snapshot, go back to fully live/editable -----
+    if (action === 'reopen-month') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.frozen = cur.frozen || {}; delete cur.frozen[month];
+        return cur;
+      }, `printer reopen month ${month}`, { fields: {}, manualRows: {}, frozen: {} });
+      return res.status(200).json({ ok: true, version: VERSION, reopened: true, month });
     }
 
     // ----- Money in: save one manual field for one pulled order (shipping / collection / customs / dispatch / soldBy / feeManual) -----
