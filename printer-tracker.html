@@ -13,7 +13,7 @@
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  .wrap{max-width:1500px;margin:0 auto;padding:22px 18px 80px}
+  .wrap{max-width:1760px;margin:0 auto;padding:18px 12px 80px}
   h1{font-size:22px;margin:0;display:flex;align-items:center;gap:10px}
   h2{font-size:16px;margin:0 0 12px}
   h3{font-size:14px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -99,11 +99,24 @@
   .rin.dt{width:120px}
   .shared{display:inline-block;margin-left:4px;color:var(--blue);font-size:11px;font-weight:700;cursor:help}
   .refpill{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fee2e2;color:#dc2626;margin-left:6px}
+  /* Money-in table: compact + sticky header so every column fits with no side-scroll */
+  #rsub-in .card{overflow:visible}
+  #revenueBody table{font-size:12px}
+  #revenueBody th,#revenueBody td{padding:4px 6px}
+  #revenueBody .rin{width:54px;padding:2px 4px;font-size:11px}
+  #revenueBody .rin.txt{width:86px}
+  #revenueBody .rin.dt{width:118px}
+  #revenueBody thead th{position:sticky;top:0;z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill.paypal{background:#e6effd;color:#1d4ed8}
+  .pill.frozen{background:#eef0f2;color:var(--muted)}
+  .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
+  .banner.frozen{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.14</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.15</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -324,8 +337,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.12';
-const PAGE_VERSION = '2.14';
+const MIN_BACKEND = '2.13';
+const PAGE_VERSION = '2.15';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -427,6 +440,14 @@ function round2(x){ return Math.round((Number(x)||0)*100)/100; }
 function switchTab(name){
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('show', t.id==='tab-'+name));
+  if(name==='revenue') maybeAutoRevenue();
+}
+// Auto-run Money in the first time you open it (and when the month changed); the button stays for refresh.
+function maybeAutoRevenue(){
+  const inPane=document.getElementById('rsub-in');
+  if(!inPane||!inPane.classList.contains('show')) return;
+  const mm=($('#rMonth').value||thisMonth());
+  if(!revLoaded||revLoadedMonth!==mm) runRevenue();
 }
 function switchSupSub(name){
   document.querySelectorAll('.subtabs button').forEach(b=>b.classList.toggle('active', b.dataset.sub===name));
@@ -435,6 +456,7 @@ function switchSupSub(name){
 function switchRevSub(name){
   document.querySelectorAll('#tab-revenue .rsubtabs button').forEach(b=>b.classList.toggle('active', b.dataset.rsub===name));
   document.querySelectorAll('#tab-revenue .rpane').forEach(p=>p.classList.toggle('show', p.id==='rsub-'+name));
+  if(name==='in') maybeAutoRevenue();
 }
 
 async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); }
@@ -696,6 +718,7 @@ async function runMonthly(){
 }
 
 // ---------- revenue (Money in) ----------
+let revLoaded=false, revLoadedMonth='';
 async function runRevenue(){
   const m=$('#rMonth').value||thisMonth();
   $('#revenueMsg').textContent='Pulling Shopify + Etsy sales…';
@@ -703,6 +726,7 @@ async function runRevenue(){
   $('#revenueMsg').textContent='';
   if(!r||!r.ok||!r.report){ $('#revenueMsg').textContent='Could not run.'; return; }
   const rep=r.report;
+  const frozen=!!rep.frozen, canEdit=!frozen;
   const cur=rep.currency||S.currency||'£';
   const fmt=x=>cur+(Number(x)||0).toFixed(2);
   const pct=x=>(Number(x)||0).toFixed(1)+'%';
@@ -720,6 +744,21 @@ async function runRevenue(){
     if(pull.etsyOk===false) w.append(el('div',{className:'small',textContent:'⚠ Etsy sales could not be pulled — totals are incomplete (see Notes).'}));
     body.append(w);
   }
+
+  // ----- close / re-open this month -----
+  const fz=el('div',{style:'margin:8px 0'});
+  if(frozen){
+    const b=el('div',{className:'banner frozen'});
+    b.append(el('span',{textContent:'🔒 Month closed'+(rep.closedAt?' on '+String(rep.closedAt).slice(0,10):'')+' — figures are frozen. Only a new refund updates a row.'}));
+    const rb=el('button',{className:'tiny',style:'margin-left:10px',textContent:'Re-open to edit'});
+    rb.onclick=async()=>{ if(!confirm('Re-open '+m+'? You will be able to edit again.')) return; rb.disabled=true; await api('reopen-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
+    b.append(rb); fz.append(b);
+  } else {
+    const cb=el('button',{className:'tiny',textContent:'🔒 Close this month'});
+    cb.onclick=async()=>{ if(!confirm('Close '+m+'? It freezes every figure (only a new refund will still update). You can re-open later.')) return; cb.disabled=true; cb.textContent='Closing…'; await api('close-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
+    fz.append(cb);
+  }
+  body.append(fz);
 
   // ----- recompute + totals -----
   function recompute(o){
@@ -758,6 +797,7 @@ async function runRevenue(){
   const shipHost=el('div'); body.append(shipHost);
   function renderShipBanner(){
     shipHost.innerHTML='';
+    if(!canEdit) return;
     const need=rows.filter(o=>o.needsShip&&!(Number(o.shipping)>0));
     if(!need.length) return;
     const b=el('div',{className:'banner info'});
@@ -787,14 +827,20 @@ async function runRevenue(){
   // ----- table -----
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
   const addBtn=el('button',{className:'tiny',textContent:'+ Add a manual sale',style:'margin-bottom:8px'});
-  body.append(addBtn);
-  const tbl=el('table'); const thead=el('thead'); const htr=el('tr');
+  if(canEdit) body.append(addBtn);
+  const heads=['Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Sold by supplier','Profit',''];
   const numHeads=['Units','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Profit'];
-  ['Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Sold by supplier','Profit',''].forEach(h=>htr.append(el('th',{textContent:h,className:(numHeads.indexOf(h)>=0?'num':'')})));
+  const colMeta=[{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'soldBy',num:false},{key:'profit',num:true},null];
+  let sortIdx=-1,sortDir=1;
+  const getv=(o,k)=>typeof k==='function'?k(o):o[k];
+  function sortRows(){ if(sortIdx<0) return; const c=colMeta[sortIdx]; if(!c) return; rows.sort((a,b)=>{ let x=getv(a,c.key),y=getv(b,c.key); if(c.num) return ((Number(x)||0)-(Number(y)||0))*sortDir; x=String(x||'').toLowerCase(); y=String(y||'').toLowerCase(); return (x<y?-1:x>y?1:0)*sortDir; }); }
+  const tbl=el('table'); const thead=el('thead'); const htr=el('tr');
+  heads.forEach((h,i)=>{ const th=el('th',{className:(numHeads.indexOf(h)>=0?'num':'')}); th.textContent=h; if(colMeta[i]){ th.title='Click to sort'; th.onclick=()=>{ if(sortIdx===i) sortDir=-sortDir; else {sortIdx=i;sortDir=1;} sortRows(); drawTable(); updateHeads(); }; } htr.append(th); });
   thead.append(htr); tbl.append(thead);
   const tb=el('tbody'); tbl.append(tb); body.append(tbl);
+  function updateHeads(){ [...htr.children].forEach((th,i)=>{ th.textContent=(i===sortIdx)?heads[i]+(sortDir>0?' ▲':' ▼'):heads[i]; }); }
 
-  // an editable numeric cell
+  // editable numeric cell
   function numCell(o,key,editable){
     const td=el('td',{className:'num'});
     if(!editable){ td.textContent=fmt(o[key]); if((Number(o[key])||0)<=0) td.classList.add('neg'); return td; }
@@ -805,74 +851,80 @@ async function runRevenue(){
     inp.onchange=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else saveField(o,(key==='fee'?'feeManual':key),o[key]); };
     td.append(inp); return td;
   }
-  function textCell(o,key,cls){
-    const td=el('td');
-    const inp=el('input',{className:'rin '+(cls||'txt'),type:(cls==='dt'?'date':'text')}); inp.value=o[key]||'';
+  // editable text/date cell (plain text when not editable)
+  function textCell(o,key,cls,editable){
+    if(!editable) return el('td',{className:(cls==='small'?'small':''),textContent:o[key]||''});
+    const td=el('td'); const inp=el('input',{className:'rin '+(cls==='dt'?'dt':'txt'),type:(cls==='dt'?'date':'text')}); inp.value=o[key]||'';
     inp.onchange=()=>{ o[key]=inp.value; if(o.manual) saveManual(o); else saveField(o,key,o[key]); };
     td.append(inp); return td;
   }
-  function roCell(txt,cls){ return el('td',{className:cls||'',textContent:txt||''}); }
 
   function rowTR(o){
-    const tr=el('tr'); const man=!!o.manual;
-    // Order
-    if(man){ const td=el('td'); const inp=el('input',{className:'rin txt',type:'text'}); inp.value=o.orderNo||''; inp.placeholder='#'; inp.onchange=()=>{o.orderNo=inp.value; saveManual(o);}; td.append(inp); td.append(el('span',{className:'pill manual',style:'margin-left:6px',textContent:'manual'})); tr.append(td); }
+    const tr=el('tr'); const man=!!o.manual; const ed=canEdit;
+    // Order (+ platform / PayPal / Collective / refund markers)
+    if(man&&ed){ const td=el('td'); const inp=el('input',{className:'rin txt',type:'text'}); inp.value=o.orderNo||''; inp.placeholder='#'; inp.onchange=()=>{o.orderNo=inp.value; saveManual(o);}; td.append(inp); td.append(el('span',{className:'pill manual',style:'margin-left:6px',textContent:'manual'})); tr.append(td); }
     else { const kids=[document.createTextNode(o.orderNo||'(no #)')];
       if(o.platform) kids.push(el('span',{className:'pill '+o.platform,style:'margin-left:6px',textContent:o.platform}));
+      if(o.paypal) kids.push(el('span',{className:'pill paypal',style:'margin-left:6px',textContent:'PayPal'}));
+      else if(o.gateway&&o.gateway!=='shopify_payments'&&o.platform==='shopify') kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:o.gateway}));
       if(o.collective) kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:'Collective'}));
       if(o.refunded) kids.push(el('span',{className:'refpill',textContent:'REFUND'}));
+      if(o.refundChanged) kids.push(el('span',{className:'refchg',title:'A new refund updated this row',textContent:'refund updated'}));
       tr.append(el('td',{},kids)); }
     // Date
-    tr.append(man?textCell(o,'date','dt'):roCell(o.date,''));
+    tr.append(textCell(o,'date','dt',man&&ed));
     // Customer
-    tr.append(man?textCell(o,'customer','txt'):roCell(o.customer,''));
-    // Variant
-    tr.append(man?textCell(o,'variant','txt'):el('td',{className:'small',style:'max-width:220px',textContent:o.variant||''}));
+    tr.append(textCell(o,'customer','txt',man&&ed));
+    // Variant → short code (full option on hover)
+    if(man&&ed) tr.append(textCell(o,'variant','txt',true));
+    else tr.append(el('td',{className:'vcode small',title:o.variant||'',textContent:(o.code||o.variant||'')}));
     // Units
-    if(man){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1'}); inp.value=o.units||''; inp.onchange=()=>{o.units=Number(inp.value)||0; saveManual(o);}; td.append(inp); tr.append(td); }
+    if(man&&ed){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1'}); inp.value=o.units||''; inp.onchange=()=>{o.units=Number(inp.value)||0; saveManual(o);}; td.append(inp); tr.append(td); }
     else tr.append(el('td',{className:'num',textContent:String(o.units||0)}));
     // Country (flag + letters)
-    if(man) tr.append(textCell(o,'country','txt'));
-    else tr.append(roCell((flag(o.country)?flag(o.country)+' ':'')+(o.country||''),''));
+    if(man&&ed) tr.append(textCell(o,'country','txt',true));
+    else tr.append(el('td',{textContent:(flag(o.country)?flag(o.country)+' ':'')+(o.country||'')}));
     // Carrier
-    tr.append(man?textCell(o,'carrier','txt'):roCell(o.carrier,''));
+    tr.append(textCell(o,'carrier','txt',man&&ed));
     // Tracking (+ shared marker)
-    { const td=man?textCell(o,'tracking','txt'):el('td',{className:'small',textContent:o.tracking||''});
+    { let td; if(man&&ed) td=textCell(o,'tracking','txt',true); else td=el('td',{className:'small',textContent:o.tracking||''});
       if(o.trackingShared) td.append(el('span',{className:'shared',title:'Shared label — shipping counted once',textContent:'🔗'}));
       tr.append(td); }
     // Invoiced
-    tr.append(numCell(o,'invoiced',man));
-    // Fees (editable when not auto, or manual)
-    tr.append(numCell(o,'fee',man||!o.feeAuto));
+    tr.append(numCell(o,'invoiced',man&&ed));
+    // Fees — editable for manual, non-auto fee, or PayPal; never when frozen
+    tr.append(numCell(o,'fee',ed&&(man||!o.feeAuto||o.paypal)));
     // Fee %
     o._feePct=el('td',{className:'num',textContent:pct(o.feePct)}); tr.append(o._feePct);
     // Product cost
-    tr.append(numCell(o,'cost',man));
-    // Shipping / Collection / Customs (editable for all)
-    tr.append(numCell(o,'shipping',true));
-    tr.append(numCell(o,'collection',true));
-    tr.append(numCell(o,'customs',true));
-    // Dispatch date (editable for all)
-    tr.append(textCell(o,'dispatch','dt'));
-    // Sold by supplier (editable for all)
-    tr.append(textCell(o,'soldBy','txt'));
+    tr.append(numCell(o,'cost',man&&ed));
+    // Shipping / Collection / Customs
+    tr.append(numCell(o,'shipping',ed));
+    tr.append(numCell(o,'collection',ed));
+    tr.append(numCell(o,'customs',ed));
+    // Dispatch date
+    tr.append(textCell(o,'dispatch','dt',ed));
+    // Sold by supplier
+    tr.append(textCell(o,'soldBy','txt',ed));
     // Profit
     o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
-    // Delete (manual only)
-    { const td=el('td'); if(man){ const d=el('button',{className:'tiny danger',textContent:'×',title:'Delete this row'}); d.onclick=async()=>{ await api('delete-revenue-row',{body:{month:m,id:o.id}}).catch(()=>{}); const i=rows.indexOf(o); if(i>=0) rows.splice(i,1); drawTable(); recalcTotals(); renderShipBanner(); }; td.append(d); } tr.append(td); }
+    // Delete (manual + editable only)
+    { const td=el('td'); if(man&&ed){ const d=el('button',{className:'tiny danger',textContent:'×',title:'Delete this row'}); d.onclick=async()=>{ await api('delete-revenue-row',{body:{month:m,id:o.id}}).catch(()=>{}); const i=rows.indexOf(o); if(i>=0) rows.splice(i,1); drawTable(); recalcTotals(); renderShipBanner(); }; td.append(d); } tr.append(td); }
     return tr;
   }
   function drawTable(){
+    sortRows();
     tb.innerHTML='';
     if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:19,className:'muted',textContent:'No sales this month.'}))); return; }
     rows.forEach(o=>tb.append(rowTR(o)));
   }
 
-  addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, cost:0, shipping:0, collection:0, customs:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
+  addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', code:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, paypal:false, gateway:'', cost:0, shipping:0, collection:0, customs:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
 
   drawTable(); recalcTotals(); renderShipBanner();
-  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = invoiced − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red.'}));
+  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = invoiced − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red. Hover a code to see the full option.'}));
   if((rep.notes||[]).length){ const nn=el('div',{className:'banner info',style:'margin-top:14px'}); nn.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>nn.append(el('div',{className:'small',textContent:'• '+x}))); body.append(nn); }
+  revLoaded=true; revLoadedMonth=m;
 }
 
 // Part D — manual: turn the month's real P7500 ink into the per-print estimate (writes inkEst per variant)
