@@ -1,4 +1,4 @@
-// printer.js — v2.10 (10 Dec 2026)
+// printer.js — v2.11 (12 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -28,6 +28,8 @@
 // GET  ?action=etsy-auth           -> start Etsy "Connect" (reuses your Etsy app key; asks transactions_r)
 // GET  ?action=etsy-status         -> { connected }
 // GET  ?action=etsy-order&receipt=123   -> what an Etsy order (receipt) says — read only
+// GET  ?action=revenue-month&month=YYYY-MM -> Money in: per-order income (E), platform fees (F), carrier,
+//                                       tracking + per-order cost (H) + month totals. Read only.
 //
 // Ink per order is an ESTIMATE: the printer never reports ink per job. We measure the real ink
 // used in the month (sum of nightly % drops × cartridge price, incl. head-cleaning) and share it
@@ -36,7 +38,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.10';
+const VERSION = '2.11';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -558,6 +560,128 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   };
 }
 
+// ---------- Revenue (Money in): per-order income, platform fees, carrier, tracking ----------
+// Sum a Shopify order's platform fees INCL. tax (matches Mae's Excel column F). Only SUCCESS transactions
+// carry fees; PayPal/manual gateways report none (fees:[]) -> F stays 0 (manual). International fees come in
+// the charge currency (USD), not the shop currency -> flagged `foreign` so conversion is handled later.
+function sumShopifyFees(transactions, shopCur) {
+  let fee = 0; const currs = new Set(); let foreign = false;
+  for (const t of (transactions || [])) {
+    if (t.status && t.status !== 'SUCCESS') continue;
+    for (const f of (t.fees || [])) {
+      const amt = Number(f.amount && f.amount.amount) || 0;
+      const tax = Number(f.taxAmount && f.taxAmount.amount) || 0;
+      const cur = (f.amount && f.amount.currencyCode) || shopCur || '';
+      fee += amt + tax;
+      if (cur) { currs.add(cur); if (shopCur && cur !== shopCur) foreign = true; }
+    }
+  }
+  return { fee: r2(fee), currencies: Array.from(currs), foreign };
+}
+// First carrier + tracking number found across an order's fulfillments.
+function firstTracking(fulfillments) {
+  for (const f of (fulfillments || [])) {
+    for (const ti of (f.trackingInfo || [])) {
+      if (ti && (ti.company || ti.number)) return { carrier: ti.company || '', tracking: ti.number || '' };
+    }
+  }
+  return { carrier: '', tracking: '' };
+}
+// Total physical pieces in an order (a "set of 3" line = 3 pieces). Own prints map to a variant (copies×set);
+// anything else (Collective/dropship, unmappable) counts its quantity.
+function revenueUnits(lines, platform) {
+  let u = 0;
+  for (const l of (lines || [])) {
+    const mp = mapOrderLine(l, platform);
+    if (mp.isMount) continue;
+    if (mp.key) u += mp.copies * Math.max(1, mp.set || 1);
+    else u += Math.max(1, Number(l.quantity) || 1);
+  }
+  return u;
+}
+function revenueVariantText(lines) {
+  return (lines || [])
+    .filter(l => !/\bmount(s)?\b/i.test((l.title || '') + ' ' + (l.variant || '')))
+    .map(l => (l.variant || l.title || '').trim()).filter(Boolean).join(' · ');
+}
+
+async function pullShopifyRevenue(monthKey, notes) {
+  const [y, m] = monthKey.split('-').map(Number);
+  const start = `${monthKey}-01`;
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
+  const FIELDS = `name createdAt displayFinancialStatus currentTotalPriceSet{shopMoney{amount currencyCode}} transactions{status kind gateway fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}")}}}}`;
+  const RICH = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{customer{displayName} shippingAddress{countryCodeV2} ${FIELDS}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{${FIELDS}}}}}`;
+  let useQuery = RICH, warned = false;
+  const out = []; let cursor = null, pages = 0;
+  do {
+    let data;
+    try { data = await shopifyGQL(useQuery, { q: qstr, after: cursor }); }
+    catch (e) {
+      const msg = (e && e.message) || '';
+      if (useQuery === RICH && /ACCESS_DENIED|read_customers/.test(msg)) {
+        useQuery = LEAN;
+        if (notes && !warned) { notes.push('Shopify name/country skipped — your Shopify token needs the read_customers scope.'); warned = true; }
+        data = await shopifyGQL(useQuery, { q: qstr, after: cursor });
+      } else throw e;
+    }
+    const conn = data.orders || {}; const edges = conn.edges || [];
+    for (const e of edges) {
+      const n = e.node;
+      const sm = (n.currentTotalPriceSet && n.currentTotalPriceSet.shopMoney) || {};
+      const shopCur = sm.currencyCode || '';
+      const feeInfo = sumShopifyFees(n.transactions, shopCur);
+      const tr = firstTracking(n.fulfillments);
+      const lines = ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, inCollection: x.node.product ? !!x.node.product.inCollection : null }));
+      out.push({
+        name: n.name, createdAt: n.createdAt,
+        customer: (n.customer && n.customer.displayName) || '',
+        country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '',
+        total: Number(sm.amount) || 0,
+        fee: feeInfo.fee, feeForeign: feeInfo.foreign, feeCurrencies: feeInfo.currencies,
+        carrier: tr.carrier, tracking: tr.tracking, lines
+      });
+    }
+    cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
+  } while (cursor && pages < 100);
+  return out;
+}
+
+async function pullEtsyRevenue(monthKey) {
+  const at = await etsyAccessToken();
+  const [y, m] = monthKey.split('-').map(Number);
+  const min = Math.floor(Date.UTC(y, m - 1, 1) / 1000);
+  const max = Math.floor(Date.UTC(y, m, 1) / 1000) - 1;
+  const out = []; let offset = 0;
+  const money = v => (v && v.amount != null && v.divisor) ? (Number(v.amount) / Number(v.divisor)) : 0;
+  for (let i = 0; i < 25; i++) {
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('etsy_' + r.status + '_' + JSON.stringify(j).slice(0, 120));
+    const results = j.results || [];
+    for (const rc of results) {
+      const ts = rc.created_timestamp || rc.create_timestamp || min;
+      const total = money(rc.grandtotal) || money(rc.total_price) || 0;
+      const sh = (rc.shipments || [])[0] || {};
+      const lines = (rc.transactions || []).map(t => ({
+        title: t.title || '',
+        variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
+        sku: t.sku || '', quantity: t.quantity, inCollection: null
+      }));
+      out.push({
+        name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(),
+        customer: rc.name || '', country: rc.country_iso || '',
+        total: r2(total), fee: 0, feeUnknown: true,
+        carrier: sh.carrier_name || '', tracking: sh.tracking_code || '', lines
+      });
+    }
+    if (results.length < 100) break; offset += 100;
+  }
+  return out;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -834,6 +958,79 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, version: VERSION, report });   // no snapshot yet -> live totals with the warning banner
     }
 
+    // ----- Revenue tab — "Money in": per-order income + fees + carrier + tracking, with the month totals -----
+    // Read only. The cost (H) per order is reused from the monthly compute; the income (E), fees (F), carrier
+    // and tracking come from our own richer Shopify/Etsy pull (which, unlike the cost side, KEEPS Collective
+    // sales — the money still came in). Shipping / cost of collection / customs are manual (next update), so the
+    // profit shown here (net = E − F − H) is BEFORE those.
+    if (action === 'revenue-month') {
+      const month = q.month || londonDate().slice(0, 7);
+      const [snaps, settings0, orders, rolls, supplies0, densMap0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE)
+      ]);
+      const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
+      const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+      const densMap = densMap0 || {};
+      const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+
+      const notes = [];
+      // cost side (H per order). computeMonthly drops Collective/dropship, so those simply get H = 0 here.
+      const pulledCost = await pullMonthOrders(month, variantByKey);
+      const internalSaved = (orders || []).filter(o => o && o.internal);
+      const allCostOrders = pulledCost.orders.concat(internalSaved);
+      for (const o of allCostOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
+      const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
+      const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
+
+      // revenue side (E, F, carrier, tracking) — own pull, keeps Collective
+      let shopOk = false, etsyOk = false, shopRev = [], etsyRev = [];
+      try { shopRev = await pullShopifyRevenue(month, notes); shopOk = true; }
+      catch (e) { notes.push('Shopify revenue pull failed: ' + (e && e.message || e)); }
+      try { etsyRev = await pullEtsyRevenue(month); etsyOk = true; }
+      catch (e) { notes.push('Etsy revenue pull: ' + (e && e.message || e)); }
+
+      const rows = [];
+      const pushRow = (o, platform) => {
+        const id = platform + '_' + o.name;
+        const E = r2(o.total), F = r2(o.fee || 0), H = r2(costById[id] || 0);
+        const net = r2(E - F - H);
+        const isCollective = (o.lines || []).length > 0 && (o.lines || []).every(l => l.inCollection === false);
+        rows.push({
+          id, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10),
+          customer: o.customer || '', country: o.country || '',
+          variant: revenueVariantText(o.lines), units: revenueUnits(o.lines, platform),
+          carrier: o.carrier || '', tracking: o.tracking || '',
+          invoiced: E, fee: F, feePct: E > 0 ? r2(F / E * 100) : 0, cost: H, net,
+          feeForeign: !!o.feeForeign, feeUnknown: !!o.feeUnknown, collective: isCollective
+        });
+      };
+      for (const o of shopRev) pushRow(o, 'shopify');
+      for (const o of etsyRev) pushRow(o, 'etsy');
+      rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderNo).localeCompare(String(b.orderNo)));
+
+      const n = rows.length;
+      const sum = k => r2(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0));
+      const totInvoiced = sum('invoiced'), totFees = sum('fee'), totCost = sum('cost'), totNet = sum('net');
+      const feesPctAvg = n ? r2(rows.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0;
+
+      const report = {
+        month, currency: settings.currency || '£',
+        rows,
+        totals: {
+          orders: n,
+          invoiced: totInvoiced, fees: totFees, cost: totCost,
+          shipping: 0, customs: 0,              // manual — next update
+          net: totNet,
+          profitPct: totInvoiced > 0 ? r2(totNet / totInvoiced * 100) : 0,
+          profitPerOrder: n ? r2(totNet / n) : 0,
+          feesPctAvg
+        },
+        pull: { shopOk, etsyOk },
+        notes: Array.from(new Set(notes.concat(['Shipping, cost of collection and customs are entered by hand (coming next) — the profit here is before those.'])))
+      };
+      return res.status(200).json({ ok: true, version: VERSION, report });
+    }
+
     // ----- Part C: save one order's ink density (used by Part D's real-ink apportioning) -----
     if (action === 'save-density') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
@@ -906,4 +1103,4 @@ module.exports = async (req, res) => {
 };
 
 // test-only handles (no effect on Vercel; used by local compute checks)
-module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder, migrateSupplies };
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder, migrateSupplies, sumShopifyFees, firstTracking, revenueUnits, revenueVariantText };
