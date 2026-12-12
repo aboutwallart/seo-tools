@@ -1,4 +1,4 @@
-// printer.js — v2.13 (12 Dec 2026)
+// printer.js — v2.14 (12 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -38,7 +38,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.13';
+const VERSION = '2.14';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1280,7 +1280,8 @@ module.exports = async (req, res) => {
       const txt = ((aj.content || []).map(c => c.text || '').join('')) || '';
       let matches = [];
       try { const jm = txt.match(/\{[\s\S]*\}/); const parsed = JSON.parse(jm ? jm[0] : txt); matches = Array.isArray(parsed.matches) ? parsed.matches : []; } catch (e) { matches = []; }
-      matches = matches.map(x => ({ orderNo: String(x.orderNo || '').trim(), cost: Number(x.cost) || 0 })).filter(x => x.orderNo && x.cost > 0);
+      const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0; // tolerate "£4.52", "4,52", spaces
+      matches = matches.map(x => ({ orderNo: String(x.orderNo || '').trim(), cost: toNum(x.cost) })).filter(x => x.orderNo && x.cost > 0);
       return res.status(200).json({ ok: true, version: VERSION, matches });
     }
 
