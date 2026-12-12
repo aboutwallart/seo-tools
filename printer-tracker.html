@@ -93,11 +93,17 @@
   .vtot{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
   details>summary{cursor:pointer;font-weight:700}
   @media(max-width:640px){ .stat{flex:1 1 40%} }
+  .neg{color:#dc2626;font-weight:700}
+  .rin{width:72px;text-align:right;padding:3px 5px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums}
+  .rin.txt{width:110px;text-align:left}
+  .rin.dt{width:120px}
+  .shared{display:inline-block;margin-left:4px;color:var(--blue);font-size:11px;font-weight:700;cursor:help}
+  .refpill{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fee2e2;color:#dc2626;margin-left:6px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.13</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.14</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -198,7 +204,7 @@
           <div class="field"><label>&nbsp;</label><button id="runRevenue" class="primary">Run report</button></div>
           <span id="revenueMsg" class="small muted"></span>
         </div>
-        <p class="small muted" style="margin-top:2px">Live sales for the month from Shopify + Etsy. Shipping, cost of collection and customs are entered by hand (coming next) — so profit here is before those.</p>
+        <p class="small muted" style="margin-top:2px">Live sales for the month from Shopify + Etsy. Fill in shipping, cost of collection, customs, dispatch date and sold-by-supplier by hand — they save on their own. Profit updates as you type.</p>
         <div id="revenueTotals" class="row" style="margin-top:14px"></div>
         <div id="revenueBody"></div>
       </div>
@@ -318,8 +324,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.11';
-const PAGE_VERSION = '2.13';
+const MIN_BACKEND = '2.12';
+const PAGE_VERSION = '2.14';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -696,68 +702,176 @@ async function runRevenue(){
   let r; try{ r=await api('revenue-month',{qs:'&month='+m}); }catch(e){ r=null; }
   $('#revenueMsg').textContent='';
   if(!r||!r.ok||!r.report){ $('#revenueMsg').textContent='Could not run.'; return; }
-  const rep=r.report; const t=rep.totals||{};
+  const rep=r.report;
+  const cur=rep.currency||S.currency||'£';
+  const fmt=x=>cur+(Number(x)||0).toFixed(2);
   const pct=x=>(Number(x)||0).toFixed(1)+'%';
-  const tot=$('#revenueTotals'); tot.innerHTML='';
-  const statv=(v,l)=>{ const d=el('div',{className:'stat'}); d.append(el('b',{textContent:v})); d.append(el('span',{textContent:l})); return d; };
-  tot.append(statv(String(t.orders||0),'Orders'));
-  tot.append(statv(money(t.invoiced),'Total invoiced'));
-  tot.append(statv(money(t.fees),'Total fees'));
-  tot.append(statv(pct(t.feesPctAvg),'Fees %'));
-  tot.append(statv(money(t.cost),'Product cost'));
-  tot.append(statv(money(t.net),'Profit (before shipping)'));
-  tot.append(statv(pct(t.profitPct),'Avg profit %'));
-  tot.append(statv(money(t.profitPerOrder),'Avg profit / order'));
+  const flag=cc=>(cc&&cc.length===2)?cc.toUpperCase().replace(/./g,c=>String.fromCodePoint(127397+c.charCodeAt(0))):'';
+  const rows=(rep.rows||[]).map(o=>Object.assign({},o));
 
+  const tot=$('#revenueTotals');
   const body=$('#revenueBody'); body.innerHTML='';
+
+  // ----- pull warnings -----
   const pull=rep.pull||{};
   if(pull.shopOk===false||pull.etsyOk===false){
-    const w=el('div',{className:'banner warn',style:'margin-top:12px'});
+    const w=el('div',{className:'banner warn'});
     if(pull.shopOk===false) w.append(el('div',{className:'small',textContent:'⚠ Shopify sales could not be pulled — totals are incomplete (see Notes).'}));
     if(pull.etsyOk===false) w.append(el('div',{className:'small',textContent:'⚠ Etsy sales could not be pulled — totals are incomplete (see Notes).'}));
     body.append(w);
   }
 
-  body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
-  const rows=(rep.rows||[]).slice();
-  const orderCell=o=>{ const kids=[document.createTextNode(o.orderNo||'(no #)')];
-    if(o.platform&&o.platform!=='manual') kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:o.platform}));
-    if(o.collective) kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:'Collective'}));
-    return el('td',{},kids); };
-  const feeCell=o=>{ const td=el('td',{className:'num'}); td.append(document.createTextNode(money(o.fee)));
-    if(o.feeForeign) td.append(el('div',{className:'muted',style:'font-size:11px',textContent:'(foreign cur.)'}));
-    if(o.feeUnknown) td.append(el('div',{className:'muted',style:'font-size:11px',textContent:'(n/a)'}));
-    return td; };
-  const cols=[
-    {label:'Order',kind:'str',sort:o=>o.orderNo||'',cell:orderCell},
-    {label:'Date',kind:'str',sort:o=>o.date||'',cell:o=>el('td',{textContent:o.date||''})},
-    {label:'Customer',kind:'str',sort:o=>o.customer||'',cell:o=>el('td',{textContent:o.customer||''})},
-    {label:'Variant',kind:'str',sort:o=>o.variant||'',cell:o=>el('td',{className:'small',style:'max-width:220px',textContent:o.variant||''})},
-    {label:'Units',kind:'num',sort:o=>o.units,cell:o=>el('td',{className:'num',textContent:String(o.units||0)})},
-    {label:'Country',kind:'str',sort:o=>o.country||'',cell:o=>el('td',{textContent:o.country||''})},
-    {label:'Carrier',kind:'str',sort:o=>o.carrier||'',cell:o=>el('td',{textContent:o.carrier||''})},
-    {label:'Tracking',kind:'str',sort:o=>o.tracking||'',cell:o=>el('td',{className:'small',textContent:o.tracking||''})},
-    {label:'Invoiced',kind:'num',sort:o=>o.invoiced,cell:o=>el('td',{className:'num',textContent:money(o.invoiced)})},
-    {label:'Fees',kind:'num',sort:o=>o.fee,cell:feeCell},
-    {label:'Fee %',kind:'num',sort:o=>o.feePct,cell:o=>el('td',{className:'num',textContent:pct(o.feePct)})},
-    {label:'Product cost',kind:'num',sort:o=>o.cost,cell:o=>el('td',{className:'num',textContent:money(o.cost)})},
-    {label:'Profit*',kind:'num',sort:o=>o.net,cell:o=>el('td',{className:'num',textContent:money(o.net)})}
-  ];
-  let sortCol=-1,sortDir=1;
-  const ot=el('table'); const thead=el('thead'); const htr=el('tr');
-  cols.forEach((c,i)=>{ const th=el('th',{textContent:c.label,className:(c.kind==='num'?'num':''),style:'cursor:pointer;user-select:none'}); th.title='Click to sort'; th.onclick=()=>{ if(sortCol===i) sortDir=-sortDir; else {sortCol=i;sortDir=1;} drawBody(); updateHeads(); }; htr.append(th); });
-  thead.append(htr); ot.append(thead);
-  const ob=el('tbody'); ot.append(ob);
-  function updateHeads(){ [...htr.children].forEach((th,i)=>{ th.textContent=(i===sortCol)?cols[i].label+(sortDir>0?' ▲':' ▼'):cols[i].label; }); }
-  function drawBody(){
-    ob.innerHTML='';
-    let rr=rows.slice();
-    if(sortCol>=0){ const c=cols[sortCol]; rr.sort((a,b)=>{ let x=c.sort(a),y=c.sort(b); if(c.kind==='num') return ((Number(x)||0)-(Number(y)||0))*sortDir; x=String(x||'').toLowerCase(); y=String(y||'').toLowerCase(); return (x<y?-1:x>y?1:0)*sortDir; }); }
-    if(!rr.length){ ob.append(el('tr',{},el('td',{colSpan:cols.length,className:'muted',textContent:'No sales this month.'}))); return; }
-    rr.forEach(o=>{ const tr=el('tr'); cols.forEach(c=>tr.append(c.cell(o))); ob.append(tr); });
+  // ----- recompute + totals -----
+  function recompute(o){
+    o.profit=(Number(o.invoiced)||0)-(Number(o.fee)||0)-(Number(o.cost)||0)-(Number(o.shipping)||0)-(Number(o.collection)||0)-(Number(o.customs)||0);
+    o.feePct=(Number(o.invoiced)>0)?((Number(o.fee)||0)/Number(o.invoiced)*100):0;
   }
-  drawBody(); body.append(ot);
-  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'*Profit = invoiced − fees − product cost. Shipping, cost of collection and customs are not included yet (manual — next update).'}));
+  rows.forEach(recompute);
+  function recalcTotals(){
+    const sum=k=>rows.reduce((a,o)=>a+(Number(o[k])||0),0);
+    const n=rows.length;
+    const invoiced=sum('invoiced'), fees=sum('fee'), cost=sum('cost'), shipping=sum('shipping'), customs=sum('customs'), profit=sum('profit');
+    const feesPctAvg=n?rows.reduce((a,o)=>a+(Number(o.feePct)||0),0)/n:0;
+    const profitPct=invoiced>0?profit/invoiced*100:0;
+    const profitPerOrder=n?profit/n:0;
+    tot.innerHTML='';
+    const statv=(v,l,neg)=>{ const d=el('div',{className:'stat'}); const b=el('b',{textContent:v}); if(neg) b.classList.add('neg'); d.append(b); d.append(el('span',{textContent:l})); return d; };
+    tot.append(statv(String(n),'Orders'));
+    tot.append(statv(fmt(invoiced),'Total invoiced'));
+    tot.append(statv(fmt(fees),'Total fees'));
+    tot.append(statv(pct(feesPctAvg),'Fees %'));
+    tot.append(statv(fmt(cost),'Total product cost'));
+    tot.append(statv(fmt(shipping),'Total shipping'));
+    tot.append(statv(fmt(customs),'Total customs'));
+    tot.append(statv(fmt(profit),'Total profit',profit<=0));
+    tot.append(statv(pct(profitPct),'Avg profit %',profitPct<=0));
+    tot.append(statv(fmt(profitPerOrder),'Avg profit / order',profitPerOrder<=0));
+  }
+
+  // ----- save helpers -----
+  const saveField=(o,field,value)=>api('save-revenue-field',{body:{id:o.id,field,value}}).catch(()=>{});
+  const manualPayload=o=>({ id:o.id, orderNo:o.orderNo||'', platform:'manual', date:o.date||'', customer:o.customer||'', country:o.country||'', variant:o.variant||'', units:Number(o.units)||0, carrier:o.carrier||'', tracking:o.tracking||'', invoiced:Number(o.invoiced)||0, fee:Number(o.fee)||0, cost:Number(o.cost)||0, shipping:Number(o.shipping)||0, collection:Number(o.collection)||0, customs:Number(o.customs)||0, dispatch:o.dispatch||'', soldBy:o.soldBy||'', refunded:!!o.refunded });
+  const mtimer={};
+  const saveManual=o=>{ clearTimeout(mtimer[o.id]); mtimer[o.id]=setTimeout(()=>api('save-revenue-row',{body:{month:m,row:manualPayload(o)}}).catch(()=>{}),600); };
+
+  // ----- shipping-screenshot banner (Shopify labels with no cost yet) -----
+  const shipHost=el('div'); body.append(shipHost);
+  function renderShipBanner(){
+    shipHost.innerHTML='';
+    const need=rows.filter(o=>o.needsShip&&!(Number(o.shipping)>0));
+    if(!need.length) return;
+    const b=el('div',{className:'banner info'});
+    b.append(el('div',{textContent:'📸 '+need.length+' Shopify order(s) have a bought label but no shipping cost yet.'}));
+    b.append(el('div',{className:'small',style:'font-weight:400;margin-top:4px',textContent:'Open Shopify → Shipping labels, take a screenshot that shows Order # and Cost, and drop it here. I\'ll read the costs and fill them in. Anything left blank was bought elsewhere — type it by hand.'}));
+    const fin=el('input',{type:'file',accept:'image/*',style:'margin-top:8px'});
+    const msg=el('span',{className:'small',style:'margin-left:8px'});
+    fin.onchange=()=>{ const f=fin.files&&fin.files[0]; if(!f) return; msg.textContent='Reading…';
+      const rd=new FileReader();
+      rd.onload=async()=>{
+        let rr; try{ rr=await api('revenue-shipping-ocr',{body:{image:rd.result}}); }catch(e){ rr=null; }
+        if(!rr||!rr.ok){ msg.textContent='Could not read the screenshot.'; return; }
+        const matches=rr.matches||[]; let applied=0;
+        for(const mm of matches){
+          const key=String(mm.orderNo||'').replace(/^#/,'').trim();
+          const o=rows.find(x=>x.platform==='shopify'&&String(x.orderNo||'').replace(/^#/,'').trim()===key);
+          if(o){ o.shipping=Number(mm.cost)||0; recompute(o); applied++; await saveField(o,'shipping',o.shipping); }
+        }
+        msg.textContent='Filled '+applied+' of '+matches.length+' read.';
+        drawTable(); recalcTotals(); renderShipBanner();
+      };
+      rd.readAsDataURL(f);
+    };
+    b.append(fin); b.append(msg); shipHost.append(b);
+  }
+
+  // ----- table -----
+  body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
+  const addBtn=el('button',{className:'tiny',textContent:'+ Add a manual sale',style:'margin-bottom:8px'});
+  body.append(addBtn);
+  const tbl=el('table'); const thead=el('thead'); const htr=el('tr');
+  const numHeads=['Units','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Profit'];
+  ['Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Sold by supplier','Profit',''].forEach(h=>htr.append(el('th',{textContent:h,className:(numHeads.indexOf(h)>=0?'num':'')})));
+  thead.append(htr); tbl.append(thead);
+  const tb=el('tbody'); tbl.append(tb); body.append(tbl);
+
+  // an editable numeric cell
+  function numCell(o,key,editable){
+    const td=el('td',{className:'num'});
+    if(!editable){ td.textContent=fmt(o[key]); if((Number(o[key])||0)<=0) td.classList.add('neg'); return td; }
+    const inp=el('input',{className:'rin',type:'number',step:'0.01'}); inp.value=(o[key]!=null&&o[key]!=='')?o[key]:'';
+    const mark=()=>{ if((Number(inp.value)||0)<=0) inp.classList.add('neg'); else inp.classList.remove('neg'); };
+    mark();
+    inp.oninput=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; mark(); recompute(o); o._profit.textContent=fmt(o.profit); o._profit.classList.toggle('neg',(Number(o.profit)||0)<=0); o._feePct.textContent=pct(o.feePct); recalcTotals(); };
+    inp.onchange=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else saveField(o,(key==='fee'?'feeManual':key),o[key]); };
+    td.append(inp); return td;
+  }
+  function textCell(o,key,cls){
+    const td=el('td');
+    const inp=el('input',{className:'rin '+(cls||'txt'),type:(cls==='dt'?'date':'text')}); inp.value=o[key]||'';
+    inp.onchange=()=>{ o[key]=inp.value; if(o.manual) saveManual(o); else saveField(o,key,o[key]); };
+    td.append(inp); return td;
+  }
+  function roCell(txt,cls){ return el('td',{className:cls||'',textContent:txt||''}); }
+
+  function rowTR(o){
+    const tr=el('tr'); const man=!!o.manual;
+    // Order
+    if(man){ const td=el('td'); const inp=el('input',{className:'rin txt',type:'text'}); inp.value=o.orderNo||''; inp.placeholder='#'; inp.onchange=()=>{o.orderNo=inp.value; saveManual(o);}; td.append(inp); td.append(el('span',{className:'pill manual',style:'margin-left:6px',textContent:'manual'})); tr.append(td); }
+    else { const kids=[document.createTextNode(o.orderNo||'(no #)')];
+      if(o.platform) kids.push(el('span',{className:'pill '+o.platform,style:'margin-left:6px',textContent:o.platform}));
+      if(o.collective) kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:'Collective'}));
+      if(o.refunded) kids.push(el('span',{className:'refpill',textContent:'REFUND'}));
+      tr.append(el('td',{},kids)); }
+    // Date
+    tr.append(man?textCell(o,'date','dt'):roCell(o.date,''));
+    // Customer
+    tr.append(man?textCell(o,'customer','txt'):roCell(o.customer,''));
+    // Variant
+    tr.append(man?textCell(o,'variant','txt'):el('td',{className:'small',style:'max-width:220px',textContent:o.variant||''}));
+    // Units
+    if(man){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1'}); inp.value=o.units||''; inp.onchange=()=>{o.units=Number(inp.value)||0; saveManual(o);}; td.append(inp); tr.append(td); }
+    else tr.append(el('td',{className:'num',textContent:String(o.units||0)}));
+    // Country (flag + letters)
+    if(man) tr.append(textCell(o,'country','txt'));
+    else tr.append(roCell((flag(o.country)?flag(o.country)+' ':'')+(o.country||''),''));
+    // Carrier
+    tr.append(man?textCell(o,'carrier','txt'):roCell(o.carrier,''));
+    // Tracking (+ shared marker)
+    { const td=man?textCell(o,'tracking','txt'):el('td',{className:'small',textContent:o.tracking||''});
+      if(o.trackingShared) td.append(el('span',{className:'shared',title:'Shared label — shipping counted once',textContent:'🔗'}));
+      tr.append(td); }
+    // Invoiced
+    tr.append(numCell(o,'invoiced',man));
+    // Fees (editable when not auto, or manual)
+    tr.append(numCell(o,'fee',man||!o.feeAuto));
+    // Fee %
+    o._feePct=el('td',{className:'num',textContent:pct(o.feePct)}); tr.append(o._feePct);
+    // Product cost
+    tr.append(numCell(o,'cost',man));
+    // Shipping / Collection / Customs (editable for all)
+    tr.append(numCell(o,'shipping',true));
+    tr.append(numCell(o,'collection',true));
+    tr.append(numCell(o,'customs',true));
+    // Dispatch date (editable for all)
+    tr.append(textCell(o,'dispatch','dt'));
+    // Sold by supplier (editable for all)
+    tr.append(textCell(o,'soldBy','txt'));
+    // Profit
+    o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
+    // Delete (manual only)
+    { const td=el('td'); if(man){ const d=el('button',{className:'tiny danger',textContent:'×',title:'Delete this row'}); d.onclick=async()=>{ await api('delete-revenue-row',{body:{month:m,id:o.id}}).catch(()=>{}); const i=rows.indexOf(o); if(i>=0) rows.splice(i,1); drawTable(); recalcTotals(); renderShipBanner(); }; td.append(d); } tr.append(td); }
+    return tr;
+  }
+  function drawTable(){
+    tb.innerHTML='';
+    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:19,className:'muted',textContent:'No sales this month.'}))); return; }
+    rows.forEach(o=>tb.append(rowTR(o)));
+  }
+
+  addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, cost:0, shipping:0, collection:0, customs:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
+
+  drawTable(); recalcTotals(); renderShipBanner();
+  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = invoiced − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red.'}));
   if((rep.notes||[]).length){ const nn=el('div',{className:'banner info',style:'margin-top:14px'}); nn.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>nn.append(el('div',{className:'small',textContent:'• '+x}))); body.append(nn); }
 }
 
