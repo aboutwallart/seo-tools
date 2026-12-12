@@ -13,7 +13,7 @@
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  .wrap{max-width:1760px;margin:0 auto;padding:18px 12px 80px}
+  .wrap{max-width:1980px;margin:0 auto;padding:16px 8px 80px}
   h1{font-size:22px;margin:0;display:flex;align-items:center;gap:10px}
   h2{font-size:16px;margin:0 0 12px}
   h3{font-size:14px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -100,14 +100,15 @@
   .shared{display:inline-block;margin-left:4px;color:var(--blue);font-size:11px;font-weight:700;cursor:help}
   .refpill{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fee2e2;color:#dc2626;margin-left:6px}
   /* Money-in table: compact + sticky header so every column fits with no side-scroll */
-  #rsub-in .card{overflow:visible}
+  #rsub-in .card{overflow:visible;padding:12px 10px}
   #revenueBody table{font-size:12px}
   #revenueBody th,#revenueBody td{padding:4px 6px}
-  #revenueBody .rin{width:54px;padding:2px 4px;font-size:11px}
-  #revenueBody .rin.txt{width:86px}
-  #revenueBody .rin.dt{width:118px}
+  #revenueBody .rin{width:52px;padding:2px 4px;font-size:11px}
+  #revenueBody .rin.txt{width:84px}
+  #revenueBody .rin.dt{width:116px}
   #revenueBody thead th{position:sticky;top:0;z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line);cursor:pointer;user-select:none;white-space:nowrap}
-  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;white-space:normal;max-width:118px;overflow-wrap:anywhere;line-height:1.25}
+  #revenueBody td.flagc img{vertical-align:middle;border:1px solid var(--line);border-radius:2px;margin-right:5px}
   .pill.paypal{background:#e6effd;color:#1d4ed8}
   .pill.frozen{background:#eef0f2;color:var(--muted)}
   .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
@@ -116,7 +117,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.15</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.16</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -337,8 +338,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.13';
-const PAGE_VERSION = '2.15';
+const MIN_BACKEND = '2.14';
+const PAGE_VERSION = '2.16';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -730,7 +731,7 @@ async function runRevenue(){
   const cur=rep.currency||S.currency||'£';
   const fmt=x=>cur+(Number(x)||0).toFixed(2);
   const pct=x=>(Number(x)||0).toFixed(1)+'%';
-  const flag=cc=>(cc&&cc.length===2)?cc.toUpperCase().replace(/./g,c=>String.fromCodePoint(127397+c.charCodeAt(0))):'';
+  const flag=cc=>{ if(!(cc&&cc.length===2)) return null; const img=el('img',{alt:cc,width:24,height:18,loading:'lazy'}); img.src='https://flagcdn.com/24x18/'+cc.toLowerCase()+'.png'; img.onerror=()=>{img.style.display='none';}; return img; };
   const rows=(rep.rows||[]).map(o=>Object.assign({},o));
 
   const tot=$('#revenueTotals');
@@ -794,7 +795,16 @@ async function runRevenue(){
   const saveManual=o=>{ clearTimeout(mtimer[o.id]); mtimer[o.id]=setTimeout(()=>api('save-revenue-row',{body:{month:m,row:manualPayload(o)}}).catch(()=>{}),600); };
 
   // ----- shipping-screenshot banner (Shopify labels with no cost yet) -----
+  // shrink the screenshot in the browser (big images blow the upload limit) and read it to a JPEG data URL
+  function shrinkImage(file){
+    return new Promise(resolve=>{
+      const rd=new FileReader();
+      rd.onload=()=>{ const img=new Image(); img.onload=()=>{ const max=1600; let w=img.width,h=img.height; if(w>max){ h=Math.round(h*max/w); w=max; } const c=document.createElement('canvas'); c.width=w; c.height=h; try{ c.getContext('2d').drawImage(img,0,0,w,h); resolve(c.toDataURL('image/jpeg',0.85)); }catch(e){ resolve(rd.result); } }; img.onerror=()=>resolve(rd.result); img.src=rd.result; };
+      rd.onerror=()=>resolve(''); rd.readAsDataURL(file);
+    });
+  }
   const shipHost=el('div'); body.append(shipHost);
+  const ocrOut=el('div',{className:'small',style:'margin:4px 0 2px'}); body.append(ocrOut); // persistent result (survives banner re-draws)
   function renderShipBanner(){
     shipHost.innerHTML='';
     if(!canEdit) return;
@@ -804,24 +814,27 @@ async function runRevenue(){
     b.append(el('div',{textContent:'📸 '+need.length+' Shopify order(s) have a bought label but no shipping cost yet.'}));
     b.append(el('div',{className:'small',style:'font-weight:400;margin-top:4px',textContent:'Open Shopify → Shipping labels, take a screenshot that shows Order # and Cost, and drop it here. I\'ll read the costs and fill them in. Anything left blank was bought elsewhere — type it by hand.'}));
     const fin=el('input',{type:'file',accept:'image/*',style:'margin-top:8px'});
-    const msg=el('span',{className:'small',style:'margin-left:8px'});
-    fin.onchange=()=>{ const f=fin.files&&fin.files[0]; if(!f) return; msg.textContent='Reading…';
-      const rd=new FileReader();
-      rd.onload=async()=>{
-        let rr; try{ rr=await api('revenue-shipping-ocr',{body:{image:rd.result}}); }catch(e){ rr=null; }
-        if(!rr||!rr.ok){ msg.textContent='Could not read the screenshot.'; return; }
-        const matches=rr.matches||[]; let applied=0;
-        for(const mm of matches){
-          const key=String(mm.orderNo||'').replace(/^#/,'').trim();
-          const o=rows.find(x=>x.platform==='shopify'&&String(x.orderNo||'').replace(/^#/,'').trim()===key);
-          if(o){ o.shipping=Number(mm.cost)||0; recompute(o); applied++; await saveField(o,'shipping',o.shipping); }
-        }
-        msg.textContent='Filled '+applied+' of '+matches.length+' read.';
-        drawTable(); recalcTotals(); renderShipBanner();
-      };
-      rd.readAsDataURL(f);
+    fin.onchange=async()=>{ const f=fin.files&&fin.files[0]; if(!f) return;
+      ocrOut.innerHTML=''; ocrOut.append(el('span',{textContent:'Reading…'}));
+      const dataUrl=await shrinkImage(f);
+      if(!dataUrl){ ocrOut.innerHTML=''; ocrOut.append(el('span',{className:'neg',textContent:'Could not read the file.'})); return; }
+      let rr; try{ rr=await api('revenue-shipping-ocr',{body:{image:dataUrl}}); }catch(e){ rr={ok:false,error:String(e&&e.message||e)}; }
+      if(!rr||!rr.ok){ ocrOut.innerHTML=''; ocrOut.append(el('span',{className:'neg',textContent:'Could not read the screenshot'+(rr&&rr.error?(' — '+rr.error):'')+'.'})); return; }
+      const matches=rr.matches||[]; let applied=0; const filled=[], unmatched=[];
+      for(const mm of matches){
+        const key=String(mm.orderNo||'').replace(/^#/,'').trim();
+        const o=rows.find(x=>x.platform==='shopify'&&String(x.orderNo||'').replace(/^#/,'').trim()===key);
+        if(o){ o.shipping=Number(mm.cost)||0; recompute(o); applied++; filled.push('#'+key+' '+fmt(mm.cost)); await saveField(o,'shipping',o.shipping); }
+        else unmatched.push('#'+key+' '+fmt(mm.cost));
+      }
+      drawTable(); recalcTotals(); renderShipBanner();
+      ocrOut.innerHTML='';
+      ocrOut.append(el('div',{style:'font-weight:600',textContent:'Read '+matches.length+' label cost(s) — filled '+applied+'.'}));
+      if(filled.length) ocrOut.append(el('div',{className:'muted',textContent:'Filled: '+filled.join(', ')}));
+      if(unmatched.length) ocrOut.append(el('div',{className:'muted',textContent:'Read but not in this month here (type by hand if needed): '+unmatched.join(', ')}));
+      if(!matches.length) ocrOut.append(el('div',{className:'muted',textContent:'The reader found no Order # + Cost pairs — try a clearer/wider screenshot of those two columns.'}));
     };
-    b.append(fin); b.append(msg); shipHost.append(b);
+    b.append(fin); shipHost.append(b);
   }
 
   // ----- table -----
@@ -881,9 +894,9 @@ async function runRevenue(){
     // Units
     if(man&&ed){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1'}); inp.value=o.units||''; inp.onchange=()=>{o.units=Number(inp.value)||0; saveManual(o);}; td.append(inp); tr.append(td); }
     else tr.append(el('td',{className:'num',textContent:String(o.units||0)}));
-    // Country (flag + letters)
+    // Country (rectangular flag + letters)
     if(man&&ed) tr.append(textCell(o,'country','txt',true));
-    else tr.append(el('td',{textContent:(flag(o.country)?flag(o.country)+' ':'')+(o.country||'')}));
+    else { const td=el('td',{className:'flagc'}); const im=flag(o.country); if(im) td.append(im); td.append(document.createTextNode(o.country||'')); tr.append(td); }
     // Carrier
     tr.append(textCell(o,'carrier','txt',man&&ed));
     // Tracking (+ shared marker)
