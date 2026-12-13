@@ -93,6 +93,10 @@
   .vtot{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
   details>summary{cursor:pointer;font-weight:700}
   @media(max-width:640px){ .stat{flex:1 1 40%} }
+  #revenueTotals{flex-wrap:nowrap;gap:6px;align-items:stretch}
+  #revenueTotals .stat{min-width:0;flex:1 1 0;padding:8px 9px}
+  #revenueTotals .stat b{font-size:15px;white-space:nowrap}
+  #revenueTotals .stat span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .neg{color:#dc2626;font-weight:700}
   .rin{width:72px;text-align:right;padding:3px 5px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums}
   .rin.txt{width:110px;text-align:left}
@@ -103,7 +107,7 @@
   #rsub-in .card{overflow:visible;padding:12px 10px}
   #revenueBody table{font-size:11px}
   #revenueBody th,#revenueBody td{padding:3px 4px}
-  #revenueBody .rin{width:36px;min-width:0;padding:2px 3px;font-size:10px}
+  #revenueBody .rin{width:46px;min-width:0;padding:2px 3px;font-size:10px}
   #revenueBody .rin.txt{width:68px}
   #revenueBody .rin.dt{width:96px}
   #revenueBody td.platc{text-align:center;width:34px;padding-left:2px;padding-right:2px}
@@ -117,7 +121,9 @@
   #revenueBody td.paypalfee .rin{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8;font-weight:700}
   .ppflag{font-size:10px;font-weight:700;color:#1d4ed8;text-align:right;margin-top:2px}
   #revenueBody thead th{position:sticky;top:0;z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line);cursor:pointer;user-select:none;white-space:nowrap}
-  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;max-width:92px;overflow-wrap:anywhere;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;max-width:92px;vertical-align:middle}
+  .vclamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.2}
+  #revenueBody td.trk{max-width:118px;white-space:normal;overflow-wrap:anywhere;line-height:1.2;vertical-align:middle}
   #revenueBody td.flagc img{vertical-align:middle;border:1px solid var(--line);border-radius:2px;margin-right:5px}
   .pill.paypal{background:#e6effd;color:#1d4ed8}
   .pill.frozen{background:#eef0f2;color:var(--muted)}
@@ -129,7 +135,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.19</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.20</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -351,7 +357,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.16';
-const PAGE_VERSION = '2.19';
+const PAGE_VERSION = '2.20';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -928,7 +934,7 @@ async function runRevenue(){
     tr.append(textCell(o,'customer','txt',man&&ed));
     // Variant → short code (full option on hover)
     if(man&&ed) tr.append(textCell(o,'variant','txt',true));
-    else tr.append(el('td',{className:'vcode small',title:o.variant||'',textContent:(o.code||o.variant||'')}));
+    else tr.append(el('td',{className:'vcode small',title:o.variant||''},el('div',{className:'vclamp',textContent:(o.code||o.variant||'')})));
     // Units — from the Set tag; if a Shopify product had no tag (unitsManual), show an editable cell (0 in red) to type by hand
     if(man&&ed){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1'}); inp.value=o.units||''; inp.onchange=()=>{o.units=Number(inp.value)||0; saveManual(o);}; td.append(inp); tr.append(td); }
     else if(o.unitsManual&&ed){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1',title:'No Set tag on this product — type the units'}); inp.value=(o.units!=null&&o.units!=='')?o.units:''; const mk=()=>{ if((Number(inp.value)||0)<=0) inp.classList.add('neg'); else inp.classList.remove('neg'); }; mk(); inp.onchange=()=>{ o.units=inp.value===''?0:Number(inp.value)||0; mk(); saveField(o,'units',o.units); }; td.append(inp); tr.append(td); }
@@ -939,7 +945,7 @@ async function runRevenue(){
     // Carrier
     tr.append(textCell(o,'carrier','txt',man&&ed));
     // Tracking (+ shared marker)
-    { let td; if(man&&ed) td=textCell(o,'tracking','txt',true); else td=el('td',{className:'small',textContent:o.tracking||''});
+    { let td; if(man&&ed) td=textCell(o,'tracking','txt',true); else td=el('td',{className:'small trk',textContent:o.tracking||''});
       if(o.trackingShared) td.append(el('span',{className:'shared',title:'Shared label — shipping counted once',textContent:'🔗'}));
       tr.append(td); }
     // Invoiced
