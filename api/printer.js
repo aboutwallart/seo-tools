@@ -1,4 +1,4 @@
-// printer.js — v2.14 (12 Dec 2026)
+// printer.js — v2.15 (12 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -38,7 +38,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.14';
+const VERSION = '2.15';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -291,7 +291,12 @@ function mapOrderLine(l, platform) {
   else if (/\ba3\b/.test(tv)) size = 'a3';
   else if (/\ba4\b/.test(tv)) size = 'a4';
   const framed = /frame/.test(tv) && !/unframe/.test(tv);
-  let set = 1; const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1;
+  // Set size is the single source of truth: the product tag "Set of N" (1/2/3). Titles vary ("3 Wall Art Set",
+  // "Set of 3", …) so reading the title is unreliable — the tag is authoritative. Title regex is only a fallback.
+  let set = 1, tagHit = false;
+  const tags = (l.tags || []).map(t => String(t));
+  for (const tg of tags) { const mt = tg.match(/^\s*set of (\d+)\s*$/i); if (mt) { set = parseInt(mt[1]) || 1; tagHit = true; break; } }
+  if (!tagHit) { const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1; }
   const isCanvas = /canvas/.test(tv) || (platform === 'shopify' && /\bCW\b|CW\d|-CW/.test(SKU));
   let code = 'SP';
   if (isCanvas) code = 'CW';
@@ -337,8 +342,8 @@ async function pullShopifyMonth(monthKey, notes) {
   const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
   // RICH asks for customer name + country (needs read_customers scope). If the token lacks it,
   // Shopify denies the whole query, so we fall back to LEAN (orders + costs still pull).
-  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}")}}}}}}}}`;
-  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}")}}}}}}}}`;
+  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}") tags}}}}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}") tags}}}}}}}}`;
   let useQuery = RICH, warned = false;
   const out = []; let cursor = null, pages = 0;
   do {
@@ -358,7 +363,7 @@ async function pullShopifyMonth(monthKey, notes) {
     const conn = data.orders || {}; const edges = conn.edges || [];
     for (const e of edges) {
       const n = e.node;
-      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, vendor: x.node.vendor || '', inCollection: x.node.product ? !!x.node.product.inCollection : null })) });
+      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, vendor: x.node.vendor || '', inCollection: x.node.product ? !!x.node.product.inCollection : null, tags: (x.node.product && x.node.product.tags) || [] })) });
     }
     cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
   } while (cursor && pages < 60);
@@ -641,8 +646,8 @@ async function pullShopifyRevenue(monthKey, notes) {
   const start = `${monthKey}-01`;
   const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
-  const FIELDS = `name createdAt displayFinancialStatus currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}")}}}}`;
-  const RICH = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{customer{displayName} shippingAddress{countryCodeV2} ${FIELDS}}}}}`;
+  const FIELDS = `name createdAt displayFinancialStatus tags currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}")} variant{inventoryItem{unitCost{amount}}}}}}`;
+  const RICH = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{customer{displayName} shippingAddress{name countryCodeV2} ${FIELDS}}}}}`;
   const LEAN = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{${FIELDS}}}}}`;
   let useQuery = RICH, warned = false;
   const out = []; let cursor = null, pages = 0;
@@ -670,16 +675,35 @@ async function pullShopifyRevenue(monthKey, notes) {
       const netPay = Number(n.netPaymentSet && n.netPaymentSet.shopMoney && n.netPaymentSet.shopMoney.amount);
       const refunded = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) > 0;
       const tr = firstTracking(n.fulfillments);
-      const lines = ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, inCollection: x.node.product ? !!x.node.product.inCollection : null }));
+      const lines = ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, inCollection: x.node.product ? !!x.node.product.inCollection : null, unitCost: Number(x.node.variant && x.node.variant.inventoryItem && x.node.variant.inventoryItem.unitCost && x.node.variant.inventoryItem.unitCost.amount) || 0 }));
+      // Shopify Collective: the order is tagged "Shopify Collective" + one tag with the partner's name.
+      // Who the partner is depends on whose product it is (Discountable Products = our own, vendor About Wall Art):
+      //  • product IS ours  -> a RETAILER sold our product (we're the supplier). Pill "Retailer-<name>". Cost = our print engine.
+      //  • product NOT ours -> we RESOLD their product (they're the supplier). Pill "Supplier-<name>". Cost = unitCost + shipping.
+      const otags = (n.tags || []).map(t => String(t));
+      const isColl = otags.some(t => /^\s*shopify collective\s*$/i.test(t));
+      const partner = otags.find(t => !/^\s*shopify collective\s*$/i.test(t)) || '';
+      const hasLines = lines.length > 0;
+      const allOurs = hasLines && lines.every(l => l.inCollection === true);
+      const noneOurs = hasLines && lines.every(l => l.inCollection === false);
+      let retailer = '', supplier = '', resellerCost = null, resellerShip = null;
+      if (isColl && allOurs) { retailer = partner; }
+      else if (isColl && noneOurs) {
+        supplier = partner;
+        resellerCost = r2(lines.reduce((a, l) => a + (Number(l.unitCost) || 0) * (Math.max(1, Number(l.quantity) || 1)), 0));
+        resellerShip = r2(Number(n.totalShippingPriceSet && n.totalShippingPriceSet.shopMoney && n.totalShippingPriceSet.shopMoney.amount) || 0);
+      }
       out.push({
         name: n.name, createdAt: n.createdAt,
-        customer: (n.customer && n.customer.displayName) || '',
+        // Customer name is ALWAYS the shipping-address name (for Collective orders the account/billing name is the retailer, not the buyer).
+        customer: (n.shippingAddress && n.shippingAddress.name) || (n.customer && n.customer.displayName) || '',
         country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '',
         // Money kept = received − refunded. For a normal order it's the full total; for a full refund it's 0.
         netPayment: isNaN(netPay) ? (Number(sm.amount) || 0) : netPay,
         refunded,
         fee: feeInfo.fee, feeAuto: hasFees, feeForeign: feeInfo.foreign,
         gateway, paypal,
+        retailer, supplier, resellerCost, resellerShip,
         carrier: tr.carrier, tracking: tr.tracking, lines
       });
     }
@@ -761,7 +785,11 @@ async function computeRevenueMonth(month) {
       carrier: o.carrier || '', tracking: o.tracking || '',
       invoiced: r2(o.netPayment || 0), fee: r2(o.fee || 0), feeAuto: !!o.feeAuto,
       gateway: o.gateway || '', paypal: !!o.paypal,
-      cost: r2(costById[id] || 0), refunded: !!o.refunded, collective: isCollective, manual: false
+      // Reseller Collective orders cost us unitCost + shipping (what the supplier charges), not our print cost.
+      cost: r2(o.resellerCost != null ? o.resellerCost : (costById[id] || 0)),
+      resellerShip: (o.resellerShip != null ? r2(o.resellerShip) : null),
+      retailer: o.retailer || '', supplier: o.supplier || '',
+      refunded: !!o.refunded, collective: isCollective, manual: false
     };
   };
   for (const o of shopRev) autoRows.push(buildAuto(o, 'shopify'));
@@ -789,7 +817,7 @@ async function computeRevenueMonth(month) {
     gateway: '', paypal: false,
     cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
     shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
-    dispatch: m.dispatch || '', soldBy: m.soldBy || ''
+    dispatch: m.dispatch || '', retailer: '', supplier: ''
   });
   const mrows = (manualRows[month] || []).map(normM);
 
@@ -799,11 +827,11 @@ async function computeRevenueMonth(month) {
   for (const r of all) {
     if (!r.manual) {
       const mf = fields[r.id] || {};
-      r.shipping = r2(Number(mf.shipping) || 0);
+      // Shipping: hand-typed value wins; otherwise use the reseller default (supplier's shipping charge) when present.
+      r.shipping = (mf.shipping != null && String(mf.shipping) !== '') ? r2(Number(mf.shipping) || 0) : r2(Number(r.resellerShip) || 0);
       r.collection = r2(Number(mf.collection) || 0);
       r.customs = r2(Number(mf.customs) || 0);
       r.dispatch = mf.dispatch || '';
-      r.soldBy = mf.soldBy || '';
       if (!r.feeAuto && mf.feeManual != null && mf.feeManual !== '') r.fee = r2(Number(mf.feeManual) || 0);
     }
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
