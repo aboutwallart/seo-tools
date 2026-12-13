@@ -1,4 +1,4 @@
-// printer.js — v2.15 (12 Dec 2026)
+// printer.js — v2.16 (13 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
@@ -38,7 +38,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.15';
+const VERSION = '2.16';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -291,12 +291,14 @@ function mapOrderLine(l, platform) {
   else if (/\ba3\b/.test(tv)) size = 'a3';
   else if (/\ba4\b/.test(tv)) size = 'a4';
   const framed = /frame/.test(tv) && !/unframe/.test(tv);
-  // Set size is the single source of truth: the product tag "Set of N" (1/2/3). Titles vary ("3 Wall Art Set",
-  // "Set of 3", …) so reading the title is unreliable — the tag is authoritative. Title regex is only a fallback.
+  // Set size: the product tag "Set of N" (1/2/3) is the single source of truth for Shopify. Titles vary
+  // ("3 Wall Art Set", "Set of 3", …) so the title is NOT used for Shopify — if a Shopify product has no
+  // Set tag, setFromTag stays false and the page lets the user type the units by hand (never a wrong guess).
+  // Etsy products have no Shopify tag, so for Etsy we still read the title.
   let set = 1, tagHit = false;
   const tags = (l.tags || []).map(t => String(t));
   for (const tg of tags) { const mt = tg.match(/^\s*set of (\d+)\s*$/i); if (mt) { set = parseInt(mt[1]) || 1; tagHit = true; break; } }
-  if (!tagHit) { const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1; }
+  if (!tagHit && platform === 'etsy') { const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1; }
   const isCanvas = /canvas/.test(tv) || (platform === 'shopify' && /\bCW\b|CW\d|-CW/.test(SKU));
   let code = 'SP';
   if (isCanvas) code = 'CW';
@@ -308,7 +310,7 @@ function mapOrderLine(l, platform) {
   else if (size === 'a3') key = 'a3_' + (framed ? 'framed' : 'unframed');
   else if (size === 'a2') key = 'a2_' + (framed ? 'framed' : 'unframed');
   else if (size === '20x30') key = '20x30_' + (framed ? 'framed' : 'unframed');
-  return { key, code, set, copies: Math.max(1, Number(l.quantity) || 1), isMount };
+  return { key, code, set, setFromTag: tagHit, copies: Math.max(1, Number(l.quantity) || 1), isMount };
 }
 
 function buildPulledOrder(o, platform, variantByKey, notes) {
@@ -605,14 +607,18 @@ function firstTracking(fulfillments) {
 // Total physical pieces in an order (a "set of 3" line = 3 pieces). Own prints map to a variant (copies×set);
 // anything else (Collective/dropship, unmappable) counts its quantity.
 function revenueUnits(lines, platform) {
-  let u = 0;
+  let u = 0, needsManual = false;
   for (const l of (lines || [])) {
     const mp = mapOrderLine(l, platform);
     if (mp.isMount) continue;
-    if (mp.key) u += mp.copies * Math.max(1, mp.set || 1);
-    else u += Math.max(1, Number(l.quantity) || 1);
+    if (mp.key) {
+      // Shopify own print with no "Set of N" tag -> we can't know the set size. Don't guess: flag it so the
+      // page shows an editable Units cell for a hand entry. (Etsy has no tags, so it's never flagged here.)
+      if (platform === 'shopify' && !mp.setFromTag) needsManual = true;
+      u += mp.copies * Math.max(1, mp.set || 1);
+    } else u += Math.max(1, Number(l.quantity) || 1);
   }
-  return u;
+  return { units: u, needsManual };
 }
 function revenueVariantText(lines) {
   return (lines || [])
@@ -646,7 +652,7 @@ async function pullShopifyRevenue(monthKey, notes) {
   const start = `${monthKey}-01`;
   const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
-  const FIELDS = `name createdAt displayFinancialStatus tags currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}")} variant{inventoryItem{unitCost{amount}}}}}}`;
+  const FIELDS = `name createdAt displayFinancialStatus tags currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} originalTotalDutiesSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}") tags} variant{inventoryItem{unitCost{amount}}}}}}`;
   const RICH = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{customer{displayName} shippingAddress{name countryCodeV2} ${FIELDS}}}}}`;
   const LEAN = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{${FIELDS}}}}}`;
   let useQuery = RICH, warned = false;
@@ -673,9 +679,12 @@ async function pullShopifyRevenue(monthKey, notes) {
       const gateway = saleTx.gateway || '';
       const paypal = /paypal/i.test(gateway);
       const netPay = Number(n.netPaymentSet && n.netPaymentSet.shopMoney && n.netPaymentSet.shopMoney.amount);
+      // "Money in" = only what actually reaches us. Shopify collects customs duties / import VAT and declares &
+      // pays them on our behalf, so they never enter our account — subtract them. (Fees stay in their own column.)
+      const duties = Number(n.originalTotalDutiesSet && n.originalTotalDutiesSet.shopMoney && n.originalTotalDutiesSet.shopMoney.amount) || 0;
       const refunded = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) > 0;
       const tr = firstTracking(n.fulfillments);
-      const lines = ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, inCollection: x.node.product ? !!x.node.product.inCollection : null, unitCost: Number(x.node.variant && x.node.variant.inventoryItem && x.node.variant.inventoryItem.unitCost && x.node.variant.inventoryItem.unitCost.amount) || 0 }));
+      const lines = ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, inCollection: x.node.product ? !!x.node.product.inCollection : null, tags: (x.node.product && x.node.product.tags) || [], unitCost: Number(x.node.variant && x.node.variant.inventoryItem && x.node.variant.inventoryItem.unitCost && x.node.variant.inventoryItem.unitCost.amount) || 0 }));
       // Shopify Collective: the order is tagged "Shopify Collective" + one tag with the partner's name.
       // Who the partner is depends on whose product it is (Discountable Products = our own, vendor About Wall Art):
       //  • product IS ours  -> a RETAILER sold our product (we're the supplier). Pill "Retailer-<name>". Cost = our print engine.
@@ -698,8 +707,8 @@ async function pullShopifyRevenue(monthKey, notes) {
         // Customer name is ALWAYS the shipping-address name (for Collective orders the account/billing name is the retailer, not the buyer).
         customer: (n.shippingAddress && n.shippingAddress.name) || (n.customer && n.customer.displayName) || '',
         country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '',
-        // Money kept = received − refunded. For a normal order it's the full total; for a full refund it's 0.
-        netPayment: isNaN(netPay) ? (Number(sm.amount) || 0) : netPay,
+        // Money kept = received − duties − refunded. For a normal order it's total minus duties; full refund -> 0.
+        netPayment: r2((isNaN(netPay) ? (Number(sm.amount) || 0) : netPay) - duties),
         refunded,
         fee: feeInfo.fee, feeAuto: hasFees, feeForeign: feeInfo.foreign,
         gateway, paypal,
@@ -778,10 +787,11 @@ async function computeRevenueMonth(month) {
   const buildAuto = (o, platform) => {
     const id = platform + '_' + o.name;
     const isCollective = (o.lines || []).length > 0 && (o.lines || []).every(l => l.inCollection === false);
+    const ru = revenueUnits(o.lines, platform);
     return {
       id, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10),
       customer: o.customer || '', country: o.country || '',
-      variant: revenueVariantText(o.lines), code: revenueCodeText(o.lines), units: revenueUnits(o.lines, platform),
+      variant: revenueVariantText(o.lines), code: revenueCodeText(o.lines), units: ru.units, unitsManual: ru.needsManual,
       carrier: o.carrier || '', tracking: o.tracking || '',
       invoiced: r2(o.netPayment || 0), fee: r2(o.fee || 0), feeAuto: !!o.feeAuto,
       gateway: o.gateway || '', paypal: !!o.paypal,
@@ -817,7 +827,7 @@ async function computeRevenueMonth(month) {
     gateway: '', paypal: false,
     cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
     shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
-    dispatch: m.dispatch || '', retailer: '', supplier: ''
+    dispatch: m.dispatch || '', retailer: '', supplier: '', unitsManual: false
   });
   const mrows = (manualRows[month] || []).map(normM);
 
@@ -833,6 +843,8 @@ async function computeRevenueMonth(month) {
       r.customs = r2(Number(mf.customs) || 0);
       r.dispatch = mf.dispatch || '';
       if (!r.feeAuto && mf.feeManual != null && mf.feeManual !== '') r.fee = r2(Number(mf.feeManual) || 0);
+      // Units typed by hand (only offered when a Shopify product had no Set tag) win over the computed value.
+      if (mf.units != null && String(mf.units) !== '') r.units = Number(mf.units) || 0;
     }
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
@@ -1232,10 +1244,10 @@ module.exports = async (req, res) => {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
       const id = String(body.id || ''); const field = String(body.field || '');
-      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual'];
+      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual', 'units'];
       if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
       if (allowed.indexOf(field) < 0) return res.status(400).json({ ok: false, error: 'bad_field' });
-      const numFields = ['shipping', 'collection', 'customs', 'feeManual'];
+      const numFields = ['shipping', 'collection', 'customs', 'feeManual', 'units'];
       const value = numFields.indexOf(field) >= 0 ? (body.value === '' || body.value == null ? '' : Number(body.value) || 0) : String(body.value || '');
       const next = await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
