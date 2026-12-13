@@ -103,7 +103,7 @@
   #rsub-in .card{overflow:visible;padding:12px 10px}
   #revenueBody table{font-size:11px}
   #revenueBody th,#revenueBody td{padding:3px 4px}
-  #revenueBody .rin{width:44px;padding:2px 3px;font-size:10px}
+  #revenueBody .rin{width:36px;min-width:0;padding:2px 3px;font-size:10px}
   #revenueBody .rin.txt{width:68px}
   #revenueBody .rin.dt{width:96px}
   #revenueBody td.platc{text-align:center;width:34px;padding-left:2px;padding-right:2px}
@@ -113,10 +113,11 @@
   .platico.manual{background:#eef0f2;color:var(--muted);font-weight:800;font-size:13px}
   .platico svg{display:block}
   #revenueBody td.dcell{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .dlink{cursor:pointer;white-space:nowrap;border-bottom:1px dotted var(--line)}
   #revenueBody td.paypalfee .rin{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8;font-weight:700}
   .ppflag{font-size:10px;font-weight:700;color:#1d4ed8;text-align:right;margin-top:2px}
   #revenueBody thead th{position:sticky;top:0;z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line);cursor:pointer;user-select:none;white-space:nowrap}
-  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;white-space:normal;max-width:90px;overflow-wrap:anywhere;line-height:1.25}
+  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;max-width:92px;overflow-wrap:anywhere;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #revenueBody td.flagc img{vertical-align:middle;border:1px solid var(--line);border-radius:2px;margin-right:5px}
   .pill.paypal{background:#e6effd;color:#1d4ed8}
   .pill.frozen{background:#eef0f2;color:var(--muted)}
@@ -128,7 +129,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.18</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.19</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -350,7 +351,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.16';
-const PAGE_VERSION = '2.18';
+const PAGE_VERSION = '2.19';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -789,12 +790,12 @@ async function runRevenue(){
     const statv=(v,l,neg)=>{ const d=el('div',{className:'stat'}); const b=el('b',{textContent:v}); if(neg) b.classList.add('neg'); d.append(b); d.append(el('span',{textContent:l})); return d; };
     tot.append(statv(String(n),'Orders'));
     tot.append(statv(fmt(invoiced),'Total Money in'));
+    tot.append(statv(fmt(profit),'Total profit',profit<=0));
     tot.append(statv(fmt(fees),'Total fees'));
     tot.append(statv(pct(feesPctAvg),'Fees %'));
     tot.append(statv(fmt(cost),'Total product cost'));
     tot.append(statv(fmt(shipping),'Total shipping'));
     tot.append(statv(fmt(customs),'Total customs'));
-    tot.append(statv(fmt(profit),'Total profit',profit<=0));
     tot.append(statv(pct(profitPct),'Avg profit %',profitPct<=0));
     tot.append(statv(fmt(profitPerOrder),'Avg profit / order',profitPerOrder<=0));
   }
@@ -852,8 +853,8 @@ async function runRevenue(){
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
   const addBtn=el('button',{className:'tiny',textContent:'+ Add a manual sale',style:'margin-bottom:8px'});
   if(canEdit) body.append(addBtn);
-  const heads=['','Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','PAID','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Profit',''];
-  const numHeads=['Units','PAID','Fees','Fee %','Product cost','Shipping','Collection','Customs','Profit'];
+  const heads=['','Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','PAID','Fees','Fee %','Cost','Ship','Coll','Cust','Disp','Profit',''];
+  const numHeads=['Units','PAID','Fees','Fee %','Cost','Ship','Coll','Cust','Profit'];
   const colMeta=[{key:'platform',num:false},{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'profit',num:true},null];
   let sortIdx=-1,sortDir=1;
   const getv=(o,k)=>typeof k==='function'?k(o):o[k];
@@ -893,6 +894,17 @@ async function runRevenue(){
     if(o.manual){ td.append(el('span',{className:'platico manual',textContent:'M'})); return td; }
     if(o.platform==='etsy'){ td.append(el('span',{className:'platico etsy',textContent:'E',title:'Etsy'})); return td; }
     const s=el('span',{className:'platico shopify',title:'Shopify'}); s.innerHTML=SHOPIFY_SVG; td.append(s); return td;
+  }
+  // Dispatch date: shown compact (DD-MM-YY) like the Date column; click to open the picker and change it.
+  function dispatchCell(o,ed){
+    const td=el('td',{className:'dcell'});
+    if(!ed){ td.textContent=fmtDate(o.dispatch); return td; }
+    const show=el('span',{className:'dlink',title:'Click to set the dispatch date'});
+    show.textContent=o.dispatch?fmtDate(o.dispatch):'+ set';
+    show.onclick=()=>{ const inp=el('input',{className:'rin dt',type:'date'}); inp.value=o.dispatch||''; td.innerHTML=''; td.append(inp); inp.focus(); if(inp.showPicker){ try{inp.showPicker();}catch(e){} }
+      let done=false; const commit=()=>{ if(done) return; done=true; o.dispatch=inp.value; if(o.manual) saveManual(o); else saveField(o,'dispatch',o.dispatch); show.textContent=o.dispatch?fmtDate(o.dispatch):'+ set'; td.innerHTML=''; td.append(show); };
+      inp.onchange=commit; inp.onblur=commit; };
+    td.append(show); return td;
   }
   function rowTR(o){
     const tr=el('tr'); const man=!!o.manual; const ed=canEdit;
@@ -944,8 +956,8 @@ async function runRevenue(){
     tr.append(numCell(o,'shipping',ed));
     tr.append(numCell(o,'collection',ed));
     tr.append(numCell(o,'customs',ed));
-    // Dispatch date
-    tr.append(textCell(o,'dispatch','dt',ed));
+    // Dispatch date (compact like Date; click to edit)
+    tr.append(dispatchCell(o,ed));
     // Profit
     o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
     // Delete (manual + editable only)
