@@ -111,13 +111,15 @@
   #revenueBody td.flagc img{vertical-align:middle;border:1px solid var(--line);border-radius:2px;margin-right:5px}
   .pill.paypal{background:#e6effd;color:#1d4ed8}
   .pill.frozen{background:#eef0f2;color:var(--muted)}
+  .pill.retailer{background:#eef2ff;color:#4338ca}
+  .pill.supplier{background:#fef9c3;color:#854d0e}
   .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
   .banner.frozen{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.16</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.17</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -218,7 +220,7 @@
           <div class="field"><label>&nbsp;</label><button id="runRevenue" class="primary">Run report</button></div>
           <span id="revenueMsg" class="small muted"></span>
         </div>
-        <p class="small muted" style="margin-top:2px">Live sales for the month from Shopify + Etsy. Fill in shipping, cost of collection, customs, dispatch date and sold-by-supplier by hand — they save on their own. Profit updates as you type.</p>
+        <p class="small muted" style="margin-top:2px">Live sales for the month from Shopify + Etsy. Fill in shipping, cost of collection, customs and dispatch date by hand — they save on their own. Profit updates as you type.</p>
         <div id="revenueTotals" class="row" style="margin-top:14px"></div>
         <div id="revenueBody"></div>
       </div>
@@ -338,8 +340,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.14';
-const PAGE_VERSION = '2.16';
+const MIN_BACKEND = '2.15';
+const PAGE_VERSION = '2.17';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -841,9 +843,9 @@ async function runRevenue(){
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
   const addBtn=el('button',{className:'tiny',textContent:'+ Add a manual sale',style:'margin-bottom:8px'});
   if(canEdit) body.append(addBtn);
-  const heads=['Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Sold by supplier','Profit',''];
+  const heads=['Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Profit',''];
   const numHeads=['Units','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Profit'];
-  const colMeta=[{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'soldBy',num:false},{key:'profit',num:true},null];
+  const colMeta=[{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'profit',num:true},null];
   let sortIdx=-1,sortDir=1;
   const getv=(o,k)=>typeof k==='function'?k(o):o[k];
   function sortRows(){ if(sortIdx<0) return; const c=colMeta[sortIdx]; if(!c) return; rows.sort((a,b)=>{ let x=getv(a,c.key),y=getv(b,c.key); if(c.num) return ((Number(x)||0)-(Number(y)||0))*sortDir; x=String(x||'').toLowerCase(); y=String(y||'').toLowerCase(); return (x<y?-1:x>y?1:0)*sortDir; }); }
@@ -881,6 +883,8 @@ async function runRevenue(){
       if(o.paypal) kids.push(el('span',{className:'pill paypal',style:'margin-left:6px',textContent:'PayPal'}));
       else if(o.gateway&&o.gateway!=='shopify_payments'&&o.platform==='shopify') kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:o.gateway}));
       if(o.collective) kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:'Collective'}));
+      if(o.retailer) kids.push(el('span',{className:'pill retailer',style:'margin-left:6px',textContent:'Retailer-'+o.retailer}));
+      if(o.supplier) kids.push(el('span',{className:'pill supplier',style:'margin-left:6px',textContent:'Supplier-'+o.supplier}));
       if(o.refunded) kids.push(el('span',{className:'refpill',textContent:'REFUND'}));
       if(o.refundChanged) kids.push(el('span',{className:'refchg',title:'A new refund updated this row',textContent:'refund updated'}));
       tr.append(el('td',{},kids)); }
@@ -917,8 +921,6 @@ async function runRevenue(){
     tr.append(numCell(o,'customs',ed));
     // Dispatch date
     tr.append(textCell(o,'dispatch','dt',ed));
-    // Sold by supplier
-    tr.append(textCell(o,'soldBy','txt',ed));
     // Profit
     o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
     // Delete (manual + editable only)
@@ -928,7 +930,7 @@ async function runRevenue(){
   function drawTable(){
     sortRows();
     tb.innerHTML='';
-    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:19,className:'muted',textContent:'No sales this month.'}))); return; }
+    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:18,className:'muted',textContent:'No sales this month.'}))); return; }
     rows.forEach(o=>tb.append(rowTR(o)));
   }
 
