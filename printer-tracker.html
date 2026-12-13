@@ -101,13 +101,22 @@
   .refpill{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fee2e2;color:#dc2626;margin-left:6px}
   /* Money-in table: compact + sticky header so every column fits with no side-scroll */
   #rsub-in .card{overflow:visible;padding:12px 10px}
-  #revenueBody table{font-size:12px}
-  #revenueBody th,#revenueBody td{padding:4px 6px}
-  #revenueBody .rin{width:52px;padding:2px 4px;font-size:11px}
-  #revenueBody .rin.txt{width:84px}
-  #revenueBody .rin.dt{width:116px}
+  #revenueBody table{font-size:11px}
+  #revenueBody th,#revenueBody td{padding:3px 4px}
+  #revenueBody .rin{width:44px;padding:2px 3px;font-size:10px}
+  #revenueBody .rin.txt{width:68px}
+  #revenueBody .rin.dt{width:96px}
+  #revenueBody td.platc{text-align:center;width:34px;padding-left:2px;padding-right:2px}
+  .platico{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;line-height:1}
+  .platico.shopify{background:var(--accent-soft)}
+  .platico.etsy{background:#f1641e;color:#fff;font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:15px}
+  .platico.manual{background:#eef0f2;color:var(--muted);font-weight:800;font-size:13px}
+  .platico svg{display:block}
+  #revenueBody td.dcell{white-space:nowrap;font-variant-numeric:tabular-nums}
+  #revenueBody td.paypalfee .rin{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8;font-weight:700}
+  .ppflag{font-size:10px;font-weight:700;color:#1d4ed8;text-align:right;margin-top:2px}
   #revenueBody thead th{position:sticky;top:0;z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line);cursor:pointer;user-select:none;white-space:nowrap}
-  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;white-space:normal;max-width:118px;overflow-wrap:anywhere;line-height:1.25}
+  #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;white-space:normal;max-width:90px;overflow-wrap:anywhere;line-height:1.25}
   #revenueBody td.flagc img{vertical-align:middle;border:1px solid var(--line);border-radius:2px;margin-right:5px}
   .pill.paypal{background:#e6effd;color:#1d4ed8}
   .pill.frozen{background:#eef0f2;color:var(--muted)}
@@ -119,7 +128,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.17</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.18</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -340,8 +349,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.15';
-const PAGE_VERSION = '2.17';
+const MIN_BACKEND = '2.16';
+const PAGE_VERSION = '2.18';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -779,7 +788,7 @@ async function runRevenue(){
     tot.innerHTML='';
     const statv=(v,l,neg)=>{ const d=el('div',{className:'stat'}); const b=el('b',{textContent:v}); if(neg) b.classList.add('neg'); d.append(b); d.append(el('span',{textContent:l})); return d; };
     tot.append(statv(String(n),'Orders'));
-    tot.append(statv(fmt(invoiced),'Total invoiced'));
+    tot.append(statv(fmt(invoiced),'Total Money in'));
     tot.append(statv(fmt(fees),'Total fees'));
     tot.append(statv(pct(feesPctAvg),'Fees %'));
     tot.append(statv(fmt(cost),'Total product cost'));
@@ -843,9 +852,9 @@ async function runRevenue(){
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
   const addBtn=el('button',{className:'tiny',textContent:'+ Add a manual sale',style:'margin-bottom:8px'});
   if(canEdit) body.append(addBtn);
-  const heads=['Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Profit',''];
-  const numHeads=['Units','Invoiced','Fees','Fee %','Product cost','Shipping','Collection','Customs','Profit'];
-  const colMeta=[{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'profit',num:true},null];
+  const heads=['','Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','PAID','Fees','Fee %','Product cost','Shipping','Collection','Customs','Dispatch','Profit',''];
+  const numHeads=['Units','PAID','Fees','Fee %','Product cost','Shipping','Collection','Customs','Profit'];
+  const colMeta=[{key:'platform',num:false},{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'profit',num:true},null];
   let sortIdx=-1,sortDir=1;
   const getv=(o,k)=>typeof k==='function'?k(o):o[k];
   function sortRows(){ if(sortIdx<0) return; const c=colMeta[sortIdx]; if(!c) return; rows.sort((a,b)=>{ let x=getv(a,c.key),y=getv(b,c.key); if(c.num) return ((Number(x)||0)-(Number(y)||0))*sortDir; x=String(x||'').toLowerCase(); y=String(y||'').toLowerCase(); return (x<y?-1:x>y?1:0)*sortDir; }); }
@@ -874,29 +883,43 @@ async function runRevenue(){
     td.append(inp); return td;
   }
 
+  // Platform logos (inline SVG — no external files, scalable). Shopify bag; Etsy uses a white "E" on the orange circle (CSS).
+  const SHOPIFY_SVG='<svg viewBox="0 0 48 48" width="16" height="16" aria-label="Shopify"><path fill="#95BF47" d="M33.3 10.3c-.2 0-3.3.2-3.3.2s-2.2-2.2-2.5-2.4c-.2-.2-.6-.2-.8-.1-.1 0-.5.2-1.2.4-.7-2-1.9-3.8-4-3.8h-.2c-.6-.8-1.4-1.1-2-1.1-5 0-7.4 6.3-8.2 9.5-2 .6-3.4 1-3.5 1.1-1.1.3-1.1.4-1.3 1.4C5.9 16 2 40 2 40l22 4.1 12-2.6S33.5 10.5 33.3 10.3zM24.2 8.1c-1.1.3-2.3.7-3.5 1.1 0-1.7-.2-4-.9-5.4 1.9.2 3.3 2.4 4.4 4.3zm-5.5-3.9c.8 1.4 1 3.4 1 4.9l-4.4 1.4c.9-3.3 2.5-4.9 3.4-5.9v-.4zm-1.3-1.2c.3 0 .6.1.9.3-1.1.5-2.3 1.9-2.8 4.6l-3.5 1.1c.9-3.1 2.9-6.1 5.4-6.1z"/><path fill="#5E8E3E" d="M33.3 10.5c-.2 0-3.3.2-3.3.2s-2.2-2.2-2.5-2.4c-.1-.1-.2-.1-.3-.2L24 44.1l12-2.6S33.5 10.7 33.3 10.5z"/><path fill="#fff" d="M26.5 18.5l-1.5 4.4s-1.3-.7-2.9-.7c-2.3 0-2.5 1.5-2.5 1.8 0 1.9 5.1 2.7 5.1 7.3 0 3.6-2.3 6-5.4 6-3.7 0-5.6-2.3-5.6-2.3l1-3.3s2 1.7 3.6 1.7c1.1 0 1.5-.8 1.5-1.4 0-2.5-4.2-2.6-4.2-6.9 0-3.5 2.5-6.9 7.6-6.9 2 0 2.9.6 2.9.6z"/></svg>';
+  // ISO date -> DD-MM-YY (01-12-26), one line
+  function fmtDate(iso){ const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/); return m?(m[3]+'-'+m[2]+'-'+m[1].slice(2)):(iso||''); }
+  // Platform icon cell (first column): circle with the Shopify / Etsy logo, or "M" for a hand-added row.
+  function platCell(o){
+    const td=el('td',{className:'platc'});
+    if(o.manual){ td.append(el('span',{className:'platico manual',textContent:'M'})); return td; }
+    if(o.platform==='etsy'){ td.append(el('span',{className:'platico etsy',textContent:'E',title:'Etsy'})); return td; }
+    const s=el('span',{className:'platico shopify',title:'Shopify'}); s.innerHTML=SHOPIFY_SVG; td.append(s); return td;
+  }
   function rowTR(o){
     const tr=el('tr'); const man=!!o.manual; const ed=canEdit;
-    // Order (+ platform / PayPal / Collective / refund markers)
-    if(man&&ed){ const td=el('td'); const inp=el('input',{className:'rin txt',type:'text'}); inp.value=o.orderNo||''; inp.placeholder='#'; inp.onchange=()=>{o.orderNo=inp.value; saveManual(o);}; td.append(inp); td.append(el('span',{className:'pill manual',style:'margin-left:6px',textContent:'manual'})); tr.append(td); }
-    else { const kids=[document.createTextNode(o.orderNo||'(no #)')];
-      if(o.platform) kids.push(el('span',{className:'pill '+o.platform,style:'margin-left:6px',textContent:o.platform}));
-      if(o.paypal) kids.push(el('span',{className:'pill paypal',style:'margin-left:6px',textContent:'PayPal'}));
-      else if(o.gateway&&o.gateway!=='shopify_payments'&&o.platform==='shopify') kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:o.gateway}));
-      if(o.collective) kids.push(el('span',{className:'pill',style:'margin-left:6px',textContent:'Collective'}));
-      if(o.retailer) kids.push(el('span',{className:'pill retailer',style:'margin-left:6px',textContent:'Retailer-'+o.retailer}));
-      if(o.supplier) kids.push(el('span',{className:'pill supplier',style:'margin-left:6px',textContent:'Supplier-'+o.supplier}));
-      if(o.refunded) kids.push(el('span',{className:'refpill',textContent:'REFUND'}));
-      if(o.refundChanged) kids.push(el('span',{className:'refchg',title:'A new refund updated this row',textContent:'refund updated'}));
-      tr.append(el('td',{},kids)); }
-    // Date
-    tr.append(textCell(o,'date','dt',man&&ed));
+    // Platform icon (its own column, before the order number)
+    tr.append(platCell(o));
+    // Order number, with the Supplier / Retailer tag (and any refund marker) stacked below it
+    { const td=el('td'); const stack=el('div',{style:'display:flex;flex-direction:column;gap:4px;align-items:flex-start'});
+      if(man&&ed){ const inp=el('input',{className:'rin txt',type:'text'}); inp.value=o.orderNo||''; inp.placeholder='#'; inp.onchange=()=>{o.orderNo=inp.value; saveManual(o);}; stack.append(inp); }
+      else stack.append(el('span',{textContent:o.orderNo||'(no #)'}));
+      const pills=[];
+      if(o.retailer) pills.push(el('span',{className:'pill retailer',textContent:'Retailer-'+o.retailer}));
+      if(o.supplier) pills.push(el('span',{className:'pill supplier',textContent:'Supplier-'+o.supplier}));
+      if(o.refunded) pills.push(el('span',{className:'refpill',style:'margin-left:0',textContent:'REFUND'}));
+      if(o.refundChanged) pills.push(el('span',{className:'refchg',style:'margin-left:0',title:'A new refund updated this row',textContent:'refund updated'}));
+      if(pills.length){ const pr=el('div',{style:'display:flex;flex-wrap:wrap;gap:4px'}); pills.forEach(p=>pr.append(p)); stack.append(pr); }
+      td.append(stack); tr.append(td); }
+    // Date — shown as DD-MM-YY on one line; manual rows keep the date picker
+    if(man&&ed) tr.append(textCell(o,'date','dt',true));
+    else tr.append(el('td',{className:'dcell',textContent:fmtDate(o.date)}));
     // Customer
     tr.append(textCell(o,'customer','txt',man&&ed));
     // Variant → short code (full option on hover)
     if(man&&ed) tr.append(textCell(o,'variant','txt',true));
     else tr.append(el('td',{className:'vcode small',title:o.variant||'',textContent:(o.code||o.variant||'')}));
-    // Units
+    // Units — from the Set tag; if a Shopify product had no tag (unitsManual), show an editable cell (0 in red) to type by hand
     if(man&&ed){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1'}); inp.value=o.units||''; inp.onchange=()=>{o.units=Number(inp.value)||0; saveManual(o);}; td.append(inp); tr.append(td); }
+    else if(o.unitsManual&&ed){ const td=el('td',{className:'num'}); const inp=el('input',{className:'rin',type:'number',step:'1',title:'No Set tag on this product — type the units'}); inp.value=(o.units!=null&&o.units!=='')?o.units:''; const mk=()=>{ if((Number(inp.value)||0)<=0) inp.classList.add('neg'); else inp.classList.remove('neg'); }; mk(); inp.onchange=()=>{ o.units=inp.value===''?0:Number(inp.value)||0; mk(); saveField(o,'units',o.units); }; td.append(inp); tr.append(td); }
     else tr.append(el('td',{className:'num',textContent:String(o.units||0)}));
     // Country (rectangular flag + letters)
     if(man&&ed) tr.append(textCell(o,'country','txt',true));
@@ -909,8 +932,10 @@ async function runRevenue(){
       tr.append(td); }
     // Invoiced
     tr.append(numCell(o,'invoiced',man&&ed));
-    // Fees — editable for manual, non-auto fee, or PayPal; never when frozen
-    tr.append(numCell(o,'fee',ed&&(man||!o.feeAuto||o.paypal)));
+    // Fees — editable for manual, non-auto fee, or PayPal. PayPal fees aren't pulled: blue cell + "paypal" = type by hand.
+    { const feTd=numCell(o,'fee',ed&&(man||!o.feeAuto||o.paypal));
+      if(o.paypal&&!man){ feTd.classList.add('paypalfee'); feTd.append(el('div',{className:'ppflag',textContent:'paypal'})); }
+      tr.append(feTd); }
     // Fee %
     o._feePct=el('td',{className:'num',textContent:pct(o.feePct)}); tr.append(o._feePct);
     // Product cost
@@ -930,14 +955,14 @@ async function runRevenue(){
   function drawTable(){
     sortRows();
     tb.innerHTML='';
-    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:18,className:'muted',textContent:'No sales this month.'}))); return; }
+    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:19,className:'muted',textContent:'No sales this month.'}))); return; }
     rows.forEach(o=>tb.append(rowTR(o)));
   }
 
   addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', code:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, paypal:false, gateway:'', cost:0, shipping:0, collection:0, customs:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
 
   drawTable(); recalcTotals(); renderShipBanner();
-  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = invoiced − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red. Hover a code to see the full option.'}));
+  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = Paid − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red. Hover a code to see the full option.'}));
   if((rep.notes||[]).length){ const nn=el('div',{className:'banner info',style:'margin-top:14px'}); nn.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>nn.append(el('div',{className:'small',textContent:'• '+x}))); body.append(nn); }
   revLoaded=true; revLoadedMonth=m;
 }
