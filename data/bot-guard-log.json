@@ -1,5 +1,18 @@
 [
   {
+    "at": "2026-12-13T21:00:35.139Z",
+    "label": "2026-12-13 night",
+    "since": "2026-12-13T07:00:35.139Z",
+    "found": 0,
+    "isBurst": false,
+    "addedToWatch": 0,
+    "confirmedFromWatch": 0,
+    "released": 0,
+    "suppressed": 0,
+    "watchlist": 8,
+    "action": "watch-only"
+  },
+  {
     "at": "2026-12-13T09:00:18.297Z",
     "label": "2026-12-13 day",
     "segmentName": "Suspected bots 2026-12-13 day",
@@ -859,22 +872,6 @@
     "released": 0,
     "suppressed": 4,
     "watchlist": 54,
-    "action": "suppressed",
-    "errors": []
-  },
-  {
-    "at": "2026-11-13T21:00:35.428Z",
-    "label": "2026-11-13 night",
-    "segmentName": "Suspected bots 2026-11-13 night",
-    "segmentId": "UpDgLL",
-    "since": "2026-11-13T07:00:35.428Z",
-    "found": 4,
-    "isBurst": false,
-    "addedToWatch": 3,
-    "confirmedFromWatch": 5,
-    "released": 2,
-    "suppressed": 5,
-    "watchlist": 56,
     "action": "suppressed",
     "errors": []
   }
