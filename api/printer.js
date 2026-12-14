@@ -1,4 +1,4 @@
-// printer.js — v2.23 (14 Dec 2026)
+// printer.js — v2.24 (14 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
@@ -45,7 +45,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.23';
+const VERSION = '2.24';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -60,6 +60,7 @@ const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // o
 const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "light|medium|intense" } — Mae's per-order ink density
 const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] } }
 const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months:{ "<YYYY-MM>":{ rows:[...], closedAt } }, vinted:{ "<YYYY-MM>": number } }
+const RM_INVOICES_FILE = 'data/printer-rm-invoices.json'; // Royal Mail invoices read from Gmail: { invoices:{ "<invoiceNumber>":{ invoiceNumber, invoiceDate, month, totalDue, dockets, parsed, storedAt } } }
 const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
@@ -1149,6 +1150,19 @@ function parseRmInvoice(text) {
   return out;
 }
 
+const RM_MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+// Which month (YYYY-MM) does an invoice belong to? From its invoice date, else its first dated docket line.
+function rmInvoiceMonth(parsed) {
+  const d = String((parsed && parsed.invoiceDate) || '');
+  let m = d.match(/(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})/);
+  if (m) { const mo = RM_MONTHS[m[2].slice(0, 3).toLowerCase()]; if (mo) return m[3] + '-' + mo; }
+  m = d.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/); if (m) return m[3] + '-' + String(m[2]).padStart(2, '0');
+  m = d.match(/\b(\d{4})[\/\-](\d{1,2})[\/\-]\d{1,2}\b/); if (m) return m[1] + '-' + String(m[2]).padStart(2, '0');
+  const line = ((parsed && parsed.lines) || []).find(l => /\d{4}/.test(String(l.postingDate || '')));
+  if (line) { const pm = String(line.postingDate).match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/); if (pm) { const mo = RM_MONTHS[pm[2].slice(0, 3).toLowerCase()]; if (mo) return pm[3] + '-' + mo; } }
+  return null;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -1540,6 +1554,38 @@ module.exports = async (req, res) => {
       const parsed = parseRmInvoice(text);
       return res.status(200).json({ ok: true, version: VERSION, parsed });
     }
+    // POST ?action=rm-store-invoice  { text }  -> the Apps Script reads the weekly invoice PDF from Gmail, extracts its
+    //   text, and posts it here. We parse it and keep it, keyed by invoice number, so at month-end Mae only uploads the xls.
+    if (action === 'rm-store-invoice') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const text = String(body.text || '');
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing', hint: 'POST { text } — the invoice PDF text.' });
+      const parsed = parseRmInvoice(text);
+      if (!parsed.summary || !parsed.summary.shippingLines) return res.status(200).json({ ok: false, error: 'no_shipping_lines', hint: 'Could not find any docket lines in this PDF text.' });
+      const month = rmInvoiceMonth(parsed);
+      const key = String(parsed.invoiceNumber || ('inv-' + String(parsed.invoiceDate || '').replace(/\W+/g, '') + '-' + (parsed.summary.dockets[0] || 'x')));
+      let stored = null;
+      await ghUpdate(RM_INVOICES_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.invoices = cur.invoices || {};
+        stored = {
+          invoiceNumber: parsed.invoiceNumber || null, invoiceDate: parsed.invoiceDate || null, month: month || null,
+          totalDue: parsed.totalDue, shippingTotal: parsed.summary.shippingTotal, customsTotal: parsed.summary.customsTotal,
+          dockets: parsed.summary.dockets, parsed, storedAt: new Date().toISOString()
+        };
+        cur.invoices[key] = stored;
+        return cur;
+      }, `printer rm invoice ${key}`, { invoices: {} });
+      return res.status(200).json({ ok: true, version: VERSION, stored: { key, invoiceNumber: stored.invoiceNumber, month: stored.month, totalDue: stored.totalDue, dockets: stored.dockets.length } });
+    }
+    // GET ?action=rm-stored-invoices&month=YYYY-MM  -> list the invoices read from Gmail (for the month, plus a total count).
+    if (action === 'rm-stored-invoices') {
+      const month = String(q.month || '').slice(0, 7);
+      const store = await ghReadObj(RM_INVOICES_FILE) || {};
+      const all = Object.entries(store.invoices || {}).map(([key, v]) => ({ key, invoiceNumber: v.invoiceNumber, invoiceDate: v.invoiceDate, month: v.month, totalDue: v.totalDue, shippingTotal: v.shippingTotal, customsTotal: v.customsTotal, dockets: (v.dockets || []).length, storedAt: v.storedAt }));
+      const forMonth = month ? all.filter(x => x.month === month || !x.month) : all;
+      return res.status(200).json({ ok: true, version: VERSION, month: month || null, invoices: forMonth, total: all.length });
+    }
     // POST ?action=rm-ingest  { month, invoiceText, rows }
     //   invoiceText = text of the weekly Royal Mail invoice PDF (docket + cost + customs)
     //   rows        = the ManifestedOrdersReport xls rows the page parsed, each:
@@ -1555,12 +1601,20 @@ module.exports = async (req, res) => {
       const invoiceText = String(body.invoiceText || '');
       const rows = Array.isArray(body.rows) ? body.rows : [];
       if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
-      if (!invoiceText.trim()) return res.status(400).json({ ok: false, error: 'invoice_missing', hint: 'POST { month, invoiceText, rows }.' });
-      const parsed = parseRmInvoice(invoiceText);
 
-      // 1) invoice: total shipping cost per docket (a docket can have >1 service line — sum them)
+      // Invoice source: an uploaded PDF's text, OR the invoices already read from Gmail and stored for this month.
+      let invList = [];
+      if (invoiceText.trim()) {
+        invList = [parseRmInvoice(invoiceText)];
+      } else {
+        const store = await ghReadObj(RM_INVOICES_FILE) || {};
+        invList = Object.values(store.invoices || {}).filter(v => v && v.parsed && (v.month === month || !v.month)).map(v => v.parsed);
+        if (!invList.length) return res.status(200).json({ ok: true, version: VERSION, assignments: [], unmatchedDockets: [], unmatchedOrders: [], customs: { total: 0, lines: [] }, shippingTotal: 0, dockets: [], invoiceNumber: null, invoiceDate: null, totalDue: null, noInvoices: true });
+      }
+
+      // 1) invoice: total shipping cost per docket (a docket can have >1 service line — sum them), across all invoices
       const costByDocket = {};
-      for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.net) || 0)); }
+      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.net) || 0)); }
 
       // 2) xls: group order-rows by docket (Sales order number)
       const platformOf = ch => (/etsy/i.test(String(ch || '')) ? 'etsy' : 'shopify');
@@ -1605,15 +1659,20 @@ module.exports = async (req, res) => {
         }
       }
 
-      const customsLines = parsed.lines.filter(l => l.kind === 'customs').map(l => ({ desc: l.desc, net: r2(Number(l.net) || 0), senderRef: l.senderRef || '' }));
+      const customsLines = [];
+      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'customs') customsLines.push({ desc: l.desc, net: r2(Number(l.net) || 0), senderRef: l.senderRef || '' }); }
       const customsTotal = r2(customsLines.reduce((a, x) => a + x.net, 0));
 
       return res.status(200).json({
         ok: true, version: VERSION,
-        invoiceNumber: parsed.invoiceNumber, invoiceDate: parsed.invoiceDate, totalDue: parsed.totalDue,
+        invoiceNumber: invList.map(p => p.invoiceNumber).filter(Boolean).join(', ') || null,
+        invoiceDate: (invList[0] && invList[0].invoiceDate) || null,
+        totalDue: r2(invList.reduce((a, p) => a + (Number(p.totalDue) || 0), 0)),
+        invoiceCount: invList.length,
         assignments, unmatchedDockets, unmatchedOrders,
         customs: { total: customsTotal, lines: customsLines },
-        shippingTotal: parsed.summary.shippingTotal, dockets: parsed.summary.dockets
+        shippingTotal: r2(invList.reduce((a, p) => a + (Number(p.summary && p.summary.shippingTotal) || 0), 0)),
+        dockets: Array.from(new Set([].concat.apply([], invList.map(p => (p.summary && p.summary.dockets) || []))))
       });
     }
     // POST ?action=moneyout-add-row  { month, row }  -> upsert ONE Money-out row by id (race-safe).
