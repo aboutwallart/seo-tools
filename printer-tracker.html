@@ -145,6 +145,24 @@
   .yr-cell.neg{background:var(--danger-soft)} .yr-cell.neg .nt{color:var(--danger)}
   .yr-cell.open{background:#f1f3f5} .yr-cell.open .nt{color:var(--muted);font-weight:600}
   .yr-cell.cur{outline:2px solid var(--accent)}
+  .mo-top{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 14px}
+  .mo-card{flex:1 1 0;min-width:120px;background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  .mo-card b{font-size:20px;font-variant-numeric:tabular-nums;display:block}
+  .mo-card span{font-size:11px;color:var(--muted)}
+  .mo-card.review{background:#fff9db;border-color:#f3e3a0}
+  .mo-card.review b{color:#92730c}
+  .mo-row.hl{background:#fff9db}
+  .mo-amtwrap{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+  .mo-cur{color:var(--muted);font-weight:600}
+  .mo-amtwrap input{width:84px;text-align:right;min-width:0}
+  .mo-name input{min-width:150px;font-weight:700;text-align:left}
+  .mo-name{width:40%}
+  .mo-grp td{padding:14px 4px 0;border-bottom:none}
+  .mo-grp-in{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--line);padding:0 2px 5px}
+  .mo-grp-name{font-size:13px;font-weight:700;letter-spacing:.03em}
+  .mo-grp-sub{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .mo-hl{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:14px;padding:1px 7px;line-height:1.2;color:var(--muted)}
+  .mo-hl.on{background:#fff3bf;border-color:#f3e3a0;color:#92730c}
   #revenueBody td.dcell{white-space:nowrap;font-variant-numeric:tabular-nums}
   .dlink{cursor:pointer;white-space:nowrap;border-bottom:1px dotted var(--line)}
   #revenueBody td.paypalfee .rin{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8;font-weight:700}
@@ -164,7 +182,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.21</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.22</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -399,8 +417,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.17';
-const PAGE_VERSION = '2.21';
+const MIN_BACKEND = '2.18';
+const PAGE_VERSION = '2.22';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1276,29 +1294,48 @@ async function renderMoneyOut(month){
 function drawMoneyOut(){
   const st=moState; const body=$('#moBody'); body.innerHTML='';
   const fmt=x=>'£'+(Number(x)||0).toFixed(2);
-  const tbl=el('table',{className:'mo-table'}); const thead=el('thead'); const htr=el('tr');
-  ['Amount','Expense','Type','Info','P/B',''].forEach((h,i)=>{ const th=el('th',{textContent:h}); if(i===0) th.className='num'; htr.append(th); });
-  thead.append(htr); tbl.append(thead); const tb=el('tbody'); tbl.append(tb);
+  const isBiz=o=>o.pb!=='personal';
   function totals(){
     const sum=st.rows.reduce((a,x)=>a+(Number(x.amount)||0),0)+(Number(st.etsyListing)||0);
     const net=(Number(st.moneyInProfit)||0)-sum;
+    const review=st.rows.filter(x=>x.highlight).reduce((a,x)=>a+(Number(x.amount)||0),0);
     const to=$('#moTotalOut'); if(to) to.textContent=fmt(sum);
     const ne=$('#moNet'); if(ne){ ne.textContent=fmt(net); ne.className='mo-net '+(net>=0?'pos':'neg'); }
+    const rv=$('#moReview'); if(rv) rv.textContent=fmt(review);
+    const sb=$('#moSubBiz'); if(sb) sb.textContent=fmt(st.rows.filter(isBiz).reduce((a,x)=>a+(Number(x.amount)||0),0)+(Number(st.etsyListing)||0));
+    const sp=$('#moSubPers'); if(sp) sp.textContent=fmt(st.rows.filter(x=>!isBiz(x)).reduce((a,x)=>a+(Number(x.amount)||0),0));
+  }
+  // ---- top totals ----
+  const top=el('div',{className:'mo-top'});
+  const cOut=el('div',{className:'mo-card'}); cOut.append(el('b',{id:'moTotalOut'})); cOut.append(el('span',{textContent:'Total money out'})); top.append(cOut);
+  const cIn=el('div',{className:'mo-card'}); cIn.append(el('b',{textContent:fmt(st.moneyInProfit)})); cIn.append(el('span',{textContent:'Money in (profit)'})); top.append(cIn);
+  const cNet=el('div',{className:'mo-card'}); cNet.append(el('b',{id:'moNet',className:'mo-net'})); cNet.append(el('span',{textContent:'Net (in − out)'})); top.append(cNet);
+  const cRev=el('div',{className:'mo-card review'}); cRev.append(el('b',{id:'moReview'})); cRev.append(el('span',{textContent:'To review (yellow)'})); top.append(cRev);
+  body.append(top);
+  if(st.moneyInErr) body.append(el('p',{className:'small muted',style:'margin:2px 0 0',textContent:'Money-in profit could not be pulled live — run the Money in tab for an exact Net.'}));
+  // ---- table ----
+  const tbl=el('table',{className:'mo-table'}); const thead=el('thead'); const htr=el('tr');
+  [['Expense',''],['Amount','num'],['Info',''],['Type',''],['P/B',''],['',''],['','']].forEach(([h,cls])=>{ const th=el('th',{textContent:h}); if(cls) th.className=cls; htr.append(th); });
+  thead.append(htr); tbl.append(thead); const tb=el('tbody'); tbl.append(tb);
+  function groupHeader(label,color,subId){
+    const tr=el('tr',{className:'mo-grp'}); const td=el('td',{colSpan:7});
+    const w=el('div',{className:'mo-grp-in'}); w.style.borderBottomColor=color;
+    const nm=el('span',{className:'mo-grp-name',textContent:label}); nm.style.color=color;
+    w.append(nm); w.append(el('span',{id:subId,className:'mo-grp-sub'})); td.append(w); tr.append(td); return tr;
   }
   function rowTR(o){
-    const tr=el('tr');
-    const tdA=el('td',{className:'mo-amt num'});
+    const tr=el('tr',{className:'mo-row'+(o.highlight?' hl':'')});
+    // expense (left, bold)
+    const tdN=el('td',{className:'mo-name'}); const nm=el('input',{type:'text',className:'rin'}); nm.value=o.name||'';
+    nm.onchange=()=>{ o.name=nm.value; saveMoneyOut(); }; tdN.append(nm); tr.append(tdN);
+    // amount (£ outside)
+    const tdA=el('td',{className:'mo-amt num'}); const wrap=el('div',{className:'mo-amtwrap'}); wrap.append(el('span',{className:'mo-cur',textContent:'£'}));
     const amt=el('input',{type:'number',step:'0.01',className:'rin'}); amt.value=(o.amount!=null?o.amount:'');
     if(o.variablePending) amt.classList.add('pending');
     amt.oninput=()=>{ o.amount=amt.value===''?0:Number(amt.value)||0; totals(); };
     amt.onchange=()=>{ o.amount=amt.value===''?0:Number(amt.value)||0; if(o.type==='variable'&&o.variablePending){ o.variablePending=false; amt.classList.remove('pending'); } saveMoneyOut(); };
-    tdA.append(amt); tr.append(tdA);
-    const tdN=el('td',{className:'mo-name'}); const nm=el('input',{type:'text',className:'rin'}); nm.value=o.name||'';
-    nm.onchange=()=>{ o.name=nm.value; saveMoneyOut(); }; tdN.append(nm); tr.append(tdN);
-    const tdT=el('td',{className:'mo-type'}); const sel=el('select');
-    [['fixed','Recurring fixed'],['variable','Recurring variable'],['oneoff','One-off'],['installment','Installment'],['scheduled','Scheduled change']].forEach(([v,l])=>{ const op=el('option',{value:v,textContent:l}); if(o.type===v) op.selected=true; sel.append(op); });
-    sel.onchange=()=>{ o.type=sel.value; if(o.type==='variable'&&o.variablePending==null) o.variablePending=false; saveMoneyOut(); drawMoneyOut(); };
-    tdT.append(sel); tr.append(tdT);
+    wrap.append(amt); tdA.append(wrap); tr.append(tdA);
+    // info
     const tdI=el('td',{className:'mo-sub'});
     if(o.type==='installment'){
       if(o.lastMonth && o.cuotaTotal==null){ tdI.append(document.createTextNode('until ')); const mi=el('input',{type:'month',className:'rin'}); mi.value=o.lastMonth; mi.style.width='128px'; mi.onchange=()=>{ o.lastMonth=mi.value; saveMoneyOut(); }; tdI.append(mi); }
@@ -1307,34 +1344,44 @@ function drawMoneyOut(){
       tdI.append(document.createTextNode('→ £')); const sa=el('input',{type:'number',step:'0.01',className:'rin'}); sa.style.width='68px'; sa.value=o.switchAmount!=null?o.switchAmount:''; sa.onchange=()=>{ o.switchAmount=Number(sa.value)||0; saveMoneyOut(); }; tdI.append(sa); tdI.append(document.createTextNode(' from ')); const sm=el('input',{type:'month',className:'rin'}); sm.style.width='118px'; sm.value=o.switchMonth||''; sm.onchange=()=>{ o.switchMonth=sm.value; saveMoneyOut(); }; tdI.append(sm);
     } else if(o.type==='variable' && o.variablePending){ tdI.append(el('span',{className:'neg',textContent:'confirm £'})); }
     tr.append(tdI);
-    const tdP=el('td'); const pb=el('button',{className:'pbtoggle '+(o.pb==='personal'?'personal':'business'),textContent:(o.pb==='personal'?'Personal':'Business')});
-    pb.onclick=()=>{ o.pb=(o.pb==='personal'?'business':'personal'); pb.className='pbtoggle '+(o.pb==='personal'?'personal':'business'); pb.textContent=(o.pb==='personal'?'Personal':'Business'); saveMoneyOut(); };
+    // type
+    const tdT=el('td',{className:'mo-type'}); const sel=el('select');
+    [['fixed','Recurring fixed'],['variable','Recurring variable'],['oneoff','One-off'],['installment','Installment'],['scheduled','Scheduled change']].forEach(([v,l])=>{ const op=el('option',{value:v,textContent:l}); if(o.type===v) op.selected=true; sel.append(op); });
+    sel.onchange=()=>{ o.type=sel.value; if(o.type==='variable'&&o.variablePending==null) o.variablePending=false; saveMoneyOut(); drawMoneyOut(); };
+    tdT.append(sel); tr.append(tdT);
+    // P/B (also moves group)
+    const tdP=el('td'); const pb=el('button',{className:'pbtoggle '+(isBiz(o)?'business':'personal'),textContent:(isBiz(o)?'Business':'Personal'),title:'Switch Business / Personal'});
+    pb.onclick=()=>{ o.pb=(isBiz(o)?'personal':'business'); saveMoneyOut(); drawMoneyOut(); };
     tdP.append(pb); tr.append(tdP);
+    // highlighter
+    const tdH=el('td'); const hb=el('button',{className:'mo-hl'+(o.highlight?' on':''),textContent:(o.highlight?'▣':'▢'),title:'Mark yellow — remember to update or drop it next month'});
+    hb.onclick=()=>{ o.highlight=!o.highlight; saveMoneyOut(); drawMoneyOut(); };
+    tdH.append(hb); tr.append(tdH);
+    // remove
     const tdX=el('td'); const x=el('button',{className:'mo-x',textContent:'✕',title:'Remove from this month'});
     x.onclick=()=>{ st.rows=st.rows.filter(z=>z!==o); saveMoneyOut(); drawMoneyOut(); };
     tdX.append(x); tr.append(tdX);
     return tr;
   }
-  st.rows.forEach(o=>tb.append(rowTR(o)));
-  const atr=el('tr',{className:'mo-auto'});
-  atr.append(el('td',{className:'mo-amt num',innerHTML:'<span class="amt">'+fmt(st.etsyListing)+'</span>'}));
-  const an=el('td'); const eb=el('span',{className:'platico etsy',textContent:'E'}); eb.style.cssText='width:20px;height:20px;font-size:12px;vertical-align:middle;margin-right:6px;display:inline-flex'; an.append(eb); an.append(document.createTextNode('Etsy listing fees')); atr.append(an);
-  atr.append(el('td',{className:'mo-sub',textContent:'auto'}));
-  atr.append(el('td',{className:'mo-sub',textContent:st.etsyErr?'(could not read Etsy — reconnect)':'from Etsy ledger'}));
-  const ap=el('td'); const apb=el('span',{className:'pbtoggle business',textContent:'Business'}); apb.style.cursor='default'; ap.append(apb); atr.append(ap);
-  atr.append(el('td',{textContent:''}));
-  tb.append(atr);
+  function autoRow(){
+    const atr=el('tr',{className:'mo-auto'});
+    const tdN=el('td'); const eb=el('span',{className:'platico etsy',textContent:'E'}); eb.style.cssText='width:20px;height:20px;font-size:12px;vertical-align:middle;margin-right:6px;display:inline-flex'; tdN.append(eb); tdN.append(document.createTextNode('Etsy listing fees')); atr.append(tdN);
+    const tdA=el('td',{className:'mo-amt num'}); const w=el('div',{className:'mo-amtwrap'}); w.append(el('span',{className:'mo-cur',textContent:'£'})); w.append(el('span',{className:'amt',textContent:(Number(st.etsyListing)||0).toFixed(2)})); tdA.append(w); atr.append(tdA);
+    atr.append(el('td',{className:'mo-sub',textContent:st.etsyErr?'(could not read Etsy)':'from Etsy ledger'}));
+    atr.append(el('td',{className:'mo-sub',textContent:'auto'}));
+    atr.append(el('td',{textContent:''})); atr.append(el('td',{textContent:''})); atr.append(el('td',{textContent:''}));
+    return atr;
+  }
+  tb.append(groupHeader('Business','var(--accent)','moSubBiz'));
+  st.rows.filter(isBiz).forEach(o=>tb.append(rowTR(o)));
+  tb.append(autoRow());
+  tb.append(groupHeader('Personal','#7c3aed','moSubPers'));
+  st.rows.filter(o=>!isBiz(o)).forEach(o=>tb.append(rowTR(o)));
   body.append(tbl);
   const add=el('button',{className:'ghost tiny',textContent:'+ Add expense',style:'margin-top:10px'});
   add.onclick=()=>{ st.rows.push({ id:'mo'+Math.random().toString(36).slice(2,8), name:'New expense', amount:0, pb:'business', type:'fixed' }); saveMoneyOut(); drawMoneyOut(); };
   body.append(add);
-  const foot=el('div',{style:'margin-top:16px;display:flex;flex-wrap:wrap;gap:16px;align-items:center'});
-  const t1=el('div',{className:'stat'}); t1.append(el('b',{id:'moTotalOut'})); t1.append(el('span',{textContent:'Total Money out'})); foot.append(t1);
-  const t2=el('div',{className:'stat'}); t2.append(el('b',{textContent:fmt(st.moneyInProfit)})); t2.append(el('span',{textContent:'Total Money in (profit)'})); foot.append(t2);
-  const t3=el('div',{className:'stat'}); const nb=el('b',{id:'moNet',className:'mo-net'}); t3.append(nb); t3.append(el('span',{textContent:'Net (in − out)'})); foot.append(t3);
-  body.append(foot);
-  if(st.moneyInErr){ body.append(el('p',{className:'small muted',style:'margin-top:6px',textContent:'Note: Money-in profit could not be pulled live, so Net may be off until the Money-in tab is run.'})); }
-  const closeWrap=el('div',{style:'margin-top:14px'});
+  const closeWrap=el('div',{style:'margin-top:16px'});
   if(st.closedAt) closeWrap.append(el('span',{className:'pill frozen',textContent:'Closed '+String(st.closedAt).slice(0,10)}));
   const cb=el('button',{className:'tiny',textContent:(st.closedAt?'🔒 Re-close (update Vinted)':'🔒 Close this month'),style:'margin-left:8px'});
   cb.onclick=async()=>{
