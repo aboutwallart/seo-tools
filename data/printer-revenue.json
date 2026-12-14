@@ -63,5 +63,29 @@
       "dispatch": "2026-12-14"
     }
   },
-  "manualRows": {}
+  "manualRows": {
+    "2026-12": [
+      {
+        "id": "mrow_mxncax79",
+        "orderNo": "",
+        "platform": "manual",
+        "date": "2026-12-14",
+        "customer": "",
+        "country": "",
+        "variant": "",
+        "units": 0,
+        "carrier": "",
+        "tracking": "",
+        "invoiced": 0,
+        "fee": 0,
+        "cost": 0,
+        "shipping": 0,
+        "collection": 0,
+        "customs": 0,
+        "dispatch": "",
+        "soldBy": "",
+        "refunded": false
+      }
+    ]
+  }
 }
