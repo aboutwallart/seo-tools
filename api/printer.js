@@ -1,4 +1,4 @@
-// printer.js — v2.17 (14 Dec 2026)
+// printer.js — v2.18 (14 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
@@ -45,7 +45,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.17';
+const VERSION = '2.18';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1440,6 +1440,34 @@ module.exports = async (req, res) => {
         etsyListingFees: r2(etsyListing), etsyErr, moneyInProfit, moneyInErr, vinted
       });
     }
+    // GET ?action=rm-test  -> probe the Royal Mail Click & Drop API and show what it returns (read-only diagnostic).
+    if (action === 'rm-test') {
+      const key = process.env.ROYALMAIL_API_KEY || '';
+      if (!key) return res.status(200).json({ ok: false, error: 'no_key', hint: 'Set ROYALMAIL_API_KEY in Vercel env vars.' });
+      const base = 'https://api.parcel.royalmail.com/api/v1';
+      const url = base + '/orders';
+      const attempts = [
+        { auth: key, label: 'raw-key' },
+        { auth: 'Bearer ' + key, label: 'bearer' },
+      ];
+      const results = [];
+      for (const a of attempts) {
+        try {
+          const r = await fetch(url, { headers: { 'Authorization': a.auth, 'Accept': 'application/json' } });
+          const text = await r.text();
+          let json = null; try { json = JSON.parse(text); } catch (e) {}
+          const out = { label: a.label, status: r.status };
+          if (json) {
+            const list = Array.isArray(json) ? json : (Array.isArray(json.orders) ? json.orders : null);
+            if (list) { out.count = list.length; out.firstOrderKeys = list[0] ? Object.keys(list[0]) : []; out.firstOrder = list[0] || null; }
+            else { out.body = json; }
+          } else { out.bodyText = text.slice(0, 1200); }
+          results.push(out);
+          if (r.status >= 200 && r.status < 300) break; // stop at first auth style that works
+        } catch (e) { results.push({ label: a.label, fetchError: String((e && e.message) || e) }); }
+      }
+      return res.status(200).json({ ok: true, version: VERSION, endpoint: url, results });
+    }
     // POST ?action=moneyout-save  { month, rows }  -> save the month's Mae-managed rows (auto rows are dropped).
     if (action === 'moneyout-save') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
@@ -1451,6 +1479,7 @@ module.exports = async (req, res) => {
         if (o.type === 'variable') o.variablePending = !!r.variablePending;
         if (o.type === 'installment') { if (r.cuotaTotal != null && r.cuotaTotal !== '') { o.cuotaNow = Number(r.cuotaNow) || 0; o.cuotaTotal = Number(r.cuotaTotal) || 0; } if (r.lastMonth) o.lastMonth = String(r.lastMonth).slice(0, 7); }
         if (o.type === 'scheduled') { if (r.switchMonth) o.switchMonth = String(r.switchMonth).slice(0, 7); if (r.switchAmount != null && r.switchAmount !== '') o.switchAmount = r2(Number(r.switchAmount) || 0); }
+        if (r.highlight) o.highlight = true;
         return o;
       });
       await ghUpdate(MONEYOUT_FILE, cur => {
