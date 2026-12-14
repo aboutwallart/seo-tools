@@ -205,6 +205,67 @@
         }
       },
       "storedAt": "2026-12-14T18:21:48.355Z"
+    },
+    "9077277938": {
+      "invoiceNumber": "9077277938",
+      "invoiceDate": "16 Nov 2026 Page",
+      "month": "2026-11",
+      "totalDue": 96.74,
+      "shippingTotal": 96.74,
+      "customsTotal": 0,
+      "dockets": [
+        "5155516534"
+      ],
+      "parsed": {
+        "invoiceNumber": "9077277938",
+        "invoiceDate": "16 Nov 2026 Page",
+        "totalDue": 96.74,
+        "lines": [
+          {
+            "docket": "5155516534",
+            "postingDate": "09 Nov 2026",
+            "kind": "shipping",
+            "service": "Intl Bus Prcls Tracked DDP",
+            "net": 44.56,
+            "vat": "Z",
+            "unitCost": 39.65,
+            "qty": 1,
+            "weightKg": 6.6,
+            "preSurcharge": 39.65,
+            "surcharge": 4.76,
+            "peak": 0.15
+          },
+          {
+            "docket": "5155516534",
+            "postingDate": "09 Nov 2026",
+            "kind": "shipping",
+            "service": "INTL Business-NPC-Trk-PKT",
+            "net": 52.18,
+            "vat": "Z",
+            "country": "AUS",
+            "unitCost": 11,
+            "qty": 2,
+            "weightKg": 4.75,
+            "preSurcharge": 46.32,
+            "surcharge": 5.56,
+            "peak": 0.3
+          }
+        ],
+        "totals": {
+          "surcharge": 10.77,
+          "net": 96.74
+        },
+        "summary": {
+          "shippingLines": 2,
+          "customsLines": 0,
+          "shippingTotal": 96.74,
+          "customsTotal": 0,
+          "dockets": [
+            "5155516534"
+          ]
+        }
+      },
+      "storedAt": "2026-12-14T18:21:53.441Z"
     }
   }
 }
