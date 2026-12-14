@@ -1,5 +1,12 @@
-// printer.js — v2.16 (13 Dec 2026)
+// printer.js — v2.17 (14 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
+//
+// v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
+//   processing + regulatory + VAT), tied to each receipt; Money-in Etsy rows stop asking for a hand fee.
+//   (2) Etsy listing (renewal) fees pulled for the month -> feeds the new Money-out tab. (3) Collective
+//   supplier tag fix: ignore the "holded" status tag so the supplier reads correctly (e.g. Orsina, not "holded").
+//   (4) Money-out tab backend: monthly expenses tracker (carry-forward, installments, scheduled change), Vinted,
+//   close-month, year view. Data in data/printer-moneyout.json.
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
 // so a tiny script on Mae's Mac (printer-reader/read-ink.command) reads the ink + roll every night
@@ -38,7 +45,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.16';
+const VERSION = '2.17';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -52,6 +59,7 @@ const SUPPLIES_FILE = 'data/printer-supplies.json';
 const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // one-time safety copy before the chained-supplies migration
 const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "light|medium|intense" } — Mae's per-order ink density
 const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] } }
+const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months:{ "<YYYY-MM>":{ rows:[...], closedAt } }, vinted:{ "<YYYY-MM>": number } }
 const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
@@ -691,7 +699,10 @@ async function pullShopifyRevenue(monthKey, notes) {
       //  • product NOT ours -> we RESOLD their product (they're the supplier). Pill "Supplier-<name>". Cost = unitCost + shipping.
       const otags = (n.tags || []).map(t => String(t));
       const isColl = otags.some(t => /^\s*shopify collective\s*$/i.test(t));
-      const partner = otags.find(t => !/^\s*shopify collective\s*$/i.test(t)) || '';
+      // The partner (supplier/retailer) is the one meaningful tag next to "Shopify Collective".
+      // Ignore status tags Mae adds herself (e.g. "holded" = on hold until she confirms) — they are NOT the supplier.
+      const IGNORE_TAG = t => /^\s*shopify collective\s*$/i.test(t) || /^\s*holded\s*$/i.test(t);
+      const partner = otags.find(t => !IGNORE_TAG(t)) || '';
       const hasLines = lines.length > 0;
       const allOurs = hasLines && lines.every(l => l.inCollection === true);
       const noneOurs = hasLines && lines.every(l => l.inCollection === false);
@@ -721,12 +732,82 @@ async function pullShopifyRevenue(monthKey, notes) {
   return out;
 }
 
-async function pullEtsyRevenue(monthKey) {
+// ---- Etsy payment-account ledger: the ONLY place Etsy reports the real per-sale fees + listing (renewal) fees.
+// Amounts are in the shop currency's minor unit (pence for GBP); negative = a charge. We tie each fee to a receipt
+// so Money-in can fill the fee column per order automatically (no more hand entry). Needs the transactions_r scope
+// (printer.js's own Etsy token already has it — it reads receipts, which require that scope).
+const ETSY_MINOR = 100;              // GBP minor unit (pence) -> £ ; |amount| / 100
+async function pullEtsyLedger(at, min, max) {
+  const all = []; let offset = 0;
+  for (let i = 0; i < 25; i++) {
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/payment-account/ledger-entries?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('etsy_ledger_' + r.status + '_' + JSON.stringify(j).slice(0, 120));
+    const rows = j.results || [];
+    for (const x of rows) all.push(x);
+    if (rows.length < 100) break; offset += 100;
+  }
+  return all;
+}
+// payment_id -> receipt_id, so a PAYMENT_PROCESSING_FEE (which only carries the payment id) can be tied to its order.
+async function etsyPaymentsToReceipt(at, payIds) {
+  const map = {};
+  for (let i = 0; i < payIds.length; i += 50) {
+    const chunk = payIds.slice(i, i + 50);
+    if (!chunk.length) break;
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/payments?payment_ids=${chunk.join(',')}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) continue;   // best-effort: an unmapped processing fee just won't attach to a row
+    for (const p of (j.results || [])) { if (p.payment_id != null && p.receipt_id != null) map[String(p.payment_id)] = String(p.receipt_id); }
+  }
+  return map;
+}
+const ETSY_LISTING_TYPES = ['auto_renew_expired', 'renew_sold_auto']; // the £0.15 listing/renewal fees (NOT tied to a sale)
+// Split a month's ledger into: per-order fees by receipt, the listing-fee total (Money out), and the label total.
+function etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt) {
+  const byId = {}; for (const e of ledger) byId[String(e.entry_id)] = e;
+  const gbp = e => Math.abs(Number(e.amount) || 0) / ETSY_MINOR;
+  const isListing = lt => ETSY_LISTING_TYPES.indexOf(lt) >= 0;
+  const receiptOf = e => {
+    const lt = String(e.ledger_type);
+    if (e.reference_type === 'receipt') return String(e.reference_id);
+    if (lt === 'transaction') return txnToReceipt[String(e.reference_id)] || null;
+    if (lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') return payToReceipt[String(e.reference_id)] || null;
+    return null;
+  };
+  const byReceipt = {}; let listing = 0, labels = 0, perOrderTotal = 0;
+  const add = (rcpt, amt) => { if (rcpt) byReceipt[rcpt] = (byReceipt[rcpt] || 0) + amt; perOrderTotal += amt; };
+  for (const e of ledger) {
+    const lt = String(e.ledger_type); const amt = gbp(e);
+    if (lt === 'shipping_labels') { labels += amt; continue; }         // postage labels — handled separately (not per-order yet)
+    if (isListing(lt)) { listing += amt; continue; }                   // Money-out listing fees (renewals), excl. VAT
+    if (lt === 'vat_seller_services') {                                 // VAT on a fee -> follow its parent
+      const p = byId[String(e.parent_entry_id)];
+      if (!p || isListing(String(p.ledger_type))) continue;            // listing VAT -> excluded (Mae: listing fees sin IVA)
+      add(receiptOf(p), amt); continue;
+    }
+    if (lt === 'vat_on_processing_fees') { add(e.reference_type === 'receipt' ? String(e.reference_id) : receiptOf(e), amt); continue; }
+    if (lt === 'transaction' || lt === 'regulatory_operating_fee' || lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') { add(receiptOf(e), amt); continue; }
+    // ignored: PAYMENT_GROSS (that's revenue), sales_tax (collected, not our cost), DISBURSE* (bank transfer), etc.
+  }
+  const round = x => Math.round(x * 100) / 100;
+  const feesRounded = {}; let attributed = 0;
+  for (const k in byReceipt) { feesRounded[k] = round(byReceipt[k]); attributed += byReceipt[k]; }
+  return {
+    byReceipt: feesRounded,
+    listingFeesGBP: round(listing), labelsGBP: round(labels),
+    perOrderFeesGBP: round(perOrderTotal), attributedGBP: round(attributed), unattributedGBP: round(perOrderTotal - attributed)
+  };
+}
+// One Etsy pull for a month: the per-order revenue rows AND the ledger breakdown, with the fee filled in per row.
+async function etsyRevenueAndFees(monthKey) {
   const at = await etsyAccessToken();
   const [y, m] = monthKey.split('-').map(Number);
   const min = Math.floor(Date.UTC(y, m - 1, 1) / 1000);
   const max = Math.floor(Date.UTC(y, m, 1) / 1000) - 1;
-  const out = []; let offset = 0;
+  const out = []; const txnToReceipt = {}; let offset = 0;
   const money = v => (v && v.amount != null && v.divisor) ? (Number(v.amount) / Number(v.divisor)) : 0;
   for (let i = 0; i < 25; i++) {
     const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
@@ -738,23 +819,34 @@ async function pullEtsyRevenue(monthKey) {
       const ts = rc.created_timestamp || rc.create_timestamp || min;
       const total = money(rc.grandtotal) || money(rc.total_price) || 0;
       const sh = (rc.shipments || [])[0] || {};
+      for (const t of (rc.transactions || [])) { if (t.transaction_id != null) txnToReceipt[String(t.transaction_id)] = String(rc.receipt_id); }
       const lines = (rc.transactions || []).map(t => ({
         title: t.title || '',
         variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
         sku: t.sku || '', quantity: t.quantity, inCollection: null
       }));
       out.push({
-        name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(),
+        name: '#' + rc.receipt_id, receiptId: String(rc.receipt_id), createdAt: new Date(ts * 1000).toISOString(),
         customer: rc.name || '', country: rc.country_iso || '',
         netPayment: r2(total), refunded: false,
-        fee: 0, feeAuto: false,   // Etsy's API doesn't give the full fee (listing/transaction/regulatory) — entered by hand
+        fee: 0, feeAuto: false,
         carrier: sh.carrier_name || '', tracking: sh.tracking_code || '', lines
       });
     }
     if (results.length < 100) break; offset += 100;
   }
-  return out;
+  // real per-sale fees from the ledger
+  let breakdown = { byReceipt: {}, listingFeesGBP: 0, labelsGBP: 0, perOrderFeesGBP: 0, attributedGBP: 0, unattributedGBP: 0, error: '' };
+  try {
+    const ledger = await pullEtsyLedger(at, min, max);
+    const payIds = Array.from(new Set(ledger.filter(e => String(e.ledger_type).toUpperCase() === 'PAYMENT_PROCESSING_FEE').map(e => String(e.reference_id))));
+    const payToReceipt = await etsyPaymentsToReceipt(at, payIds);
+    breakdown = Object.assign(breakdown, etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt));
+    for (const o of out) { const f = breakdown.byReceipt[o.receiptId]; if (f != null) { o.fee = r2(f); o.feeAuto = true; } }
+  } catch (e) { breakdown.error = (e && e.message) || String(e); }  // ledger failed -> leave fees as hand-entered
+  return { rows: out, breakdown, min, max };
 }
+async function pullEtsyRevenue(monthKey) { return (await etsyRevenueAndFees(monthKey)).rows; }
 
 // Build the full Money-in report for a month (live): rows + 10 totals. Used by revenue-month and close-month.
 async function computeRevenueMonth(month) {
@@ -851,6 +943,18 @@ async function computeRevenueMonth(month) {
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
     r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
   }
+  // Vinted income — entered on the Money-out "Close the month" step, stored in the Money-out file. It's income, so it
+  // lands here (not a Money-out row): a single row with the Vinted wordmark. Included in Total Money in + Total profit.
+  try {
+    const mo = await ghReadObj(MONEYOUT_FILE);
+    const v = mo && mo.vinted && Number(mo.vinted[month]);
+    if (v > 0) all.push({
+      id: 'vinted_' + month, orderNo: 'Vinted', platform: 'vinted', date: month + '-01', customer: '', country: '',
+      variant: 'Vinted sales', code: '', units: 0, carrier: '', tracking: '', invoiced: r2(v), fee: 0, feeAuto: true,
+      feePct: 0, gateway: '', paypal: false, cost: 0, resellerShip: null, retailer: '', supplier: '', refunded: false,
+      collective: false, manual: true, shipping: 0, collection: 0, customs: 0, dispatch: '', unitsManual: false, profit: r2(v)
+    });
+  } catch (e) {}
   all.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderNo).localeCompare(String(b.orderNo)));
 
   const n = all.length;
@@ -915,6 +1019,73 @@ async function frozenRevenueMonth(month, snap) {
     pull: { shopOk: true, etsyOk: true }, frozen: true, closedAt: snap.closedAt || '',
     notes: Array.from(new Set(notes))
   };
+}
+
+// ========================= MONEY OUT — monthly expenses =========================
+// A month is built by COPYING the previous month (carry-forward). 5 types: fixed, variable (prefilled RED until
+// confirmed), one-off (doesn't carry), installment (+1 cuota/month, auto-drops after the last), scheduled (amount
+// switches at a future month). The ✕ in the page just removes a row from the saved set, so it stops carrying forward.
+// The Etsy "listing fees" row is AUTO (not saved) — injected live from the ledger. Vinted (income) lives in Money IN.
+const MONTH_RE = /^\d{4}-\d{2}$/;
+function monthAdd(mk, n) { const [y, m] = String(mk).split('-').map(Number); const d = new Date(Date.UTC(y, (m - 1) + n, 1)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+// The confirmed December-2026 baseline (seed) — used only when there is no saved data at all.
+function moneyoutSeedDec2026() {
+  const V = (name, amount, pb) => ({ name, amount, pb, type: 'variable' });
+  const F = (name, amount, pb) => ({ name, amount, pb, type: 'fixed' });
+  const rows = [
+    V('IOSS-EAS', 60.06, 'business'), V('Klaviyo', 18.50, 'business'), V('Claude', 18.34, 'business'),
+    V('Vercel', 18.58, 'business'), V('Microsoft', 8.49, 'business'), V('Wix', 8.28, 'business'),
+    V('Eleven Labs', 0, 'business'), V('Judge.me', 11.44, 'business'), V('Metricool', 24.20, 'business'),
+    V('Home', 835.00, 'personal'), V('Cliparts', 1.94, 'business'),
+    F('Add Intent', 174.57, 'business'), F('Google', 1.48, 'personal'), F('GiffGaff plan', 8.00, 'personal'),
+    { name: 'Gym', amount: 16.99, pb: 'personal', type: 'scheduled', switchMonth: '2027-05', switchAmount: 32.99 },
+    { name: 'iPhone / GiffGaff', amount: 30.67, pb: 'personal', type: 'installment', cuotaNow: 32, cuotaTotal: 36 },
+    { name: 'Expedia — Ticket Bs As', amount: 69.00, pb: 'personal', type: 'installment', lastMonth: '2027-09' },
+    { name: 'Protein #1', amount: 69.33, pb: 'personal', type: 'installment', cuotaNow: 3, cuotaTotal: 3 },
+    { name: 'Protein #2', amount: 61.01, pb: 'personal', type: 'installment', cuotaNow: 1, cuotaTotal: 3 },
+    { name: 'Extras shopify', amount: 3.87, pb: 'business', type: 'variable' },
+    { name: 'Charity', amount: 0, pb: 'personal', type: 'fixed' },
+    { name: 'Personal stuff', amount: 85.99, pb: 'personal', type: 'variable' }
+  ];
+  return rows.map((r, i) => Object.assign({ id: 'mo' + (i + 1) }, r));
+}
+// advance one row from its month into the next (targetMonth). Returns null when the row should not appear.
+function moneyoutAdvanceRow(r, targetMonth) {
+  const t = r.type;
+  if (t === 'oneoff') return null;
+  const n = Object.assign({}, r);
+  if (t === 'variable') { n.variablePending = true; }       // keep last value as a RED prefill until Mae confirms
+  else if (t === 'scheduled') { if (r.switchMonth && targetMonth >= r.switchMonth) n.amount = (Number(r.switchAmount) != null ? Number(r.switchAmount) : n.amount); }
+  else if (t === 'installment') {
+    if (r.cuotaTotal) { const nn = (Number(r.cuotaNow) || 0) + 1; if (nn > Number(r.cuotaTotal)) return null; n.cuotaNow = nn; }
+    else if (r.lastMonth) { if (targetMonth > r.lastMonth) return null; }
+  }
+  return n;
+}
+function moneyoutAdvanceRows(rows, targetMonth) { const out = []; for (const r of (rows || [])) { const a = moneyoutAdvanceRow(r, targetMonth); if (a) out.push(a); } return out; }
+// The saved (Mae-managed) rows for a month: the explicit saved set if there is one, else carried forward.
+function moneyoutRowsForMonth(mo, month) {
+  mo = mo || {}; const months = mo.months || {};
+  if (months[month] && Array.isArray(months[month].rows)) return { rows: months[month].rows.slice(), closedAt: months[month].closedAt || '', saved: true };
+  const savedKeys = Object.keys(months).filter(k => MONTH_RE.test(k) && Array.isArray(months[k].rows) && k < month).sort();
+  if (savedKeys.length) {
+    const prev = savedKeys[savedKeys.length - 1];
+    let rows = months[prev].rows.slice(); let cur = prev;
+    while (cur < month) { const nxt = monthAdd(cur, 1); rows = moneyoutAdvanceRows(rows, nxt); cur = nxt; }
+    return { rows, closedAt: '', saved: false };
+  }
+  // no saved data yet — seed December 2026 and carry forward to the requested month
+  if (month < '2026-12') return { rows: [], closedAt: '', saved: false };
+  let rows = moneyoutSeedDec2026(); let cur = '2026-12';
+  while (cur < month) { const nxt = monthAdd(cur, 1); rows = moneyoutAdvanceRows(rows, nxt); cur = nxt; }
+  return { rows, closedAt: '', saved: false };
+}
+function moneyoutSum(rows) { return r2((rows || []).reduce((a, r) => a + (Number(r.amount) || 0), 0)); }
+// The Money-in "Total profit" for a month (used for Net). Served frozen for a closed month, live otherwise.
+async function moneyInProfitFor(month) {
+  const rev0 = await ghReadObj(REVENUE_FILE); const fr = (rev0 && rev0.frozen) || {};
+  const rep = fr[month] ? await frozenRevenueMonth(month, fr[month]) : await computeRevenueMonth(month);
+  return r2((rep.totals && rep.totals.profit) || 0);
 }
 
 module.exports = async (req, res) => {
@@ -993,6 +1164,17 @@ module.exports = async (req, res) => {
         sku: t.sku || '', quantity: t.quantity
       }));
       return res.status(200).json({ ok: true, version: VERSION, found: lines.length > 0, order: { name: '#' + receipt, lines } });
+    }
+
+    // Etsy fee breakdown for a month: per-sale fees (already folded into Money-in), the listing-fee total
+    // (for Money out), and the postage-label total. Also used to verify the numbers against the Etsy statement.
+    if (action === 'etsy-fees-breakdown') {
+      const month = q.month || londonDate().slice(0, 7);
+      try {
+        const x = await etsyRevenueAndFees(month);
+        const perOrderFromRows = r2((x.rows || []).reduce((a, r) => a + (Number(r.fee) || 0), 0));
+        return res.status(200).json({ ok: true, version: VERSION, month, ...x.breakdown, perOrderFromRows, orders: (x.rows || []).length });
+      } catch (e) { return res.status(200).json({ ok: false, version: VERSION, month, error: String(e && e.message || e) }); }
     }
 
     if (action === 'latest') {
@@ -1237,6 +1419,91 @@ module.exports = async (req, res) => {
         return cur;
       }, `printer reopen month ${month}`, { fields: {}, manualRows: {}, frozen: {} });
       return res.status(200).json({ ok: true, version: VERSION, reopened: true, month });
+    }
+
+    // ===================== MONEY OUT =====================
+    // GET  ?action=moneyout-month&month=YYYY-MM  -> the month's expense rows (carried forward if unsaved) + the live
+    //       Etsy listing-fees auto row + the Money-in Total profit (for Net) + the saved Vinted total.
+    if (action === 'moneyout-month') {
+      const month = q.month || londonDate().slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const mo = await ghReadObj(MONEYOUT_FILE) || {};
+      const info = moneyoutRowsForMonth(mo, month);
+      let etsyListing = 0, etsyErr = '';
+      try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; if (x.breakdown.error) etsyErr = x.breakdown.error; }
+      catch (e) { etsyErr = String(e && e.message || e); }
+      let moneyInProfit = 0, moneyInErr = '';
+      try { moneyInProfit = await moneyInProfitFor(month); } catch (e) { moneyInErr = String(e && e.message || e); }
+      const vinted = (mo.vinted && mo.vinted[month] != null) ? r2(Number(mo.vinted[month])) : null;
+      return res.status(200).json({
+        ok: true, version: VERSION, month, rows: info.rows, saved: info.saved, closedAt: info.closedAt,
+        etsyListingFees: r2(etsyListing), etsyErr, moneyInProfit, moneyInErr, vinted
+      });
+    }
+    // POST ?action=moneyout-save  { month, rows }  -> save the month's Mae-managed rows (auto rows are dropped).
+    if (action === 'moneyout-save') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const TYPES = ['fixed', 'variable', 'oneoff', 'installment', 'scheduled'];
+      const clean = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && r.auto !== 'etsy-listing' && r.type !== 'auto').map(r => {
+        const o = { id: String(r.id || ('mo' + Math.random().toString(36).slice(2, 8))), name: String(r.name || '').slice(0, 80), amount: r2(Number(r.amount) || 0), pb: (r.pb === 'personal' ? 'personal' : 'business'), type: TYPES.indexOf(r.type) >= 0 ? r.type : 'fixed' };
+        if (o.type === 'variable') o.variablePending = !!r.variablePending;
+        if (o.type === 'installment') { if (r.cuotaTotal != null && r.cuotaTotal !== '') { o.cuotaNow = Number(r.cuotaNow) || 0; o.cuotaTotal = Number(r.cuotaTotal) || 0; } if (r.lastMonth) o.lastMonth = String(r.lastMonth).slice(0, 7); }
+        if (o.type === 'scheduled') { if (r.switchMonth) o.switchMonth = String(r.switchMonth).slice(0, 7); if (r.switchAmount != null && r.switchAmount !== '') o.switchAmount = r2(Number(r.switchAmount) || 0); }
+        return o;
+      });
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.months = cur.months || {};
+        cur.months[month] = Object.assign({}, cur.months[month], { rows: clean });
+        return cur;
+      }, `printer moneyout ${month}`, { months: {}, vinted: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, month, count: clean.length });
+    }
+    // POST ?action=moneyout-close-month  { month, vinted, rows }  -> save rows, store Vinted (-> Money in), and freeze a
+    // Net snapshot (Money in − Money out) so the year view is instant (no 12 live pulls).
+    if (action === 'moneyout-close-month') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const vinted = r2(Number(body.vinted) || 0);
+      // save the Vinted total FIRST so the Money-in profit below includes it
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.vinted = cur.vinted || {}; cur.vinted[month] = vinted; return cur;
+      }, `printer moneyout vinted ${month}`, { months: {}, vinted: {} });
+      // compute the month's Net now and store a cheap snapshot for the year view
+      let etsyListing = 0; try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; } catch (e) {}
+      let moneyIn = 0; try { moneyIn = await moneyInProfitFor(month); } catch (e) {}
+      const mo0 = await ghReadObj(MONEYOUT_FILE) || {};
+      const savedRows = (mo0.months && mo0.months[month] && Array.isArray(mo0.months[month].rows)) ? mo0.months[month].rows : moneyoutRowsForMonth(mo0, month).rows;
+      const moneyOut = r2(moneyoutSum(savedRows) + etsyListing);
+      const net = r2(moneyIn - moneyOut);
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.months = cur.months || {}; cur.snapshots = cur.snapshots || {};
+        cur.months[month] = Object.assign({}, cur.months[month]); cur.months[month].closedAt = new Date().toISOString();
+        cur.snapshots[month] = { moneyIn, moneyOut, net, etsyListing: r2(etsyListing), vinted, closedAt: cur.months[month].closedAt };
+        return cur;
+      }, `printer moneyout close ${month}`, { months: {}, vinted: {}, snapshots: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, month, vinted, moneyIn, moneyOut, net });
+    }
+    // GET  ?action=moneyout-year&year=YYYY  -> each month's Net from its stored snapshot (closed months) + year total +
+    //       green/red count. Months not closed yet show as "open" (no live pull here, to stay fast).
+    if (action === 'moneyout-year') {
+      const year = String(q.year || londonDate().slice(0, 4)).slice(0, 4);
+      if (!/^\d{4}$/.test(year)) return res.status(400).json({ ok: false, error: 'year_missing' });
+      const mo = await ghReadObj(MONEYOUT_FILE) || {};
+      const snaps = mo.snapshots || {};
+      const out = [];
+      for (let m = 1; m <= 12; m++) {
+        const month = year + '-' + String(m).padStart(2, '0');
+        const s = snaps[month];
+        if (s) out.push({ month, moneyIn: r2(s.moneyIn), moneyOut: r2(s.moneyOut), net: r2(s.net), closed: true });
+        else out.push({ month, moneyIn: null, moneyOut: null, net: null, closed: false });
+      }
+      const closed = out.filter(r => r.closed);
+      const total = r2(closed.reduce((a, r) => a + (Number(r.net) || 0), 0));
+      const green = closed.filter(r => r.net > 0).length, red = closed.filter(r => r.net < 0).length;
+      return res.status(200).json({ ok: true, version: VERSION, year, months: out, total, green, red });
     }
 
     // ----- Money in: save one manual field for one pulled order (shipping / collection / customs / dispatch / soldBy / feeManual) -----
