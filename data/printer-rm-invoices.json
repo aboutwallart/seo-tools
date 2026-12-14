@@ -126,6 +126,85 @@
         }
       },
       "storedAt": "2026-12-14T18:21:39.392Z"
+    },
+    "9077396919": {
+      "invoiceNumber": "9077396919",
+      "invoiceDate": "30 Nov 2026 Page",
+      "month": "2026-11",
+      "totalDue": 67.25,
+      "shippingTotal": 67.25,
+      "customsTotal": 0,
+      "dockets": [
+        "5155610214",
+        "5155612845",
+        "5155736007"
+      ],
+      "parsed": {
+        "invoiceNumber": "9077396919",
+        "invoiceDate": "30 Nov 2026 Page",
+        "totalDue": 67.25,
+        "lines": [
+          {
+            "docket": "5155610214",
+            "postingDate": "13 Nov 2026",
+            "kind": "shipping",
+            "service": "INTL Trk Parcels 0-30kg",
+            "net": 26.3,
+            "vat": "Z",
+            "unitCost": 23.35,
+            "qty": 1,
+            "weightKg": 3,
+            "preSurcharge": 23.35,
+            "surcharge": 2.8,
+            "peak": 0.15
+          },
+          {
+            "docket": "5155612845",
+            "postingDate": "15 Nov 2026",
+            "kind": "shipping",
+            "service": "INTL Trk Parcels 0-30kg (C Prio)",
+            "net": 17.34,
+            "vat": "Z",
+            "unitCost": 15.35,
+            "qty": 1,
+            "weightKg": 3,
+            "preSurcharge": 15.35,
+            "surcharge": 1.84,
+            "peak": 0.15
+          },
+          {
+            "docket": "5155736007",
+            "postingDate": "22 Nov 2026",
+            "kind": "shipping",
+            "service": "INTL Business-NPC-Trk-PKT",
+            "net": 23.61,
+            "vat": "Z",
+            "country": "AUS",
+            "unitCost": 6.95,
+            "qty": 1,
+            "weightKg": 2,
+            "preSurcharge": 20.95,
+            "surcharge": 2.51,
+            "peak": 0.15
+          }
+        ],
+        "totals": {
+          "surcharge": 7.6,
+          "net": 67.25
+        },
+        "summary": {
+          "shippingLines": 3,
+          "customsLines": 0,
+          "shippingTotal": 67.25,
+          "customsTotal": 0,
+          "dockets": [
+            "5155610214",
+            "5155612845",
+            "5155736007"
+          ]
+        }
+      },
+      "storedAt": "2026-12-14T18:21:48.355Z"
     }
   }
 }
