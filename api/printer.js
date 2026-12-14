@@ -1,4 +1,4 @@
-// printer.js — v2.22 (14 Dec 2026)
+// printer.js — v2.23 (14 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
@@ -45,7 +45,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.22';
+const VERSION = '2.23';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1094,44 +1094,47 @@ async function moneyInProfitFor(month) {
 // and customs/extras (Export Handling fee, RM Export PDDP Duty). Cost = Net value (already includes surcharge).
 function rmNum(x) { return Number(String(x).replace(/,/g, '')) || 0; }
 function rmMoneyOnLine(s) { const m = String(s).match(/([\d,]+\.\d{2})/); return m ? rmNum(m[1]) : null; }
+// Line-position-agnostic: works whether the PDF text came out one field per line (pypdf-style)
+// or whole table-rows on one line (pdf.js-style). It finds each docket + posting date, then reads
+// the text BETWEEN that docket and the next as one blob (newlines flattened to spaces).
 function parseRmInvoice(text) {
-  const lines = String(text || '').split(/\r?\n/).map(s => s.trim());
+  const raw = String(text || '');
+  const lines = raw.split(/\r?\n/).map(s => s.trim());
   const out = { invoiceNumber: null, invoiceDate: null, totalDue: null, lines: [], totals: {} };
-  const DOCKET = /^(\d{6,}|J\d+)\s+(\d{1,2})\s+([A-Za-z]{3})$/;
+  const MON = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+  // ---- header fields (label alone then value next line, OR "label: value" on one line) ----
   for (let i = 0; i < lines.length; i++) {
-    if (/^Invoice number$/i.test(lines[i]) && lines[i + 1]) out.invoiceNumber = lines[i + 1];
-    if (/^Invoice date$/i.test(lines[i]) && lines[i + 1]) out.invoiceDate = lines[i + 1];
+    if (/Invoice number/i.test(lines[i]) && out.invoiceNumber == null) { const m = lines[i].match(/Invoice number\D*(\d{5,})/i); out.invoiceNumber = m ? m[1] : (/^\d{5,}$/.test(lines[i + 1] || '') ? lines[i + 1] : null); }
+    if (/Invoice date/i.test(lines[i]) && out.invoiceDate == null) { const m = lines[i].match(/Invoice date\s*[:\-]?\s*(\d{1,2}\s+\w+\s+\d{4}|\d{2}[\/\-]\d{2}[\/\-]\d{2,4})/i); out.invoiceDate = (m && m[1]) || (lines[i + 1] || null); }
   }
+  // ---- dockets: scan the whole text flattened to one line ----
+  const hay = raw.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
   const dueI = lines.findIndex(l => /Total amount due/i.test(l));
   if (dueI >= 0) { for (let j = dueI; j < Math.min(dueI + 3, lines.length); j++) { const v = rmMoneyOnLine(lines[j]); if (v != null) { out.totalDue = v; break; } } }
-  for (let i = 0; i < lines.length; i++) {
-    const dm = lines[i].match(DOCKET);
-    if (!dm) continue;
-    const docket = dm[1];
-    const hasYear = /^\d{4}$/.test(lines[i + 1] || '');
-    const postingDate = dm[2] + ' ' + dm[3] + (hasYear ? (' ' + lines[i + 1]) : '');
-    const detail = lines[i + (hasYear ? 2 : 1)] || '';
-    const rec = { docket, postingDate };
-    if (/^CLICK AND DRO/i.test(detail)) {
-      const sm = detail.match(/^CLICK AND DRO\s+(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/);
+  if (out.totalDue == null) { const dm = hay.match(/Total amount due[^\d]*£?\s*([\d,]+\.\d{2})/i); if (dm) out.totalDue = rmNum(dm[1]); }
+  const RX = new RegExp('(\\d{6,}|J\\d+)\\s+(\\d{1,2})\\s+(' + MON + ')(?:\\s+(\\d{4}))?', 'gi');
+  const marks = []; let m;
+  while ((m = RX.exec(hay))) { marks.push({ i: m.index, end: RX.lastIndex, docket: m[1], day: m[2], mon: m[3], year: m[4] || '' }); }
+  for (let k = 0; k < marks.length; k++) {
+    const seg = hay.slice(marks[k].end, (k + 1 < marks.length) ? marks[k + 1].i : hay.length);
+    const rec = { docket: marks[k].docket, postingDate: marks[k].day + ' ' + marks[k].mon + (marks[k].year ? (' ' + marks[k].year) : '') };
+    if (/CLICK AND DRO/i.test(seg)) {
       rec.kind = 'shipping';
-      rec.service = sm ? sm[1].trim() : detail.replace(/^CLICK AND DRO\s+/i, '').trim();
-      if (sm) { rec.net = rmNum(sm[2]); rec.vat = sm[3]; }
-      for (let j = i + 3; j < Math.min(i + 9, lines.length); j++) {
-        const L = lines[j] || ''; if (DOCKET.test(L)) break;
-        const c = L.match(/Ctry\s+([A-Z]{2,3})/); if (c) rec.country = c[1];
-        const u = L.match(/£\s*([\d.]+)\s+each/); if (u) rec.unitCost = rmNum(u[1]);
-        const qw = L.match(/^(\d+)\s+items\s+([\d.]+)\s+kg/); if (qw) { rec.qty = rmNum(qw[1]); rec.weightKg = rmNum(qw[2]); }
-        const pre = L.match(/Pre Surcharge £\s*([\d.]+),\s*Surcharge of £\s*([\d.]+)/i); if (pre) { rec.preSurcharge = rmNum(pre[1]); rec.surcharge = rmNum(pre[2]); }
-        const pk = L.match(/Peak Surcharge of £\s*([\d.]+)/i); if (pk) rec.peak = rmNum(pk[1]);
-      }
+      const sm = seg.match(/CLICK AND DRO\w*\s+(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/i);
+      if (sm) { rec.service = sm[1].trim(); rec.net = rmNum(sm[2]); rec.vat = sm[3]; }
+      else { const any = seg.match(/([\d,]+\.\d{2})\s+([ZX])\b/); if (any) { rec.net = rmNum(any[1]); rec.vat = any[2]; } const sv = seg.match(/CLICK AND DRO\w*\s+([A-Za-z][A-Za-z \-]+)/i); rec.service = sv ? sv[1].trim() : ''; }
+      const c = seg.match(/Ctry\s+([A-Z]{2,3})/); if (c) rec.country = c[1];
+      const u = seg.match(/£\s*([\d.]+)\s+each/); if (u) rec.unitCost = rmNum(u[1]);
+      const qw = seg.match(/(\d+)\s+items\s+([\d.]+)\s+kg/); if (qw) { rec.qty = rmNum(qw[1]); rec.weightKg = rmNum(qw[2]); }
+      const pre = seg.match(/Pre Surcharge £\s*([\d.]+),\s*Surcharge of £\s*([\d.]+)/i); if (pre) { rec.preSurcharge = rmNum(pre[1]); rec.surcharge = rmNum(pre[2]); }
+      const pk = seg.match(/Peak Surcharge of £\s*([\d.]+)/i); if (pk) rec.peak = rmNum(pk[1]);
     } else {
-      const cm = detail.match(/^(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/);
+      const cm = seg.match(/^\s*(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/);
       if (!cm) continue;
       rec.kind = 'customs'; rec.desc = cm[1].trim(); rec.net = rmNum(cm[2]); rec.vat = cm[3];
-      for (let j = i + 2; j < Math.min(i + 6, lines.length); j++) { const L = lines[j] || ''; if (DOCKET.test(L)) break; const r = L.match(/^([A-Z]{2}\d{6,}[A-Z0-9]*)$/); if (r) { rec.senderRef = r[1]; break; } }
+      const r = seg.match(/\b([A-Z]{2}\d{6,}[A-Z0-9]*)\b/); if (r) rec.senderRef = r[1];
     }
-    out.lines.push(rec);
+    if (rec.net != null) out.lines.push(rec);
   }
   const tsI = lines.findIndex(l => /Total surcharge included/i.test(l)); if (tsI >= 0) out.totals.surcharge = rmMoneyOnLine(lines[tsI]) != null ? rmMoneyOnLine(lines[tsI]) : rmMoneyOnLine(lines[tsI + 1]);
   const tnI = lines.findIndex(l => /^Total Net\b/i.test(l)); if (tnI >= 0) out.totals.net = rmMoneyOnLine(lines[tnI]) != null ? rmMoneyOnLine(lines[tnI]) : rmMoneyOnLine(lines[tnI + 1]);
