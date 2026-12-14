@@ -1,4 +1,4 @@
-// printer.js — v2.20 (14 Dec 2026)
+// printer.js — v2.22 (14 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
@@ -45,7 +45,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.20';
+const VERSION = '2.22';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1536,6 +1536,105 @@ module.exports = async (req, res) => {
       if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing', hint: 'POST { text } — the invoice PDF text.' });
       const parsed = parseRmInvoice(text);
       return res.status(200).json({ ok: true, version: VERSION, parsed });
+    }
+    // POST ?action=rm-ingest  { month, invoiceText, rows }
+    //   invoiceText = text of the weekly Royal Mail invoice PDF (docket + cost + customs)
+    //   rows        = the ManifestedOrdersReport xls rows the page parsed, each:
+    //                 { channel, channelRef, docket, weight, service, tracking, country }
+    //                 channelRef = the order (#1702 / Etsy receipt), docket = "Sales order number", weight = "Weight (kg)".
+    // Joins invoice docket -> xls rows by docket, splits each docket's shipping cost across its orders by weight,
+    // matches channelRef -> the month's order (so we can save shipping per order), and sums customs into one lump.
+    // Returns a plan to confirm; it writes nothing.
+    if (action === 'rm-ingest') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      const invoiceText = String(body.invoiceText || '');
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      if (!invoiceText.trim()) return res.status(400).json({ ok: false, error: 'invoice_missing', hint: 'POST { month, invoiceText, rows }.' });
+      const parsed = parseRmInvoice(invoiceText);
+
+      // 1) invoice: total shipping cost per docket (a docket can have >1 service line — sum them)
+      const costByDocket = {};
+      for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.net) || 0)); }
+
+      // 2) xls: group order-rows by docket (Sales order number)
+      const platformOf = ch => (/etsy/i.test(String(ch || '')) ? 'etsy' : 'shopify');
+      const rowsByDocket = {};
+      for (const r of rows) {
+        const dk = String(r.docket || '').trim(); if (!dk) continue;
+        (rowsByDocket[dk] = rowsByDocket[dk] || []).push({
+          channel: String(r.channel || ''), channelRef: String(r.channelRef || '').trim(),
+          platform: platformOf(r.channel), weight: Number(r.weight) || 0,
+          service: String(r.service || ''), tracking: String(r.tracking || ''), country: String(r.country || '')
+        });
+      }
+
+      // 3) the month's orders, so we can map channelRef -> a real order id (and warn when there's no match)
+      const rev0 = await ghReadObj(REVENUE_FILE); const frz = (rev0 && rev0.frozen) || {};
+      const rep = frz[month] ? await frozenRevenueMonth(month, frz[month]) : await computeRevenueMonth(month);
+      const normKey = (plat, ref) => plat + ':' + String(ref || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
+      const orderByKey = {};
+      for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0 };
+
+      // 4) split each invoice docket across its xls order-rows by weight; match to a real order
+      const assignments = [], unmatchedDockets = [], unmatchedOrders = [];
+      for (const docket of Object.keys(costByDocket)) {
+        const cost = costByDocket[docket];
+        const drows = rowsByDocket[docket] || [];
+        if (!drows.length) { unmatchedDockets.push({ docket, cost }); continue; }
+        const totalW = drows.reduce((a, x) => a + (x.weight > 0 ? x.weight : 0), 0);
+        const n = drows.length;
+        drows.forEach((x, idx) => {
+          const share = totalW > 0 ? cost * ((x.weight > 0 ? x.weight : 0) / totalW) : cost / n;
+          const hit = orderByKey[normKey(x.platform, x.channelRef)];
+          const base = { docket, channelRef: x.channelRef, platform: x.platform, weight: x.weight, country: x.country, service: x.service, shipping: r2(share) };
+          if (hit) assignments.push(Object.assign(base, { id: hit.id, orderNo: hit.orderNo, existingShip: hit.existingShip }));
+          else unmatchedOrders.push(base);
+        });
+        // rounding: push any penny drift onto the largest matched share for this docket
+        const mine = assignments.filter(a => a.docket === docket);
+        if (mine.length) {
+          const got = r2(mine.reduce((a, x) => a + x.shipping, 0)) + r2(unmatchedOrders.filter(u => u.docket === docket).reduce((a, x) => a + x.shipping, 0));
+          const drift = r2(cost - got);
+          if (Math.abs(drift) >= 0.01) { const big = mine.reduce((a, b) => (b.shipping > a.shipping ? b : a)); big.shipping = r2(big.shipping + drift); }
+        }
+      }
+
+      const customsLines = parsed.lines.filter(l => l.kind === 'customs').map(l => ({ desc: l.desc, net: r2(Number(l.net) || 0), senderRef: l.senderRef || '' }));
+      const customsTotal = r2(customsLines.reduce((a, x) => a + x.net, 0));
+
+      return res.status(200).json({
+        ok: true, version: VERSION,
+        invoiceNumber: parsed.invoiceNumber, invoiceDate: parsed.invoiceDate, totalDue: parsed.totalDue,
+        assignments, unmatchedDockets, unmatchedOrders,
+        customs: { total: customsTotal, lines: customsLines },
+        shippingTotal: parsed.summary.shippingTotal, dockets: parsed.summary.dockets
+      });
+    }
+    // POST ?action=moneyout-add-row  { month, row }  -> upsert ONE Money-out row by id (race-safe).
+    // Used by the invoices tab to drop the Royal Mail customs lump into Money out without touching the other rows.
+    if (action === 'moneyout-add-row') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      const row = body.row || {};
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      if (!row.id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.months = cur.months || {};
+        const info = moneyoutRowsForMonth(cur, month);
+        const rows = info.rows.slice();
+        const clean = { id: String(row.id), name: String(row.name || '').slice(0, 80), amount: r2(Number(row.amount) || 0), pb: (row.pb === 'personal' ? 'personal' : 'business'), type: 'oneoff' };
+        if (row.info) clean.info = String(row.info).slice(0, 120);
+        const i = rows.findIndex(x => x && x.id === clean.id);
+        if (i >= 0) rows[i] = Object.assign({}, rows[i], clean); else rows.push(clean);
+        cur.months[month] = Object.assign({}, cur.months[month] || {}, { rows });
+        return cur;
+      }, `printer moneyout add row ${month} ${row.id}`, { months: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id: row.id });
     }
     // POST ?action=moneyout-save  { month, rows }  -> save the month's Mae-managed rows (auto rows are dropped).
     if (action === 'moneyout-save') {
