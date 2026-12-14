@@ -1,4 +1,7 @@
-// api/etsy.js — AWA ETSY backend (OAuth + New product + Replace images + Compliance + Edit Descriptions + SKU map)  ·  v0.67
+// api/etsy.js — AWA ETSY backend (OAuth + New product + Replace images + Compliance + Edit Descriptions + SKU map + Money-out fees)  ·  v0.68
+// v0.68 (2026-12-13): NEW scope transactions_r + action money-out-etsy-fees — returns the payment-account ledger entries
+//   for a month (for the Revenue/Costs "Money out" tab's Etsy listing fee). RECONNECT Etsy ONCE after deploy to grant the
+//   new scope. The listing-fee total is PROVISIONAL (assumes pence) until we verify the ledger amount divisor on real data.
 // v0.67 (2026-11-27): NEW action etsy-reviews-dump — returns every shop review (text/date/rating) + its listing title & state
 //   (active flag), read-only. Used to audit which Etsy reviews are NOT in Judge.me (compared by review text).
 // v0.66 (2026-11-26): sku-map-csv now returns each row's Etsy featured image + Shopify featured image, and for every
@@ -187,7 +190,7 @@ const KEY = process.env.ETSY_KEYSTRING;
 const SECRET = process.env.ETSY_SHARED_SECRET;
 const APIKEY = KEY + ':' + SECRET; // Etsy wants keystring:shared_secret in x-api-key
 const REDIRECT = 'https://tools.aboutwallart.com/api/etsy';
-const SCOPES = 'listings_r listings_w listings_d shops_r'; // listings_d = delete (needed to remove a draft from Sent items)
+const SCOPES = 'listings_r listings_w listings_d shops_r transactions_r'; // listings_d = delete draft; transactions_r = read payment-account ledger (Money-out Etsy fees). RECONNECT after adding a scope.
 const API = 'https://openapi.etsy.com/v3/application';
 const TOKEN_URL = 'https://api.etsy.com/v3/public/oauth/token';
 
@@ -218,7 +221,7 @@ const ED_BACKUP_PATH = 'data/etsy-ed-backup.json';  // original descriptions, ba
 const RM_OVERRIDE_PATH = 'data/etsy-review-overrides.json'; // Judge.me matcher: { "<listing_id>": "<correct SKU>" } manual fixes
 const RM_DONE_PATH = 'data/etsy-review-done.json';          // Judge.me matcher: { ids: ["<listing_id>", ...] } rows marked done
 const RM_FIX_PATH = 'data/etsy-sku-fixes.json';             // Judge.me matcher: { "<listing_id>": { sku, etsy_sku_raw, etsy_title } } — correct Shopify SKU to fix on Etsy
-const RM_BACKEND_VERSION = '0.67';                          // v0.67: + action etsy-reviews-dump (all shop reviews text/date/rating + listing title/state) for the Judge.me missing-review audit
+const RM_BACKEND_VERSION = '0.68';                          // v0.68: + transactions_r scope + money-out-etsy-fees (payment-account ledger for the Money-out tab). v0.67: etsy-reviews-dump.
 function ghHeaders() { return { 'Authorization': 'token ' + process.env.GITHUB_TOKEN, 'Accept': 'application/vnd.github+json', 'User-Agent': 'awa-etsy' }; }
 async function ghGet(path) {
   const r = await fetch('https://api.github.com/repos/' + REPO + '/contents/' + path + '?ref=main&t=' + Date.now(), { headers: ghHeaders() });
@@ -1225,6 +1228,41 @@ module.exports = async (req, res) => {
     if (q.action === 'taxonomy' && q.taxonomy_id) {
       const props = await call('/seller-taxonomy/nodes/' + q.taxonomy_id + '/properties');
       finish(200, { ok: true, properties: props.json });
+      return;
+    }
+
+    // ----- Money out: Etsy listing fees for a month (payment-account ledger) -----
+    // Needs the transactions_r scope (added v0.68 — Mae RECONNECTS once after deploy). Returns the raw ledger entries
+    // for the month + a PROVISIONAL listing-fee total; the exact fee filter + amount divisor are confirmed once we see
+    // real ledger output after the reconnect (that is why the raw entries are returned too).
+    if (q.action === 'money-out-etsy-fees') {
+      const yr = parseInt(q.year, 10), mo = parseInt(q.month, 10); // month 1-12
+      if (!yr || !mo || mo < 1 || mo > 12) { finish(400, { ok: false, error: 'Pass year + month (1-12).' }); return; }
+      const start = Math.floor(Date.UTC(yr, mo - 1, 1) / 1000);
+      const end = Math.floor(Date.UTC(yr, mo, 1) / 1000) - 1; // last second of the month (UTC)
+      const all = [];
+      let offset = 0;
+      for (let page = 0; page < 10; page++) { // up to 1000 entries
+        const r = await call('/shops/' + SHOP_ID + '/payment-account/ledger-entries?min_created=' + start + '&max_created=' + end + '&limit=100&offset=' + offset);
+        if (r.status === 403) { finish(403, { ok: false, error: 'Etsy needs the "transactions_r" permission. Click Reconnect on Etsy once, then retry.' }); return; }
+        if (r.status !== 200) { finish(r.status, { ok: false, error: (r.json && (r.json.error || r.json.error_description)) || ('Etsy ledger error ' + r.status), raw: r.json }); return; }
+        const rows = (r.json && r.json.results) || [];
+        rows.forEach(x => all.push(x));
+        if (rows.length < 100) break;
+        offset += 100;
+      }
+      // Provisional: listing fees = entries whose description mentions "listing". Fees are negative in the ledger.
+      const feeRows = all.filter(x => /listing/i.test(String(x.description || '')));
+      const sumRaw = feeRows.reduce((s, x) => s + (Number(x.amount) || 0), 0); // raw ledger units (sign kept)
+      finish(200, {
+        ok: true,
+        year: yr, month: mo,
+        entryCount: all.length,
+        listingFeeRows: feeRows.length,
+        listingFeeRaw: sumRaw,                   // raw ledger units — verify divisor on real data
+        listingFeeGBP: Math.abs(sumRaw) / 100,   // PROVISIONAL (assumes pence); confirm after reconnect
+        entries: all                             // raw entries so we can confirm the exact structure/divisor
+      });
       return;
     }
 
