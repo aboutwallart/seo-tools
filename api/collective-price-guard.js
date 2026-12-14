@@ -1,4 +1,7 @@
-// collective-price-guard.js — v1.5 (7 Dec 2026)
+// collective-price-guard.js — v1.6 (14 Dec 2026)
+// v1.6: added 5 retailers (The Cozy Corner, Recipe Compass Pantry, Augustelle, Little Good Finds,
+//       Everyday Finds); updated Brass Haven domain + The Village Standard product URL; retired
+//       Avora Living (disconnected) → 55 stores checked.
 // v1.5: added 3 retailers (Adornations, Homely, Via Heaven) → 51 stores checked.
 // v1.4: the summary now carries a ready-to-paste "kickstartPrompt" — an English prompt listing the
 //       stores that came back BELOW our price or that it could not check, each with its link, so Mae
@@ -30,7 +33,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.5';
+const VERSION = '1.6';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -71,10 +74,12 @@ const RETAILERS = [
   { name: 'Admira Home', urls: ['https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints'] },
   { name: 'ASHKA', urls: ['https://ashkaraw.myshopify.com/products/artwork-mid-century-modern-set-of-3-wall-art-prints'] },
   { name: 'Assavendo Digital', urls: ['https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home'] },
-  { name: 'Avora Living', urls: ['https://avora-living.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints'] },
+  // HISTORICAL — Avora Living: disconnected 14 Dec 2026 (confirmed by the merchant). Kept for the record, not checked.
+  // { name: 'Avora Living', urls: ['https://avora-living.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints'] },
   { name: 'Baytana', urls: ['https://baytana.co.uk/products/office-home-decor-ideas-set-of-3-wall-art-prints'] },
   { name: 'Beare & Bracken', urls: ['https://bearebracken.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] },
-  { name: 'Brass Haven', urls: ['https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room'] },
+  // Brass Haven: old myshopify (historical) — https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room
+  { name: 'Brass Haven', urls: ['https://brassandhaven.co.uk/'] },
   { name: 'Carousel Store', urls: ['https://www.carouselstore.co.uk/products/abstract-wall-art-painting-set-of-3-wall-art-prints'] },
   { name: 'Christmas gifts', urls: ['https://j22y-hr10d2-rg.myshopify.com/en-gb/products/custom-family-gifts-for-christmas-wall-art-print'] },
   { name: 'COVALIA ROOMFORM', urls: ['https://covalia-2.myshopify.com/products/oriental-wall-art-panels-japanese-moon-pampas-grass-beige-black-set-of-3'] },
@@ -110,7 +115,7 @@ const RETAILERS = [
   { name: 'The Coach House', urls: ['https://thecoachhouse.store/products/set-of-3-botanical-wall-art-prints'] },
   { name: 'The Foalyard', urls: ['https://thefoalyard.co.uk/products/about-wall-art-botanical-prints-wall-art-set-of-3'] },
   { name: 'The Seaview Collection', urls: ['https://www.theseaviewcollection.co.uk/products/coastal-wall-art-set-of-3-framed-pictures'] },
-  { name: 'The Village Standard', urls: ['https://thevillagestandard.com/products/framed-pictures-for-hallway-set-of-3-botanical-prints'] },
+  { name: 'The Village Standard', urls: ['https://thevillagestandard.com/products/botanical-prints-set-of-3'] },
   { name: 'Topline Store', urls: ['https://www.toplinestore.co.uk/products/botanical-art-prints-set-of-3-wall-art-for-living-room'] },
   { name: 'Trend Home Depot', urls: ['https://trendhomedepot.com/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
   { name: 'Vibelo Store', urls: ['https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
@@ -118,7 +123,13 @@ const RETAILERS = [
   { name: 'Wish Interiors', urls: ['https://wishinteriors.com/products/3-pictures-above-bed-set-of-3-framed-wall-art'] },
   { name: 'Adornations', urls: ['https://adornations.com/products/set-of-3-botanical-prints-framed-home-office-wall-art'] },
   { name: 'Homely', urls: ['https://homely-10190.myshopify.com/products/home-office-decor-ideas-for-him-set-of-3-framed-wall-art'] },
-  { name: 'Via Heaven', urls: ['https://viaheaven.myshopify.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] }
+  { name: 'Via Heaven', urls: ['https://viaheaven.myshopify.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] },
+  // Added 14 Dec 2026:
+  { name: 'The Cozy Corner', urls: ['https://woody87.myshopify.com/products/contemporary-art-prints-blue-beige-abstract-marble-fluid-swirl-wall-art-set-of-3?_pos=1&_sid=60a11ec34&_ss=r&variant=59944257290504'] }, // SKU base OFFICELIVLND93
+  { name: 'Recipe Compass Pantry', urls: ['https://recipecompasspantry.myshopify.com/products/japandi-wall-art-set-of-3-framed-prints?_pos=3&_sid=bd0b0aabe&_ss=r&variant=68407174758732'] }, // SKU base LIVLND21
+  { name: 'Augustelle', urls: ['https://augustelle.co.uk/'] }, // not verified — homepage only; look for About Wall Art products on future runs
+  { name: 'Little Good Finds', urls: ['https://qp3czp-i1.myshopify.com/password'] }, // password store ("Opening soon"); check weekly if it opens
+  { name: 'Everyday Finds', urls: ['https://13yk3u-jd.myshopify.com/'] } // not published yet; check weekly for About Wall Art products
 ];
 
 // ---------------- GitHub ----------------
