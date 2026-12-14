@@ -1,23 +1,23 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-10T18:13:59.607Z",
+  "frozenAt": "2026-12-14T11:14:06.360Z",
   "currency": "£",
   "totals": {
-    "paper": 42.73,
+    "paper": 46.17,
     "inkEst": 26.4,
-    "inkFixed": 4.3,
-    "supplies": 294.24,
+    "inkFixed": 5.9,
+    "supplies": 322.21,
     "printerFee": 27,
     "mounts": 0,
     "waste": 0,
-    "total": 394.67,
+    "total": 427.68,
     "inkConsumed": 4.87,
     "realMetres": 0,
     "calcMetres": 9.51,
     "wasteMetres": 0
   },
-  "orderCount": 14,
-  "clientCount": 14,
+  "orderCount": 16,
+  "clientCount": 16,
   "inkByColor": [
     {
       "name": "Photo Black",
@@ -156,11 +156,11 @@
       "paper": 0.65,
       "inkEst": 0,
       "inkFixed": 0.3,
-      "supplies": 13.7,
+      "supplies": 13.71,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 14.65
+      "total": 14.66
     },
     {
       "id": "shopify_#1697",
@@ -180,14 +180,14 @@
           "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
         }
       ],
-      "paper": 0.43,
+      "paper": 1.29,
       "inkEst": 0,
-      "inkFixed": 0.2,
-      "supplies": 7.72,
+      "inkFixed": 0.6,
+      "supplies": 17.33,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 8.35
+      "total": 19.22
     },
     {
       "id": "shopify_#1698",
@@ -210,11 +210,11 @@
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 34.37,
+      "supplies": 34.34,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 47.11
+      "total": 47.08
     },
     {
       "id": "shopify_#1699",
@@ -237,11 +237,11 @@
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 40.83,
+      "supplies": 40.79,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 64.34
+      "total": 64.3
     },
     {
       "id": "shopify_#1700",
@@ -291,11 +291,11 @@
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 34.37,
+      "supplies": 34.34,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 47.11
+      "total": 47.08
     },
     {
       "id": "shopify_#1702",
@@ -345,11 +345,11 @@
       "paper": 0.43,
       "inkEst": 0,
       "inkFixed": 0.2,
-      "supplies": 9.89,
+      "supplies": 9.9,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 10.52
+      "total": 10.53
     },
     {
       "id": "shopify_#1705",
@@ -372,11 +372,65 @@
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 40.83,
+      "supplies": 40.79,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 64.34
+      "total": 64.3
+    },
+    {
+      "id": "shopify_#1707",
+      "orderNo": "#1707",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-13",
+      "customer": "Ian Bussey",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICETRPARISPHOTO1- A3UN SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICETRPARISPHOTO1- A3UN SP",
+          "variant": "Unframed / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.08
+    },
+    {
+      "id": "etsy_#4281874840",
+      "orderNo": "#4281874840",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-13",
+      "customer": "Megan Angus",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVLND9"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVLND9",
+          "variant": "Frame: Black Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 17.33,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 19.22
     },
     {
       "id": "etsy_#4274874394",
@@ -399,11 +453,11 @@
       "paper": 3.7,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 40.83,
+      "supplies": 40.79,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 55.21
+      "total": 55.17
     },
     {
       "id": "etsy_#4267547750",
