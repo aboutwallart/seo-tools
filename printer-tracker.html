@@ -181,6 +181,7 @@
   .invgrid{display:flex;flex-wrap:wrap;gap:16px}
   .invfile{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
   .invfile input{min-width:0;font-weight:400}
+  .invmail{background:var(--blue-soft);color:var(--blue);border:1px solid #c9d8fb;border-radius:10px;padding:10px 12px}
   .invtbl{width:100%;border-collapse:collapse;margin-top:8px}
   .invtbl th,.invtbl td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);font-size:13px}
   .invtbl th{color:var(--muted);font-weight:600}
@@ -189,7 +190,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.24</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.25</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -424,13 +425,14 @@
   <section class="tab" id="tab-invoices">
     <div class="card">
       <h2>Royal Mail invoice</h2>
-      <p class="small muted" style="margin:4px 0 12px">Upload the weekly invoice PDF (from <b>royalmailinvoices</b>) and the <b>ManifestedOrdersReport</b> (.xls) from Click &amp; Drop. I match each docket to its order, split the postage by weight, and add the customs to Money out.</p>
+      <p class="small muted" style="margin:4px 0 12px">The weekly invoices come in from the email on their own. At month-end just add the <b>ManifestedOrdersReport</b> (.xls) from Click &amp; Drop and press <b>Read &amp; match</b> — I split the postage by weight across each order and add the customs to Money out. (You can still add an invoice PDF by hand below.)</p>
+      <div id="invMail" style="margin:0 0 12px"></div>
       <div class="invgrid">
-        <label class="invfile">Invoice PDF<input id="invPdf" type="file" accept="application/pdf"></label>
         <label class="invfile">Manifest .xls<input id="invXls" type="file" accept=".xls,.xlsx"></label>
+        <label class="invfile">Invoice PDF <span class="small muted">(optional)</span><input id="invPdf" type="file" accept="application/pdf"></label>
         <label class="invfile">Month<input id="invMonth" type="month"></label>
       </div>
-      <button id="invRead" class="btn" style="margin-top:12px">Read invoice</button>
+      <button id="invRead" class="btn" style="margin-top:12px">Read &amp; match</button>
       <div id="invMsg" class="small" style="margin-top:8px"></div>
       <div id="invPlan" style="margin-top:12px"></div>
     </div>
@@ -443,8 +445,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.23';
-const PAGE_VERSION = '2.24';
+const MIN_BACKEND = '2.24';
+const PAGE_VERSION = '2.25';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1483,13 +1485,30 @@ function wireEvents(){
 }
 
 // ===================== UPLOAD INVOICES (Royal Mail) =====================
-let invWired=false, invPdfText='', invXlsRows=null;
+let invWired=false, invPdfText='', invXlsRows=null, invMailCount=0;
 function drawInvoices(){
-  if(invWired) return; invWired=true;
   if(!$('#invMonth').value) $('#invMonth').value=thisMonth();
-  $('#invPdf').onchange=async()=>{ invPdfText=''; const f=$('#invPdf').files&&$('#invPdf').files[0]; if(!f) return; invSay('Reading the PDF…'); try{ invPdfText=await readPdfText(f); invSay('PDF read.'); }catch(e){ invSay('Could not read the PDF — '+(e&&e.message||e),true); } };
-  $('#invXls').onchange=async()=>{ invXlsRows=null; const f=$('#invXls').files&&$('#invXls').files[0]; if(!f) return; invSay('Reading the manifest…'); try{ invXlsRows=await readManifestRows(f); invSay('Manifest read — '+invXlsRows.length+' order(s).'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } };
-  $('#invRead').onclick=runInvoice;
+  if(!invWired){ invWired=true;
+    $('#invPdf').onchange=async()=>{ invPdfText=''; const f=$('#invPdf').files&&$('#invPdf').files[0]; if(!f) return; invSay('Reading the PDF…'); try{ invPdfText=await readPdfText(f); invSay('PDF read.'); }catch(e){ invSay('Could not read the PDF — '+(e&&e.message||e),true); } };
+    $('#invXls').onchange=async()=>{ invXlsRows=null; const f=$('#invXls').files&&$('#invXls').files[0]; if(!f) return; invSay('Reading the manifest…'); try{ invXlsRows=await readManifestRows(f); invSay('Manifest read — '+invXlsRows.length+' order(s).'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } };
+    $('#invRead').onclick=runInvoice;
+    $('#invMonth').onchange=()=>{ $('#invPlan').innerHTML=''; invSay(''); loadMailInvoices(); };
+  }
+  loadMailInvoices();
+}
+async function loadMailInvoices(){
+  const month=$('#invMonth').value||thisMonth();
+  const box=$('#invMail'); if(box){ box.innerHTML=''; box.append(el('span',{className:'small muted',textContent:'Checking the mailbox…'})); }
+  let r; try{ r=await api('rm-stored-invoices',{qs:'&month='+month}); }catch(e){ r=null; }
+  invMailCount=(r&&r.invoices&&r.invoices.length)||0;
+  if(!box) return; box.innerHTML='';
+  if(invMailCount){
+    const tot=r.invoices.reduce((a,x)=>a+(Number(x.totalDue)||0),0);
+    box.append(el('div',{className:'invmail'},[el('b',{textContent:'📩 '+invMailCount+' invoice'+(invMailCount>1?'s':'')+' from the email this month'}),el('span',{textContent:' · total £'+tot.toFixed(2)})]));
+    box.append(el('div',{className:'small muted',style:'margin-top:4px',textContent:r.invoices.map(x=>('#'+(x.invoiceNumber||'?')+' £'+(Number(x.totalDue)||0).toFixed(2))).join('  ·  ')}));
+  } else {
+    box.append(el('div',{className:'small muted',textContent:'📭 No invoices from the email yet for this month. Add the invoice PDF by hand below, or wait for the weekly email.'}));
+  }
 }
 function invSay(t,bad){ const m=$('#invMsg'); m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
 
@@ -1535,12 +1554,15 @@ function readManifestRows(file){
 }
 async function runInvoice(){
   const month=$('#invMonth').value||thisMonth();
-  if(!invPdfText){ invSay('Add the invoice PDF first.',true); return; }
   if(!invXlsRows){ invSay('Add the manifest .xls first.',true); return; }
+  if(!invPdfText&&!invMailCount){ invSay('No invoice yet — add the invoice PDF, or wait for the weekly email.',true); return; }
   invSay('Matching…');
-  let res; try{ res=await api('rm-ingest',{body:{month,invoiceText:invPdfText,rows:invXlsRows}}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
+  const body=invPdfText?{month,invoiceText:invPdfText,rows:invXlsRows}:{month,rows:invXlsRows};
+  let res; try{ res=await api('rm-ingest',{body}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
   if(!res||!res.ok){ invSay('Could not match — '+((res&&res.error)||'error'),true); return; }
-  invSay('Invoice '+(res.invoiceNumber||'')+' · total due '+(res.totalDue!=null?('£'+res.totalDue.toFixed(2)):'—'));
+  if(res.noInvoices){ invSay('No invoice found for '+month+' — add the PDF, or wait for the weekly email.',true); return; }
+  const src=invPdfText?'':(res.invoiceCount>1?(res.invoiceCount+' invoices from the email · '):'From the email · ');
+  invSay(src+(res.invoiceNumber?('Invoice '+res.invoiceNumber+' · '):'')+'total '+(res.totalDue!=null?('£'+res.totalDue.toFixed(2)):'—'));
   renderInvPlan(month,res);
 }
 function renderInvPlan(month,res){
@@ -1589,7 +1611,7 @@ function renderInvPlan(month,res){
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let okN=0, failN=0;
     for(const x of a){ try{ const rr=await api('save-revenue-field',{body:{id:x.id,field:'shipping',value:x.shipping}}); if(rr&&rr.ok) okN++; else failN++; }catch(e){ failN++; } }
-    if(cust.total>0){ try{ await api('moneyout-add-row',{body:{month,row:{id:'rmcust-'+(res.invoiceNumber||month),name:'Royal Mail customs',amount:cust.total,pb:'business',info:'Invoice '+(res.invoiceNumber||'')}}}); }catch(e){} }
+    if(cust.total>0){ try{ await api('moneyout-add-row',{body:{month,row:{id:'rmcust-'+month,name:'Royal Mail customs',amount:cust.total,pb:'business',info:'Royal Mail '+month+(res.invoiceNumber?(' · inv '+res.invoiceNumber):'')}}}); }catch(e){} }
     out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — postage saved on '+okN+' order(s)'+(failN?(', '+failN+' failed'):'')+(cust.total>0?(', customs '+money(cust.total)+' added to Money out'):'')+'.'}));
     if(typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined' && revLoadedMonth===month){ try{ runRevenue(); }catch(e){} }
   };
