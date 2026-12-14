@@ -9,6 +9,7 @@
     --bg:#f6f7f8; --card:#ffffff; --ink:#1f2328; --muted:#6b7280; --line:#e5e7eb;
     --accent:#2f6f4f; --accent-soft:#e7f1ec; --warn:#b45309; --warn-soft:#fef3c7;
     --danger:#b91c1c; --danger-soft:#fde8e8; --blue:#1d4ed8; --blue-soft:#e6edfd;
+    --teal:#0a8a7d; --teal-soft:#cdeee9; --purple:#7c3aed; --purple-soft:#f3e8ff;
     --radius:12px;
   }
   *{box-sizing:border-box}
@@ -115,7 +116,35 @@
   .platico.shopify{background:var(--accent-soft)}
   .platico.etsy{background:#f1641e;color:#fff;font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:15px}
   .platico.manual{background:#eef0f2;color:var(--muted);font-weight:800;font-size:13px}
+  .platico.vinted{background:var(--teal);color:#fff;font-weight:800;font-size:14px}
   .platico svg{display:block}
+  /* ---------- Money out ---------- */
+  .mo-table{width:100%;border-collapse:collapse;margin-top:6px}
+  .mo-table th,.mo-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  .mo-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+  .mo-table td.num,.mo-table th.num{text-align:right}
+  .mo-amt input{width:96px;text-align:right;min-width:0}
+  .mo-amt input.pending{color:var(--danger);font-weight:700}
+  .mo-name input{min-width:150px}
+  .pbtoggle{cursor:pointer;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:#fff}
+  .pbtoggle.business{background:var(--blue-soft);color:var(--blue);border-color:#c9d8fb}
+  .pbtoggle.personal{background:var(--purple-soft);color:var(--purple);border-color:#e4d4fb}
+  .mo-type select{font-size:12px;padding:3px 6px}
+  .mo-sub{font-size:11px;color:var(--muted);white-space:nowrap}
+  .mo-x{cursor:pointer;color:var(--danger);border:none;background:none;font-size:16px;padding:2px 7px;border-radius:6px;line-height:1}
+  .mo-x:hover{background:var(--danger-soft)}
+  .mo-auto .amt{font-weight:700;font-variant-numeric:tabular-nums}
+  .mo-auto .tag{font-size:11px;color:var(--muted);font-style:italic}
+  .mo-net{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+  .mo-net.pos{color:var(--accent)} .mo-net.neg{color:#dc2626}
+  .yr-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .yr-cell{display:flex;flex-direction:column;gap:2px;min-width:92px;text-align:center;padding:8px 6px;border-radius:10px;font-variant-numeric:tabular-nums}
+  .yr-cell .mo{font-size:11px;color:var(--muted);font-weight:600}
+  .yr-cell .nt{font-size:15px;font-weight:800}
+  .yr-cell.pos{background:var(--accent-soft)} .yr-cell.pos .nt{color:var(--accent)}
+  .yr-cell.neg{background:var(--danger-soft)} .yr-cell.neg .nt{color:var(--danger)}
+  .yr-cell.open{background:#f1f3f5} .yr-cell.open .nt{color:var(--muted);font-weight:600}
+  .yr-cell.cur{outline:2px solid var(--accent)}
   #revenueBody td.dcell{white-space:nowrap;font-variant-numeric:tabular-nums}
   .dlink{cursor:pointer;white-space:nowrap;border-bottom:1px dotted var(--line)}
   #revenueBody td.paypalfee .rin{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8;font-weight:700}
@@ -135,7 +164,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.20</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.21</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -242,11 +271,25 @@
       </div>
     </div>
 
-    <!-- Money out (coming next) -->
+    <!-- Money out -->
     <div class="rpane" id="rsub-out">
       <div class="card">
         <h2>Money out</h2>
-        <p class="small muted">Monthly fixed expenses — coming in the next update.</p>
+        <div class="row">
+          <div class="field"><label>Month</label><input id="moMonth" type="month"></div>
+          <div class="field"><label>&nbsp;</label><button id="moLoad" class="primary">Load month</button></div>
+          <div class="field"><label>&nbsp;</label><button id="moYearBtn" class="ghost">Year view</button></div>
+          <span id="moMsg" class="small muted"></span>
+        </div>
+        <p class="small muted" style="margin-top:2px">Monthly expenses. Each month copies the one before it. Edit any amount, add rows, or remove a row from this month with ✕. Etsy listing fees come in on their own.</p>
+        <div id="moBody"></div>
+      </div>
+      <div class="card" id="moYearCard" style="display:none">
+        <div class="row" style="align-items:center;justify-content:space-between">
+          <h2 style="margin:0">Year view</h2>
+          <div class="field" style="margin:0"><input id="moYear" type="number" min="2026" max="2100" step="1" style="width:100px"></div>
+        </div>
+        <div id="moYearBody"></div>
       </div>
     </div>
   </section>
@@ -356,8 +399,8 @@
 
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.16';
-const PAGE_VERSION = '2.20';
+const MIN_BACKEND = '2.17';
+const PAGE_VERSION = '2.21';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -441,6 +484,8 @@ function round2(x){ return Math.round((Number(x)||0)*100)/100; }
   $('#oDate').value = todayStr();
   $('#mMonth').value = thisMonth();
   $('#rMonth').value = thisMonth();
+  if($('#moMonth')) $('#moMonth').value = thisMonth();
+  if($('#moYear')) $('#moYear').value = thisMonth().slice(0,4);
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
   document.querySelectorAll('.subtabs button').forEach(b=>b.onclick=()=>switchSupSub(b.dataset.sub));
   document.querySelectorAll('.rsubtabs button').forEach(b=>b.onclick=()=>switchRevSub(b.dataset.rsub));
@@ -476,6 +521,7 @@ function switchRevSub(name){
   document.querySelectorAll('#tab-revenue .rsubtabs button').forEach(b=>b.classList.toggle('active', b.dataset.rsub===name));
   document.querySelectorAll('#tab-revenue .rpane').forEach(p=>p.classList.toggle('show', p.id==='rsub-'+name));
   if(name==='in') maybeAutoRevenue();
+  if(name==='out') maybeLoadMoneyOut();
 }
 
 async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); }
@@ -897,6 +943,7 @@ async function runRevenue(){
   // Platform icon cell (first column): circle with the Shopify / Etsy logo, or "M" for a hand-added row.
   function platCell(o){
     const td=el('td',{className:'platc'});
+    if(o.platform==='vinted'){ td.append(el('span',{className:'platico vinted',textContent:'V',title:'Vinted'})); return td; }
     if(o.manual){ td.append(el('span',{className:'platico manual',textContent:'M'})); return td; }
     if(o.platform==='etsy'){ td.append(el('span',{className:'platico etsy',textContent:'E',title:'Etsy'})); return td; }
     const s=el('span',{className:'platico shopify',title:'Shopify'}); s.innerHTML=SHOPIFY_SVG; td.append(s); return td;
@@ -1200,6 +1247,139 @@ async function saveSettings(){
 
 // ---------- misc ----------
 function flash(sel,msg,color){ const n=$(sel); if(!n)return; n.textContent=msg; n.style.color=color||'var(--muted)'; }
+// ===================== MONEY OUT =====================
+let moLoaded=false, moLoadedMonth='', moState=null, moSaveT=null, moYearShown=false;
+function maybeLoadMoneyOut(){
+  const outPane=document.getElementById('rsub-out');
+  if(!outPane||!outPane.classList.contains('show')) return;
+  const mm=($('#moMonth').value||thisMonth());
+  if(!moLoaded||moLoadedMonth!==mm) renderMoneyOut(mm);
+}
+function saveMoneyOut(){
+  const m=moState&&moState.month; if(!m) return;
+  $('#moMsg').textContent='Saving…'; clearTimeout(moSaveT);
+  moSaveT=setTimeout(async()=>{
+    try{ const r=await api('moneyout-save',{body:{month:m,rows:moState.rows}}); $('#moMsg').textContent=(r&&r.ok)?'Saved ✓':'Save failed'; }
+    catch(e){ $('#moMsg').textContent='Save failed'; }
+  },700);
+}
+async function renderMoneyOut(month){
+  moYearShown=false; $('#moYearCard').style.display='none'; $('#moYearBtn').textContent='Year view';
+  const body=$('#moBody'); body.innerHTML=''; $('#moMsg').textContent='Loading…';
+  let r; try{ r=await api('moneyout-month',{qs:'&month='+month}); }catch(e){ r=null; }
+  $('#moMsg').textContent='';
+  if(!r||!r.ok){ body.append(el('p',{className:'small neg',textContent:'Could not load this month.'})); return; }
+  moLoaded=true; moLoadedMonth=month;
+  moState={ month, rows:(r.rows||[]).map(x=>Object.assign({},x)), etsyListing:Number(r.etsyListingFees)||0, moneyInProfit:Number(r.moneyInProfit)||0, closedAt:r.closedAt||'', vinted:r.vinted, etsyErr:r.etsyErr||'', moneyInErr:r.moneyInErr||'' };
+  drawMoneyOut();
+}
+function drawMoneyOut(){
+  const st=moState; const body=$('#moBody'); body.innerHTML='';
+  const fmt=x=>'£'+(Number(x)||0).toFixed(2);
+  const tbl=el('table',{className:'mo-table'}); const thead=el('thead'); const htr=el('tr');
+  ['Amount','Expense','Type','Info','P/B',''].forEach((h,i)=>{ const th=el('th',{textContent:h}); if(i===0) th.className='num'; htr.append(th); });
+  thead.append(htr); tbl.append(thead); const tb=el('tbody'); tbl.append(tb);
+  function totals(){
+    const sum=st.rows.reduce((a,x)=>a+(Number(x.amount)||0),0)+(Number(st.etsyListing)||0);
+    const net=(Number(st.moneyInProfit)||0)-sum;
+    const to=$('#moTotalOut'); if(to) to.textContent=fmt(sum);
+    const ne=$('#moNet'); if(ne){ ne.textContent=fmt(net); ne.className='mo-net '+(net>=0?'pos':'neg'); }
+  }
+  function rowTR(o){
+    const tr=el('tr');
+    const tdA=el('td',{className:'mo-amt num'});
+    const amt=el('input',{type:'number',step:'0.01',className:'rin'}); amt.value=(o.amount!=null?o.amount:'');
+    if(o.variablePending) amt.classList.add('pending');
+    amt.oninput=()=>{ o.amount=amt.value===''?0:Number(amt.value)||0; totals(); };
+    amt.onchange=()=>{ o.amount=amt.value===''?0:Number(amt.value)||0; if(o.type==='variable'&&o.variablePending){ o.variablePending=false; amt.classList.remove('pending'); } saveMoneyOut(); };
+    tdA.append(amt); tr.append(tdA);
+    const tdN=el('td',{className:'mo-name'}); const nm=el('input',{type:'text',className:'rin'}); nm.value=o.name||'';
+    nm.onchange=()=>{ o.name=nm.value; saveMoneyOut(); }; tdN.append(nm); tr.append(tdN);
+    const tdT=el('td',{className:'mo-type'}); const sel=el('select');
+    [['fixed','Recurring fixed'],['variable','Recurring variable'],['oneoff','One-off'],['installment','Installment'],['scheduled','Scheduled change']].forEach(([v,l])=>{ const op=el('option',{value:v,textContent:l}); if(o.type===v) op.selected=true; sel.append(op); });
+    sel.onchange=()=>{ o.type=sel.value; if(o.type==='variable'&&o.variablePending==null) o.variablePending=false; saveMoneyOut(); drawMoneyOut(); };
+    tdT.append(sel); tr.append(tdT);
+    const tdI=el('td',{className:'mo-sub'});
+    if(o.type==='installment'){
+      if(o.lastMonth && o.cuotaTotal==null){ tdI.append(document.createTextNode('until ')); const mi=el('input',{type:'month',className:'rin'}); mi.value=o.lastMonth; mi.style.width='128px'; mi.onchange=()=>{ o.lastMonth=mi.value; saveMoneyOut(); }; tdI.append(mi); }
+      else { tdI.append(document.createTextNode('cuota ')); const ci=el('input',{type:'number',min:'1',className:'rin'}); ci.style.width='46px'; ci.value=o.cuotaNow!=null?o.cuotaNow:1; ci.onchange=()=>{ o.cuotaNow=Number(ci.value)||1; saveMoneyOut(); }; tdI.append(ci); tdI.append(document.createTextNode(' / ')); const ti=el('input',{type:'number',min:'1',className:'rin'}); ti.style.width='46px'; ti.value=o.cuotaTotal!=null?o.cuotaTotal:1; ti.onchange=()=>{ o.cuotaTotal=Number(ti.value)||1; saveMoneyOut(); }; tdI.append(ti); }
+    } else if(o.type==='scheduled'){
+      tdI.append(document.createTextNode('→ £')); const sa=el('input',{type:'number',step:'0.01',className:'rin'}); sa.style.width='68px'; sa.value=o.switchAmount!=null?o.switchAmount:''; sa.onchange=()=>{ o.switchAmount=Number(sa.value)||0; saveMoneyOut(); }; tdI.append(sa); tdI.append(document.createTextNode(' from ')); const sm=el('input',{type:'month',className:'rin'}); sm.style.width='118px'; sm.value=o.switchMonth||''; sm.onchange=()=>{ o.switchMonth=sm.value; saveMoneyOut(); }; tdI.append(sm);
+    } else if(o.type==='variable' && o.variablePending){ tdI.append(el('span',{className:'neg',textContent:'confirm £'})); }
+    tr.append(tdI);
+    const tdP=el('td'); const pb=el('button',{className:'pbtoggle '+(o.pb==='personal'?'personal':'business'),textContent:(o.pb==='personal'?'Personal':'Business')});
+    pb.onclick=()=>{ o.pb=(o.pb==='personal'?'business':'personal'); pb.className='pbtoggle '+(o.pb==='personal'?'personal':'business'); pb.textContent=(o.pb==='personal'?'Personal':'Business'); saveMoneyOut(); };
+    tdP.append(pb); tr.append(tdP);
+    const tdX=el('td'); const x=el('button',{className:'mo-x',textContent:'✕',title:'Remove from this month'});
+    x.onclick=()=>{ st.rows=st.rows.filter(z=>z!==o); saveMoneyOut(); drawMoneyOut(); };
+    tdX.append(x); tr.append(tdX);
+    return tr;
+  }
+  st.rows.forEach(o=>tb.append(rowTR(o)));
+  const atr=el('tr',{className:'mo-auto'});
+  atr.append(el('td',{className:'mo-amt num',innerHTML:'<span class="amt">'+fmt(st.etsyListing)+'</span>'}));
+  const an=el('td'); const eb=el('span',{className:'platico etsy',textContent:'E'}); eb.style.cssText='width:20px;height:20px;font-size:12px;vertical-align:middle;margin-right:6px;display:inline-flex'; an.append(eb); an.append(document.createTextNode('Etsy listing fees')); atr.append(an);
+  atr.append(el('td',{className:'mo-sub',textContent:'auto'}));
+  atr.append(el('td',{className:'mo-sub',textContent:st.etsyErr?'(could not read Etsy — reconnect)':'from Etsy ledger'}));
+  const ap=el('td'); const apb=el('span',{className:'pbtoggle business',textContent:'Business'}); apb.style.cursor='default'; ap.append(apb); atr.append(ap);
+  atr.append(el('td',{textContent:''}));
+  tb.append(atr);
+  body.append(tbl);
+  const add=el('button',{className:'ghost tiny',textContent:'+ Add expense',style:'margin-top:10px'});
+  add.onclick=()=>{ st.rows.push({ id:'mo'+Math.random().toString(36).slice(2,8), name:'New expense', amount:0, pb:'business', type:'fixed' }); saveMoneyOut(); drawMoneyOut(); };
+  body.append(add);
+  const foot=el('div',{style:'margin-top:16px;display:flex;flex-wrap:wrap;gap:16px;align-items:center'});
+  const t1=el('div',{className:'stat'}); t1.append(el('b',{id:'moTotalOut'})); t1.append(el('span',{textContent:'Total Money out'})); foot.append(t1);
+  const t2=el('div',{className:'stat'}); t2.append(el('b',{textContent:fmt(st.moneyInProfit)})); t2.append(el('span',{textContent:'Total Money in (profit)'})); foot.append(t2);
+  const t3=el('div',{className:'stat'}); const nb=el('b',{id:'moNet',className:'mo-net'}); t3.append(nb); t3.append(el('span',{textContent:'Net (in − out)'})); foot.append(t3);
+  body.append(foot);
+  if(st.moneyInErr){ body.append(el('p',{className:'small muted',style:'margin-top:6px',textContent:'Note: Money-in profit could not be pulled live, so Net may be off until the Money-in tab is run.'})); }
+  const closeWrap=el('div',{style:'margin-top:14px'});
+  if(st.closedAt) closeWrap.append(el('span',{className:'pill frozen',textContent:'Closed '+String(st.closedAt).slice(0,10)}));
+  const cb=el('button',{className:'tiny',textContent:(st.closedAt?'🔒 Re-close (update Vinted)':'🔒 Close this month'),style:'margin-left:8px'});
+  cb.onclick=async()=>{
+    const def=(st.vinted!=null?String(st.vinted):'');
+    const v=prompt('Close '+st.month+'.\n\nFirst — what was the TOTAL Vinted income this month? (£)\nIt adds a Vinted row to Money in. Type 0 if none.',def);
+    if(v===null) return;
+    const vinted=Number(v); if(isNaN(vinted)){ alert('Please type a number for Vinted (0 if none).'); return; }
+    cb.disabled=true; cb.textContent='Closing…';
+    try{ await api('moneyout-close-month',{body:{month:st.month,vinted,rows:st.rows}}); }catch(e){}
+    revLoaded=false; renderMoneyOut(st.month);
+  };
+  closeWrap.append(cb);
+  body.append(closeWrap);
+  totals();
+}
+function toggleMoneyYear(){
+  moYearShown=!moYearShown;
+  $('#moYearCard').style.display=moYearShown?'':'none';
+  $('#moYearBtn').textContent=moYearShown?'Hide year':'Year view';
+  if(moYearShown){ const y=$('#moYear').value||thisMonth().slice(0,4); renderMoneyYear(y); }
+}
+async function renderMoneyYear(year){
+  const body=$('#moYearBody'); body.innerHTML=''; body.append(el('p',{className:'small muted',textContent:'Loading…'}));
+  let r; try{ r=await api('moneyout-year',{qs:'&year='+year}); }catch(e){ r=null; }
+  body.innerHTML='';
+  if(!r||!r.ok){ body.append(el('p',{className:'small neg',textContent:'Could not load the year.'})); return; }
+  const fmt=x=>(x==null?'—':'£'+(Number(x)||0).toFixed(2));
+  const cur=thisMonth(); const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const grid=el('div',{className:'yr-grid'});
+  (r.months||[]).forEach((mm,i)=>{
+    const cls=mm.closed?((Number(mm.net)>0)?'pos':((Number(mm.net)<0)?'neg':'open')):'open';
+    const cell=el('div',{className:'yr-cell '+cls+(mm.month===cur?' cur':'')});
+    cell.append(el('div',{className:'mo',textContent:names[i]}));
+    cell.append(el('div',{className:'nt',textContent:mm.closed?fmt(mm.net):'open'}));
+    cell.style.cursor='pointer'; cell.title='Open '+mm.month;
+    cell.onclick=()=>{ $('#moMonth').value=mm.month; renderMoneyOut(mm.month); try{$('#moBody').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){} };
+    grid.append(cell);
+  });
+  body.append(grid);
+  const sum=el('div',{style:'margin-top:12px;display:flex;gap:16px;flex-wrap:wrap'});
+  const s1=el('div',{className:'stat'}); s1.append(el('b',{textContent:fmt(r.total)})); s1.append(el('span',{textContent:'Year net (closed months)'})); sum.append(s1);
+  const s2=el('div',{className:'stat'}); s2.append(el('b',{textContent:'🟢 '+r.green+'  🔴 '+r.red})); s2.append(el('span',{textContent:'Green / red months'})); sum.append(s2);
+  body.append(sum);
+}
+
 function wireEvents(){
   $('#oPlatform').onchange=toggleFetch; toggleFetch();
   $('#fetchBtn').onclick=doFetch;
@@ -1221,6 +1401,9 @@ function wireEvents(){
   $('#addInk').onclick=()=>{ const v=$('#addInkPick').value; if(!v)return; S.inks.push({name:v,label:friendly(v),sizeMl:350,price:0}); renderSettings(); scheduleSaveSettings(); };
   $('#sCurrency').oninput=()=>{ S.currency=$('#sCurrency').value||'£'; scheduleSaveSettings(); };
   ['#dLight','#dMedium','#dIntense'].forEach(id=>{ $(id).oninput=()=>{ S.density={ light:parseFloat($('#dLight').value)||0.6, medium:parseFloat($('#dMedium').value)||1.0, intense:parseFloat($('#dIntense').value)||1.4 }; scheduleSaveSettings(); }; });
+  if($('#moLoad')) $('#moLoad').onclick=()=>renderMoneyOut($('#moMonth').value||thisMonth());
+  if($('#moYearBtn')) $('#moYearBtn').onclick=toggleMoneyYear;
+  if($('#moYear')) $('#moYear').onchange=()=>renderMoneyYear($('#moYear').value||thisMonth().slice(0,4));
   if(location.search.indexOf('etsy=connected')>=0){ setTimeout(()=>{switchTab('settings');},100); }
 }
 </script>
