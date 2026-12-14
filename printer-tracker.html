@@ -189,7 +189,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.23</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.24</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -443,8 +443,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.21';
-const PAGE_VERSION = '2.23';
+const MIN_BACKEND = '2.23';
+const PAGE_VERSION = '2.24';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1547,6 +1547,24 @@ function renderInvPlan(month,res){
   const money=x=>'£'+(Number(x)||0).toFixed(2);
   const host=$('#invPlan'); host.innerHTML='';
   const a=res.assignments||[];
+  const dockets=res.dockets||[];
+  const unD=res.unmatchedDockets||[], unO=res.unmatchedOrders||[];
+  const matched=new Set(a.map(x=>x.docket)).size;
+  const assignedTotal=a.reduce((s,x)=>s+(Number(x.shipping)||0),0);
+  // LOUD banner whenever something didn't match, so you always know what happened
+  if(!dockets.length){
+    const b=el('div',{className:'banner warn'});
+    b.append(el('div',{textContent:'⚠ I couldn’t read the postage lines from this PDF.'}));
+    b.append(el('div',{className:'small',style:'font-weight:400;margin-top:4px',textContent:'Make sure it’s the Royal Mail invoice PDF (from royalmailinvoices) — not the portal export.'}));
+    host.append(b);
+  } else if(unD.length||unO.length){
+    const b=el('div',{className:'banner warn'});
+    b.append(el('div',{textContent:'⚠ Not everything matched — here’s what happened:'}));
+    unD.forEach(u=>b.append(el('div',{className:'small',style:'font-weight:400;margin-top:4px',textContent:'• Docket '+u.docket+' ('+money(u.cost)+') is on the invoice but NOT in this manifest. Probably a different week’s manifest — upload the one that covers these orders.'})));
+    unO.forEach(u=>b.append(el('div',{className:'small',style:'font-weight:400;margin-top:4px',textContent:'• '+u.channelRef+' (docket '+u.docket+', '+money(u.shipping)+') is in the manifest but not in '+month+'. Check the Month, or add it by hand.'})));
+    host.append(b);
+  }
+  host.append(el('div',{className:'small',style:'margin:2px 0 10px',textContent:'Matched '+matched+' of '+dockets.length+' dockets · '+money(assignedTotal)+' of '+money(res.shippingTotal)+' postage assigned.'}));
   if(a.length){
     host.append(el('div',{style:'font-weight:600;margin-bottom:4px',textContent:'Postage per order — '+a.length}));
     const t=el('table',{className:'invtbl'});
@@ -1565,8 +1583,6 @@ function renderInvPlan(month,res){
   }
   const cust=res.customs||{total:0,lines:[]};
   host.append(el('div',{className:'small',style:'margin-top:10px',textContent:'Customs → Money out: '+money(cust.total)+(cust.lines&&cust.lines.length?(' ('+cust.lines.map(l=>l.desc+' '+money(l.net)).join(', ')+')'):'')}));
-  (res.unmatchedDockets||[]).forEach(u=>host.append(el('div',{className:'small',style:'color:var(--warn);margin-top:4px',textContent:'⚠ Docket '+u.docket+' ('+money(u.cost)+') is on the invoice but not in the manifest — add it by hand.'})));
-  (res.unmatchedOrders||[]).forEach(u=>host.append(el('div',{className:'small',style:'color:var(--warn);margin-top:4px',textContent:'⚠ '+u.channelRef+' (docket '+u.docket+', '+money(u.shipping)+') is in the manifest but not in this month — check the month, or add by hand.'})));
   const out=el('div',{className:'small',style:'margin-top:6px'});
   const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply to Money in + Money out'});
   btn.onclick=async()=>{
