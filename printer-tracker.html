@@ -178,11 +178,18 @@
   .pill.supplier{background:#fef9c3;color:#854d0e}
   .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
   .banner.frozen{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
+  .invgrid{display:flex;flex-wrap:wrap;gap:16px}
+  .invfile{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
+  .invfile input{min-width:0;font-weight:400}
+  .invtbl{width:100%;border-collapse:collapse;margin-top:8px}
+  .invtbl th,.invtbl td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);font-size:13px}
+  .invtbl th{color:var(--muted);font-weight:600}
+  .invtbl td.num,.invtbl th.num{text-align:right}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.22</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.23</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -199,6 +206,7 @@
     <button data-tab="orders" class="active">Orders</button>
     <button data-tab="monthly">Monthly report</button>
     <button data-tab="revenue">Revenue</button>
+    <button data-tab="invoices">Upload invoices</button>
     <button data-tab="supplies">Supplies</button>
     <button data-tab="settings">Printer inputs settings</button>
   </div>
@@ -412,13 +420,31 @@
     </div>
   </section>
 
+  <!-- ===================== UPLOAD INVOICES ===================== -->
+  <section class="tab" id="tab-invoices">
+    <div class="card">
+      <h2>Royal Mail invoice</h2>
+      <p class="small muted" style="margin:4px 0 12px">Upload the weekly invoice PDF (from <b>royalmailinvoices</b>) and the <b>ManifestedOrdersReport</b> (.xls) from Click &amp; Drop. I match each docket to its order, split the postage by weight, and add the customs to Money out.</p>
+      <div class="invgrid">
+        <label class="invfile">Invoice PDF<input id="invPdf" type="file" accept="application/pdf"></label>
+        <label class="invfile">Manifest .xls<input id="invXls" type="file" accept=".xls,.xlsx"></label>
+        <label class="invfile">Month<input id="invMonth" type="month"></label>
+      </div>
+      <button id="invRead" class="btn" style="margin-top:12px">Read invoice</button>
+      <div id="invMsg" class="small" style="margin-top:8px"></div>
+      <div id="invPlan" style="margin-top:12px"></div>
+    </div>
+  </section>
+
   <div class="foot">Read-only on your printer. Nothing here changes a product, price or your printer.</div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.18';
-const PAGE_VERSION = '2.22';
+const MIN_BACKEND = '2.21';
+const PAGE_VERSION = '2.23';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -523,6 +549,7 @@ function switchTab(name){
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('show', t.id==='tab-'+name));
   if(name==='revenue') maybeAutoRevenue();
+  if(name==='invoices') drawInvoices();
 }
 // Auto-run Money in the first time you open it (and when the month changed); the button stays for refresh.
 function maybeAutoRevenue(){
@@ -838,7 +865,7 @@ async function runRevenue(){
     b.append(rb); fz.append(b);
   } else {
     const cb=el('button',{className:'tiny',textContent:'🔒 Close this month'});
-    cb.onclick=async()=>{ if(!confirm('Close '+m+'? It freezes every figure (only a new refund will still update). You can re-open later.')) return; cb.disabled=true; cb.textContent='Closing…'; await api('close-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
+    cb.onclick=async()=>{ if(!confirm('Before closing '+m+': did you upload this month’s Royal Mail invoice + manifest (Upload invoices tab) and the Shopify invoice? They set the postage per order.\n\nClosing freezes every figure (only a new refund will still update). You can re-open later.')) return; cb.disabled=true; cb.textContent='Closing…'; await api('close-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
     fz.append(cb);
   }
   body.append(fz);
@@ -1385,6 +1412,7 @@ function drawMoneyOut(){
   if(st.closedAt) closeWrap.append(el('span',{className:'pill frozen',textContent:'Closed '+String(st.closedAt).slice(0,10)}));
   const cb=el('button',{className:'tiny',textContent:(st.closedAt?'🔒 Re-close (update Vinted)':'🔒 Close this month'),style:'margin-left:8px'});
   cb.onclick=async()=>{
+    if(!confirm('Before closing '+st.month+':\n\n• Royal Mail — upload this month’s invoice + manifest in the "Upload invoices" tab.\n• Shopify — upload this month’s invoice.\n\nDone those? OK to close, or Cancel to go upload first.')) return;
     const def=(st.vinted!=null?String(st.vinted):'');
     const v=prompt('Close '+st.month+'.\n\nFirst — what was the TOTAL Vinted income this month? (£)\nIt adds a Vinted row to Money in. Type 0 if none.',def);
     if(v===null) return;
@@ -1452,6 +1480,105 @@ function wireEvents(){
   if($('#moYearBtn')) $('#moYearBtn').onclick=toggleMoneyYear;
   if($('#moYear')) $('#moYear').onchange=()=>renderMoneyYear($('#moYear').value||thisMonth().slice(0,4));
   if(location.search.indexOf('etsy=connected')>=0){ setTimeout(()=>{switchTab('settings');},100); }
+}
+
+// ===================== UPLOAD INVOICES (Royal Mail) =====================
+let invWired=false, invPdfText='', invXlsRows=null;
+function drawInvoices(){
+  if(invWired) return; invWired=true;
+  if(!$('#invMonth').value) $('#invMonth').value=thisMonth();
+  $('#invPdf').onchange=async()=>{ invPdfText=''; const f=$('#invPdf').files&&$('#invPdf').files[0]; if(!f) return; invSay('Reading the PDF…'); try{ invPdfText=await readPdfText(f); invSay('PDF read.'); }catch(e){ invSay('Could not read the PDF — '+(e&&e.message||e),true); } };
+  $('#invXls').onchange=async()=>{ invXlsRows=null; const f=$('#invXls').files&&$('#invXls').files[0]; if(!f) return; invSay('Reading the manifest…'); try{ invXlsRows=await readManifestRows(f); invSay('Manifest read — '+invXlsRows.length+' order(s).'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } };
+  $('#invRead').onclick=runInvoice;
+}
+function invSay(t,bad){ const m=$('#invMsg'); m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
+
+function readPdfText(file){
+  return new Promise((resolve,reject)=>{
+    if(!window.pdfjsLib) return reject(new Error('PDF reader not loaded (no internet?)'));
+    try{ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }catch(e){}
+    const rd=new FileReader();
+    rd.onload=async()=>{ try{
+      const pdf=await pdfjsLib.getDocument({data:new Uint8Array(rd.result)}).promise;
+      let out='';
+      for(let p=1;p<=pdf.numPages;p++){ const page=await pdf.getPage(p); const c=await page.getTextContent();
+        const byY={}; c.items.forEach(it=>{ const y=Math.round(it.transform[5]); (byY[y]=byY[y]||[]).push(it); });
+        Object.keys(byY).map(Number).sort((a,b)=>b-a).forEach(y=>{ out+=byY[y].map(i=>i.str).join(' ').replace(/\s+/g,' ').trim()+'\n'; });
+      }
+      resolve(out);
+    }catch(e){ reject(e); } };
+    rd.onerror=()=>reject(new Error('file read error')); rd.readAsArrayBuffer(file);
+  });
+}
+function readManifestRows(file){
+  return new Promise((resolve,reject)=>{
+    if(!window.XLSX) return reject(new Error('.xls reader not loaded (no internet?)'));
+    const rd=new FileReader();
+    rd.onload=()=>{ try{
+      const wb=XLSX.read(new Uint8Array(rd.result),{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const raw=XLSX.utils.sheet_to_json(ws,{defval:''});
+      const pick=(o,names)=>{ for(const k of Object.keys(o)){ const kk=k.toLowerCase().replace(/[^a-z0-9]/g,''); if(names.indexOf(kk)>=0) return o[k]; } return ''; };
+      const rows=raw.map(o=>({
+        channel:String(pick(o,['channel'])||''),
+        channelRef:String(pick(o,['channelreference'])||'').trim(),
+        docket:String(pick(o,['salesordernumber'])||'').trim(),
+        weight:Number(pick(o,['weightkg']))||0,
+        service:String(pick(o,['shippingservice'])||''),
+        tracking:String(pick(o,['trackingnumber'])||''),
+        country:String(pick(o,['country'])||'')
+      })).filter(r=>r.docket||r.channelRef);
+      resolve(rows);
+    }catch(e){ reject(e); } };
+    rd.onerror=()=>reject(new Error('file read error')); rd.readAsArrayBuffer(file);
+  });
+}
+async function runInvoice(){
+  const month=$('#invMonth').value||thisMonth();
+  if(!invPdfText){ invSay('Add the invoice PDF first.',true); return; }
+  if(!invXlsRows){ invSay('Add the manifest .xls first.',true); return; }
+  invSay('Matching…');
+  let res; try{ res=await api('rm-ingest',{body:{month,invoiceText:invPdfText,rows:invXlsRows}}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
+  if(!res||!res.ok){ invSay('Could not match — '+((res&&res.error)||'error'),true); return; }
+  invSay('Invoice '+(res.invoiceNumber||'')+' · total due '+(res.totalDue!=null?('£'+res.totalDue.toFixed(2)):'—'));
+  renderInvPlan(month,res);
+}
+function renderInvPlan(month,res){
+  const money=x=>'£'+(Number(x)||0).toFixed(2);
+  const host=$('#invPlan'); host.innerHTML='';
+  const a=res.assignments||[];
+  if(a.length){
+    host.append(el('div',{style:'font-weight:600;margin-bottom:4px',textContent:'Postage per order — '+a.length}));
+    const t=el('table',{className:'invtbl'});
+    t.append(el('tr',{},[el('th',{textContent:'Order'}),el('th',{textContent:'Docket'}),el('th',{className:'num',textContent:'Weight'}),el('th',{className:'num',textContent:'Postage'}),el('th',{textContent:''})]));
+    a.forEach(x=>{
+      const warn=(Number(x.existingShip)>0)?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingShip)}):el('span',{});
+      t.append(el('tr',{},[
+        el('td',{textContent:(x.orderNo||x.channelRef)+' ('+x.platform+')'}),
+        el('td',{textContent:x.docket}),
+        el('td',{className:'num',textContent:(x.weight||0)+' kg'}),
+        el('td',{className:'num',textContent:money(x.shipping)}),
+        el('td',{},[warn])
+      ]));
+    });
+    host.append(t);
+  }
+  const cust=res.customs||{total:0,lines:[]};
+  host.append(el('div',{className:'small',style:'margin-top:10px',textContent:'Customs → Money out: '+money(cust.total)+(cust.lines&&cust.lines.length?(' ('+cust.lines.map(l=>l.desc+' '+money(l.net)).join(', ')+')'):'')}));
+  (res.unmatchedDockets||[]).forEach(u=>host.append(el('div',{className:'small',style:'color:var(--warn);margin-top:4px',textContent:'⚠ Docket '+u.docket+' ('+money(u.cost)+') is on the invoice but not in the manifest — add it by hand.'})));
+  (res.unmatchedOrders||[]).forEach(u=>host.append(el('div',{className:'small',style:'color:var(--warn);margin-top:4px',textContent:'⚠ '+u.channelRef+' (docket '+u.docket+', '+money(u.shipping)+') is in the manifest but not in this month — check the month, or add by hand.'})));
+  const out=el('div',{className:'small',style:'margin-top:6px'});
+  const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply to Money in + Money out'});
+  btn.onclick=async()=>{
+    btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
+    let okN=0, failN=0;
+    for(const x of a){ try{ const rr=await api('save-revenue-field',{body:{id:x.id,field:'shipping',value:x.shipping}}); if(rr&&rr.ok) okN++; else failN++; }catch(e){ failN++; } }
+    if(cust.total>0){ try{ await api('moneyout-add-row',{body:{month,row:{id:'rmcust-'+(res.invoiceNumber||month),name:'Royal Mail customs',amount:cust.total,pb:'business',info:'Invoice '+(res.invoiceNumber||'')}}}); }catch(e){} }
+    out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — postage saved on '+okN+' order(s)'+(failN?(', '+failN+' failed'):'')+(cust.total>0?(', customs '+money(cust.total)+' added to Money out'):'')+'.'}));
+    if(typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined' && revLoadedMonth===month){ try{ runRevenue(); }catch(e){} }
+  };
+  if(a.length||cust.total>0) host.append(btn);
+  host.append(out);
 }
 </script>
 </body>
