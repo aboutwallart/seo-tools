@@ -45,6 +45,87 @@
         }
       },
       "storedAt": "2026-12-14T18:21:34.338Z"
+    },
+    "9077454825": {
+      "invoiceNumber": "9077454825",
+      "invoiceDate": "07 Dec 2026 Page",
+      "month": "2026-12",
+      "totalDue": 50.68,
+      "shippingTotal": 45.18,
+      "customsTotal": 5.5,
+      "dockets": [
+        "5155860171",
+        "5155887253"
+      ],
+      "parsed": {
+        "invoiceNumber": "9077454825",
+        "invoiceDate": "07 Dec 2026 Page",
+        "totalDue": 50.68,
+        "lines": [
+          {
+            "docket": "J40391395",
+            "postingDate": "29 Oct 2026",
+            "kind": "customs",
+            "desc": "Sender's ref. Contract no. Format Service Quantity Weight (kg) Unit Cost ( £ )Net value VAT Code Export Handling fee",
+            "net": 0.5,
+            "vat": "Z",
+            "senderRef": "US20261029PR"
+          },
+          {
+            "docket": "J40394719",
+            "postingDate": "29 Oct 2026",
+            "kind": "customs",
+            "desc": "RM Export PDDP Duty",
+            "net": 5,
+            "vat": "X",
+            "senderRef": "US20261029PR"
+          },
+          {
+            "docket": "5155860171",
+            "postingDate": "29 Nov 2026",
+            "kind": "shipping",
+            "service": "INT BUS PCL TRK HEAVIER IOSS DDP",
+            "net": 19.83,
+            "vat": "Z",
+            "unitCost": 17.57,
+            "qty": 1,
+            "weightKg": 6.6,
+            "preSurcharge": 17.57,
+            "surcharge": 2.11,
+            "peak": 0.15
+          },
+          {
+            "docket": "5155887253",
+            "postingDate": "01 Dec 2026",
+            "kind": "shipping",
+            "service": "Intl Bus Prcls Tracked DDP",
+            "net": 25.35,
+            "vat": "Z",
+            "country": "USA",
+            "unitCost": 13.85,
+            "qty": 1,
+            "weightKg": 2.5,
+            "preSurcharge": 22.5,
+            "surcharge": 2.7,
+            "peak": 0.15
+          }
+        ],
+        "totals": {
+          "surcharge": 5.11,
+          "net": 50.68
+        },
+        "summary": {
+          "shippingLines": 2,
+          "customsLines": 2,
+          "shippingTotal": 45.18,
+          "customsTotal": 5.5,
+          "dockets": [
+            "5155860171",
+            "5155887253"
+          ]
+        }
+      },
+      "storedAt": "2026-12-14T18:21:39.392Z"
     }
   }
 }
