@@ -266,6 +266,95 @@
         }
       },
       "storedAt": "2026-12-14T18:21:53.441Z"
+    },
+    "9077223272": {
+      "invoiceNumber": "9077223272",
+      "invoiceDate": "09 Nov 2026 Page",
+      "month": "2026-11",
+      "totalDue": 72.16,
+      "shippingTotal": 44.56,
+      "customsTotal": 24.3,
+      "dockets": [
+        "5155392614"
+      ],
+      "parsed": {
+        "invoiceNumber": "9077223272",
+        "invoiceDate": "09 Nov 2026 Page",
+        "totalDue": 72.16,
+        "lines": [
+          {
+            "docket": "J40063825",
+            "postingDate": "18 Oct 2026",
+            "kind": "customs",
+            "desc": "Sender's ref. Contract no. Format Service Quantity Weight (kg) Unit Cost ( £ )Net value VAT Code RM Export PDDP Duty",
+            "net": 17.38,
+            "vat": "X",
+            "senderRef": "US20261018PR"
+          },
+          {
+            "docket": "J40065015",
+            "postingDate": "18 Oct 2026",
+            "kind": "customs",
+            "desc": "Export Handling fee",
+            "net": 1,
+            "vat": "Z",
+            "senderRef": "US20261018PR"
+          },
+          {
+            "docket": "J40105117",
+            "postingDate": "22 Oct 2026",
+            "kind": "customs",
+            "desc": "RM Export PDDP Duty",
+            "net": 4.17,
+            "vat": "X",
+            "senderRef": "US20261022PR"
+          },
+          {
+            "docket": "J40107296",
+            "postingDate": "22 Oct 2026",
+            "kind": "customs",
+            "desc": "Export Handling fee",
+            "net": 0.5,
+            "vat": "Z"
+          },
+          {
+            "docket": "5155388496",
+            "postingDate": "02 Nov 2026",
+            "kind": "customs",
+            "desc": "Mail returned International Administration charge",
+            "net": 1.25,
+            "vat": "Z"
+          },
+          {
+            "docket": "5155392614",
+            "postingDate": "02 Nov 2026",
+            "kind": "shipping",
+            "service": "Intl Bus Prcls Tracked DDP",
+            "net": 44.56,
+            "vat": "Z",
+            "unitCost": 39.65,
+            "qty": 1,
+            "weightKg": 6.5,
+            "preSurcharge": 39.65,
+            "surcharge": 4.76,
+            "peak": 0.15
+          }
+        ],
+        "totals": {
+          "surcharge": 4.91,
+          "net": 71.61
+        },
+        "summary": {
+          "shippingLines": 1,
+          "customsLines": 5,
+          "shippingTotal": 44.56,
+          "customsTotal": 24.3,
+          "dockets": [
+            "5155392614"
+          ]
+        }
+      },
+      "storedAt": "2026-12-14T18:21:58.919Z"
     }
   }
 }
