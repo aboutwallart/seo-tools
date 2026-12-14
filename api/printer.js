@@ -1,4 +1,4 @@
-// printer.js — v2.18 (14 Dec 2026)
+// printer.js — v2.20 (14 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
@@ -45,7 +45,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.18';
+const VERSION = '2.20';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1088,6 +1088,64 @@ async function moneyInProfitFor(month) {
   return r2((rep.totals && rep.totals.profit) || 0);
 }
 
+// ---------- Royal Mail invoice PDF parser (Part 1) ----------
+// Takes the TEXT extracted from a weekly Royal Mail invoice PDF (from royalmailinvoices)
+// and returns the per-docket lines: shipping (docket, service, cost, surcharge, country)
+// and customs/extras (Export Handling fee, RM Export PDDP Duty). Cost = Net value (already includes surcharge).
+function rmNum(x) { return Number(String(x).replace(/,/g, '')) || 0; }
+function rmMoneyOnLine(s) { const m = String(s).match(/([\d,]+\.\d{2})/); return m ? rmNum(m[1]) : null; }
+function parseRmInvoice(text) {
+  const lines = String(text || '').split(/\r?\n/).map(s => s.trim());
+  const out = { invoiceNumber: null, invoiceDate: null, totalDue: null, lines: [], totals: {} };
+  const DOCKET = /^(\d{6,}|J\d+)\s+(\d{1,2})\s+([A-Za-z]{3})$/;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^Invoice number$/i.test(lines[i]) && lines[i + 1]) out.invoiceNumber = lines[i + 1];
+    if (/^Invoice date$/i.test(lines[i]) && lines[i + 1]) out.invoiceDate = lines[i + 1];
+  }
+  const dueI = lines.findIndex(l => /Total amount due/i.test(l));
+  if (dueI >= 0) { for (let j = dueI; j < Math.min(dueI + 3, lines.length); j++) { const v = rmMoneyOnLine(lines[j]); if (v != null) { out.totalDue = v; break; } } }
+  for (let i = 0; i < lines.length; i++) {
+    const dm = lines[i].match(DOCKET);
+    if (!dm) continue;
+    const docket = dm[1];
+    const hasYear = /^\d{4}$/.test(lines[i + 1] || '');
+    const postingDate = dm[2] + ' ' + dm[3] + (hasYear ? (' ' + lines[i + 1]) : '');
+    const detail = lines[i + (hasYear ? 2 : 1)] || '';
+    const rec = { docket, postingDate };
+    if (/^CLICK AND DRO/i.test(detail)) {
+      const sm = detail.match(/^CLICK AND DRO\s+(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/);
+      rec.kind = 'shipping';
+      rec.service = sm ? sm[1].trim() : detail.replace(/^CLICK AND DRO\s+/i, '').trim();
+      if (sm) { rec.net = rmNum(sm[2]); rec.vat = sm[3]; }
+      for (let j = i + 3; j < Math.min(i + 9, lines.length); j++) {
+        const L = lines[j] || ''; if (DOCKET.test(L)) break;
+        const c = L.match(/Ctry\s+([A-Z]{2,3})/); if (c) rec.country = c[1];
+        const u = L.match(/£\s*([\d.]+)\s+each/); if (u) rec.unitCost = rmNum(u[1]);
+        const qw = L.match(/^(\d+)\s+items\s+([\d.]+)\s+kg/); if (qw) { rec.qty = rmNum(qw[1]); rec.weightKg = rmNum(qw[2]); }
+        const pre = L.match(/Pre Surcharge £\s*([\d.]+),\s*Surcharge of £\s*([\d.]+)/i); if (pre) { rec.preSurcharge = rmNum(pre[1]); rec.surcharge = rmNum(pre[2]); }
+        const pk = L.match(/Peak Surcharge of £\s*([\d.]+)/i); if (pk) rec.peak = rmNum(pk[1]);
+      }
+    } else {
+      const cm = detail.match(/^(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/);
+      if (!cm) continue;
+      rec.kind = 'customs'; rec.desc = cm[1].trim(); rec.net = rmNum(cm[2]); rec.vat = cm[3];
+      for (let j = i + 2; j < Math.min(i + 6, lines.length); j++) { const L = lines[j] || ''; if (DOCKET.test(L)) break; const r = L.match(/^([A-Z]{2}\d{6,}[A-Z0-9]*)$/); if (r) { rec.senderRef = r[1]; break; } }
+    }
+    out.lines.push(rec);
+  }
+  const tsI = lines.findIndex(l => /Total surcharge included/i.test(l)); if (tsI >= 0) out.totals.surcharge = rmMoneyOnLine(lines[tsI]) != null ? rmMoneyOnLine(lines[tsI]) : rmMoneyOnLine(lines[tsI + 1]);
+  const tnI = lines.findIndex(l => /^Total Net\b/i.test(l)); if (tnI >= 0) out.totals.net = rmMoneyOnLine(lines[tnI]) != null ? rmMoneyOnLine(lines[tnI]) : rmMoneyOnLine(lines[tnI + 1]);
+  const ship = out.lines.filter(l => l.kind === 'shipping');
+  const customs = out.lines.filter(l => l.kind === 'customs');
+  out.summary = {
+    shippingLines: ship.length, customsLines: customs.length,
+    shippingTotal: r2(ship.reduce((a, x) => a + (x.net || 0), 0)),
+    customsTotal: r2(customs.reduce((a, x) => a + (x.net || 0), 0)),
+    dockets: Array.from(new Set(ship.map(l => l.docket))),
+  };
+  return out;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -1440,33 +1498,44 @@ module.exports = async (req, res) => {
         etsyListingFees: r2(etsyListing), etsyErr, moneyInProfit, moneyInErr, vinted
       });
     }
-    // GET ?action=rm-test  -> probe the Royal Mail Click & Drop API and show what it returns (read-only diagnostic).
+    // GET ?action=rm-test  -> probe the Royal Mail Click & Drop API: list orders AND pull one order's full detail,
+    // so we can see whether the docket (Sales order number) + cost/tracking live in the API (read-only diagnostic).
     if (action === 'rm-test') {
       const key = process.env.ROYALMAIL_API_KEY || '';
       if (!key) return res.status(200).json({ ok: false, error: 'no_key', hint: 'Set ROYALMAIL_API_KEY in Vercel env vars.' });
       const base = 'https://api.parcel.royalmail.com/api/v1';
-      const url = base + '/orders';
-      const attempts = [
-        { auth: key, label: 'raw-key' },
-        { auth: 'Bearer ' + key, label: 'bearer' },
-      ];
-      const results = [];
-      for (const a of attempts) {
-        try {
-          const r = await fetch(url, { headers: { 'Authorization': a.auth, 'Accept': 'application/json' } });
-          const text = await r.text();
-          let json = null; try { json = JSON.parse(text); } catch (e) {}
-          const out = { label: a.label, status: r.status };
-          if (json) {
-            const list = Array.isArray(json) ? json : (Array.isArray(json.orders) ? json.orders : null);
-            if (list) { out.count = list.length; out.firstOrderKeys = list[0] ? Object.keys(list[0]) : []; out.firstOrder = list[0] || null; }
-            else { out.body = json; }
-          } else { out.bodyText = text.slice(0, 1200); }
-          results.push(out);
-          if (r.status >= 200 && r.status < 300) break; // stop at first auth style that works
-        } catch (e) { results.push({ label: a.label, fetchError: String((e && e.message) || e) }); }
+      const H = { 'Authorization': key, 'Accept': 'application/json' };
+      async function get(path) {
+        try { const r = await fetch(base + path, { headers: H }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {} return { status: r.status, json: j, text: j ? null : t.slice(0, 800) }; }
+        catch (e) { return { fetchError: String((e && e.message) || e) }; }
       }
-      return res.status(200).json({ ok: true, version: VERSION, endpoint: url, results });
+      const out = {};
+      // 1) list orders
+      const list = await get('/orders');
+      out.list = { status: list.status };
+      const arr = list.json && (Array.isArray(list.json) ? list.json : (Array.isArray(list.json.orders) ? list.json.orders : null));
+      if (arr && arr.length) { out.list.count = arr.length; out.list.firstOrderKeys = Object.keys(arr[0]); out.list.firstOrder = arr[0]; }
+      else out.list.body = list.json || list.text;
+      // 2) full detail of the first order — look for docket / manifest / tracking / cost
+      const firstId = (arr && arr[0]) ? (arr[0].orderIdentifier != null ? arr[0].orderIdentifier : (arr[0].orderId != null ? arr[0].orderId : arr[0].id)) : null;
+      if (firstId != null) {
+        const det = await get('/orders/' + encodeURIComponent(firstId));
+        out.detail = { endpoint: '/orders/' + firstId, status: det.status };
+        const dj = det.json;
+        const dOrder = Array.isArray(dj) ? dj[0] : (dj && Array.isArray(dj.orders) ? dj.orders[0] : dj);
+        if (dOrder && typeof dOrder === 'object') { out.detail.keys = Object.keys(dOrder); out.detail.order = dOrder; }
+        else out.detail.body = det.json || det.text;
+      }
+      return res.status(200).json({ ok: true, version: VERSION, results: out });
+    }
+    // POST ?action=rm-parse  { text }  -> parse a Royal Mail invoice PDF's extracted text into structured lines.
+    if (action === 'rm-parse') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const text = String(body.text || '');
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing', hint: 'POST { text } — the invoice PDF text.' });
+      const parsed = parseRmInvoice(text);
+      return res.status(200).json({ ok: true, version: VERSION, parsed });
     }
     // POST ?action=moneyout-save  { month, rows }  -> save the month's Mae-managed rows (auto rows are dropped).
     if (action === 'moneyout-save') {
@@ -1693,4 +1762,4 @@ module.exports = async (req, res) => {
 };
 
 // test-only handles (no effect on Vercel; used by local compute checks)
-module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder, migrateSupplies, sumShopifyFees, firstTracking, revenueUnits, revenueVariantText };
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder, migrateSupplies, sumShopifyFees, firstTracking, revenueUnits, revenueVariantText, parseRmInvoice };
