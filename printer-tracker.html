@@ -54,6 +54,11 @@
   .rpane.show{display:block}
   .subpane{display:none}
   .subpane.show{display:block}
+  .isubtabs{display:flex;gap:6px;margin:4px 0 14px;flex-wrap:wrap}
+  .isubtabs button{border-radius:999px;font-size:13px;padding:6px 14px}
+  .isubtabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .ipane{display:none}
+  .ipane.show{display:block}
   .sup-pick{position:relative;min-width:180px}
   .sup-pick input{width:100%}
   .sup-pick .menu{position:absolute;top:100%;left:0;right:0;z-index:30;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);margin-top:3px;max-height:230px;overflow:auto;display:none}
@@ -178,7 +183,7 @@
   .pill.supplier{background:#fef9c3;color:#854d0e}
   .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
   .banner.frozen{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
-  .invgrid{display:flex;flex-wrap:wrap;gap:16px}
+  .invgrid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
   .invfile{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
   .invfile input{min-width:0;font-weight:400}
   .invmail{background:var(--blue-soft);color:var(--blue);border:1px solid #c9d8fb;border-radius:10px;padding:10px 12px}
@@ -190,7 +195,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.25</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.26</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -423,18 +428,56 @@
 
   <!-- ===================== UPLOAD INVOICES ===================== -->
   <section class="tab" id="tab-invoices">
-    <div class="card">
-      <h2>Royal Mail invoice</h2>
-      <p class="small muted" style="margin:4px 0 12px">The weekly invoices come in from the email on their own. At month-end just add the <b>ManifestedOrdersReport</b> (.xls) from Click &amp; Drop and press <b>Read &amp; match</b> — I split the postage by weight across each order and add the customs to Money out. (You can still add an invoice PDF by hand below.)</p>
-      <div id="invMail" style="margin:0 0 12px"></div>
-      <div class="invgrid">
-        <label class="invfile">Manifest .xls<input id="invXls" type="file" accept=".xls,.xlsx"></label>
-        <label class="invfile">Invoice PDF <span class="small muted">(optional)</span><input id="invPdf" type="file" accept="application/pdf"></label>
-        <label class="invfile">Month<input id="invMonth" type="month"></label>
+    <div class="isubtabs">
+      <button data-isub="rm" class="active">Royal Mail</button>
+      <button data-isub="shopify">Shopify</button>
+      <button data-isub="supplies">Supplies</button>
+    </div>
+
+    <!-- Royal Mail -->
+    <div class="ipane show" id="isub-rm">
+      <div class="card">
+        <h2>Royal Mail invoice</h2>
+        <p class="small muted" style="margin:4px 0 12px">The weekly invoices come in from the email on their own. At month-end just add the <b>ManifestedOrdersReport</b> (.xls) from Click &amp; Drop and press <b>Read &amp; match</b> — I split the postage by weight across each order and add the customs to Money out. (You can still add an invoice PDF by hand below.)</p>
+        <div id="invMail" style="margin:0 0 12px"></div>
+        <div class="invgrid">
+          <label class="invfile">Manifest .xls<input id="invXls" type="file" accept=".xls,.xlsx"></label>
+          <label class="invfile">Invoice PDF <span class="small muted">(optional)</span><input id="invPdf" type="file" accept="application/pdf"></label>
+          <label class="invfile">Month<input id="invMonth" type="month"></label>
+        </div>
+        <button id="invRead" class="btn" style="margin-top:12px">Read &amp; match</button>
+        <div id="invMsg" class="small" style="margin-top:8px"></div>
+        <div id="invPlan" style="margin-top:12px"></div>
       </div>
-      <button id="invRead" class="btn" style="margin-top:12px">Read &amp; match</button>
-      <div id="invMsg" class="small" style="margin-top:8px"></div>
-      <div id="invPlan" style="margin-top:12px"></div>
+    </div>
+
+    <!-- Shopify -->
+    <div class="ipane" id="isub-shopify">
+      <div class="card">
+        <h2>Shopify charges</h2>
+        <p class="small muted" style="margin:4px 0 12px">Export your Shopify bill as a CSV (Shopify admin → Settings → Billing → the month's bill → Export) and drop it here. I read the <b>duty + plan</b> into one <b>“Extras shopify”</b> line in Money out, add any <b>paid apps</b> as their own lines, skip shipping (already on your orders) and £0 apps, and <b>ask</b> before adding anything new or changed.</p>
+        <div class="invgrid">
+          <label class="invfile">Charges CSV<input id="shopCsv" type="file" accept=".csv,text/csv"></label>
+          <label class="invfile">Month<input id="shopMonth" type="month"></label>
+        </div>
+        <button id="shopRead" class="btn" style="margin-top:12px">Read charges</button>
+        <div id="shopMsg" class="small" style="margin-top:8px"></div>
+        <div id="shopPlan" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- Supplies -->
+    <div class="ipane" id="isub-supplies">
+      <div class="card">
+        <h2>Supplier invoice</h2>
+        <p class="small muted" style="margin:4px 0 12px">Upload a supplier invoice (PDF) whenever you buy stock. I read it, match each item to a supply in your <b>Supplies list</b>, work out the price per unit and update it. The first time I see an item I ask which supply it is — after that it's automatic. Nothing goes to Money out: supplies are paid back when you sell the product.</p>
+        <div class="invgrid">
+          <label class="invfile">Supplier invoice PDF<input id="supInvPdf" type="file" accept="application/pdf"></label>
+        </div>
+        <button id="supInvRead" class="btn" style="margin-top:12px">Read invoice</button>
+        <div id="supInvMsg" class="small" style="margin-top:8px"></div>
+        <div id="supInvPlan" style="margin-top:12px"></div>
+      </div>
     </div>
   </section>
 
@@ -445,8 +488,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.24';
-const PAGE_VERSION = '2.25';
+const MIN_BACKEND = '2.25';
+const PAGE_VERSION = '2.26';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -535,6 +578,7 @@ function round2(x){ return Math.round((Number(x)||0)*100)/100; }
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
   document.querySelectorAll('.subtabs button').forEach(b=>b.onclick=()=>switchSupSub(b.dataset.sub));
   document.querySelectorAll('.rsubtabs button').forEach(b=>b.onclick=()=>switchRevSub(b.dataset.rsub));
+  document.querySelectorAll('.isubtabs button').forEach(b=>b.onclick=()=>switchInvSub(b.dataset.isub));
   wireEvents();
   try{
     const v = await api('version');
@@ -1484,15 +1528,28 @@ function wireEvents(){
   if(location.search.indexOf('etsy=connected')>=0){ setTimeout(()=>{switchTab('settings');},100); }
 }
 
-// ===================== UPLOAD INVOICES (Royal Mail) =====================
+// ===================== UPLOAD INVOICES (Royal Mail / Shopify / Supplies) =====================
 let invWired=false, invPdfText='', invXlsRows=null, invMailCount=0;
+let shopCsvRows=null, supInvText='';
+function switchInvSub(name){
+  document.querySelectorAll('.isubtabs button').forEach(b=>b.classList.toggle('active', b.dataset.isub===name));
+  document.querySelectorAll('.ipane').forEach(p=>p.classList.toggle('show', p.id==='isub-'+name));
+}
 function drawInvoices(){
   if(!$('#invMonth').value) $('#invMonth').value=thisMonth();
+  if($('#shopMonth') && !$('#shopMonth').value) $('#shopMonth').value=thisMonth();
   if(!invWired){ invWired=true;
     $('#invPdf').onchange=async()=>{ invPdfText=''; const f=$('#invPdf').files&&$('#invPdf').files[0]; if(!f) return; invSay('Reading the PDF…'); try{ invPdfText=await readPdfText(f); invSay('PDF read.'); }catch(e){ invSay('Could not read the PDF — '+(e&&e.message||e),true); } };
     $('#invXls').onchange=async()=>{ invXlsRows=null; const f=$('#invXls').files&&$('#invXls').files[0]; if(!f) return; invSay('Reading the manifest…'); try{ invXlsRows=await readManifestRows(f); invSay('Manifest read — '+invXlsRows.length+' order(s).'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } };
     $('#invRead').onclick=runInvoice;
     $('#invMonth').onchange=()=>{ $('#invPlan').innerHTML=''; invSay(''); loadMailInvoices(); };
+    // Shopify charges CSV
+    $('#shopCsv').onchange=async()=>{ shopCsvRows=null; const f=$('#shopCsv').files&&$('#shopCsv').files[0]; if(!f) return; shopSay('Reading the CSV…'); try{ shopCsvRows=await readCsvFile(f); shopSay('CSV read — '+shopCsvRows.length+' line(s).'); }catch(e){ shopSay('Could not read the CSV — '+(e&&e.message||e),true); } };
+    $('#shopRead').onclick=runShopify;
+    $('#shopMonth').onchange=()=>{ $('#shopPlan').innerHTML=''; shopSay(''); };
+    // Supplier invoice PDF
+    $('#supInvPdf').onchange=async()=>{ supInvText=''; const f=$('#supInvPdf').files&&$('#supInvPdf').files[0]; if(!f) return; supInvSay('Reading the PDF…'); try{ supInvText=await readPdfText(f); supInvSay('PDF read.'); }catch(e){ supInvSay('Could not read the PDF — '+(e&&e.message||e),true); } };
+    $('#supInvRead').onclick=runSupplierInvoice;
   }
   loadMailInvoices();
 }
@@ -1592,7 +1649,8 @@ function renderInvPlan(month,res){
     const t=el('table',{className:'invtbl'});
     t.append(el('tr',{},[el('th',{textContent:'Order'}),el('th',{textContent:'Docket'}),el('th',{className:'num',textContent:'Weight'}),el('th',{className:'num',textContent:'Postage'}),el('th',{textContent:''})]));
     a.forEach(x=>{
-      const warn=(Number(x.existingShip)>0)?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingShip)}):el('span',{});
+      const changed=(Number(x.existingShip)>0 && Math.abs(Number(x.existingShip)-Number(x.shipping))>0.005);
+      const warn=changed?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingShip)}):el('span',{});
       t.append(el('tr',{},[
         el('td',{textContent:(x.orderNo||x.channelRef)+' ('+x.platform+')'}),
         el('td',{textContent:x.docket}),
@@ -1604,7 +1662,8 @@ function renderInvPlan(month,res){
     host.append(t);
   }
   const cust=res.customs||{total:0,lines:[]};
-  host.append(el('div',{className:'small',style:'margin-top:10px',textContent:'Customs → Money out: '+money(cust.total)+(cust.lines&&cust.lines.length?(' ('+cust.lines.map(l=>l.desc+' '+money(l.net)).join(', ')+')'):'')}));
+  const cleanDesc=s=>String(s||'').replace(/\s+/g,' ').replace(/[^\x20-\x7E£]/g,'').replace(/\s+/g,' ').trim().slice(0,40)||'customs';
+  host.append(el('div',{className:'small',style:'margin-top:10px',textContent:'Customs → Money out: '+money(cust.total)+(cust.lines&&cust.lines.length?(' ('+cust.lines.map(l=>cleanDesc(l.desc)+' '+money(l.net)).join(', ')+')'):'')}));
   const out=el('div',{className:'small',style:'margin-top:6px'});
   const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply to Money in + Money out'});
   btn.onclick=async()=>{
@@ -1617,6 +1676,152 @@ function renderInvPlan(month,res){
   };
   if(a.length||cust.total>0) host.append(btn);
   host.append(out);
+}
+
+// ---------- Shopify charges CSV ----------
+function shopSay(t,bad){ const m=$('#shopMsg'); if(!m)return; m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
+function parseCsvRows(text){
+  const rows=[]; let field='', row=[], inQ=false; text=String(text||'').replace(/^﻿/,'');
+  for(let i=0;i<text.length;i++){ const c=text[i];
+    if(inQ){ if(c==='"'){ if(text[i+1]==='"'){ field+='"'; i++; } else inQ=false; } else field+=c; continue; }
+    if(c==='"'){ inQ=true; continue; }
+    if(c===','){ row.push(field); field=''; continue; }
+    if(c==='\r'){ continue; }
+    if(c==='\n'){ row.push(field); field=''; rows.push(row); row=[]; continue; }
+    field+=c;
+  }
+  if(field.length||row.length){ row.push(field); rows.push(row); }
+  if(!rows.length) return [];
+  const head=rows[0].map(h=>String(h||'').trim());
+  return rows.slice(1).filter(r=>r.some(x=>String(x).trim()!=='')).map(r=>{ const o={}; head.forEach((h,i)=>o[h]=(r[i]!=null?r[i]:'')); return o; });
+}
+function readCsvFile(file){ return new Promise((res,rej)=>{ const rd=new FileReader(); rd.onload=()=>{ try{ res(parseCsvRows(String(rd.result||''))); }catch(e){ rej(e); } }; rd.onerror=()=>rej(new Error('file read error')); rd.readAsText(file); }); }
+async function runShopify(){
+  const month=$('#shopMonth').value||thisMonth();
+  if(!shopCsvRows){ shopSay('Add the Shopify charges CSV first.',true); return; }
+  shopSay('Reading…');
+  let res; try{ res=await api('shopify-charges-plan',{body:{month,rows:shopCsvRows}}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
+  if(!res||!res.ok){ shopSay('Could not read — '+((res&&res.error)||'error'),true); return; }
+  shopSay('Read '+res.usedRows+' line'+(res.usedRows===1?'':'s')+' for '+month+(res.skippedMonth?(' · '+res.skippedMonth+' from other months skipped'):'')+'.');
+  renderShopPlan(month,res);
+}
+function renderShopPlan(month,res){
+  const money=x=>'£'+(Number(x)||0).toFixed(2);
+  const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'').slice(0,24)||'app';
+  const host=$('#shopPlan'); host.innerHTML='';
+  const items=[]; // {cb, make:()=>row}
+  // Extras shopify (duty + plan)
+  const ex=res.extras||{duty:0,plan:0,total:0};
+  const exCard=el('div',{className:'vcard'});
+  if(ex.total>0){
+    const cb=el('input',{type:'checkbox'}); cb.checked=true;
+    const lab=el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'}); lab.append(cb);
+    const chg=(ex.existingAmount!=null && Math.abs(ex.existingAmount-ex.total)>0.005)?(' · was '+money(ex.existingAmount)):'';
+    lab.append(el('span',{},[el('b',{textContent:'Extras shopify → '+money(ex.total)}),el('span',{className:'small muted',textContent:'  (duty '+money(ex.duty)+' + plan '+money(ex.plan)+')'+chg})]));
+    exCard.append(lab);
+    items.push({cb, make:()=>({ id: ex.existingId||('exshop-'+month), name:'Extras shopify', amount:ex.total, pb:'business', type:'variable', info:'Shopify '+month+' · duty '+money(ex.duty)+' + plan '+money(ex.plan) })});
+  } else {
+    exCard.append(el('div',{className:'small muted',textContent:'No duty or plan charges this month.'}));
+  }
+  host.append(exCard);
+  // Apps to add (new)
+  (res.appsToAdd||[]).forEach(a=>{
+    const rowC=el('div',{className:'vcard'}); const cb=el('input',{type:'checkbox'}); cb.checked=true;
+    const lab=el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'}); lab.append(cb);
+    lab.append(el('span',{},[el('b',{textContent:a.name+' → '+money(a.amount)}),el('span',{className:'small',style:'color:var(--accent);margin-left:8px',textContent:'new app — will be added'})]));
+    rowC.append(lab); host.append(rowC);
+    items.push({cb, make:()=>({ id:'shopapp-'+month+'-'+slug(a.name), name:a.name, amount:a.amount, pb:'business', type:'variable', info:'Shopify app · '+month })});
+  });
+  // Apps changed -> ask
+  (res.appsChanged||[]).forEach(a=>{
+    const rowC=el('div',{className:'vcard',style:'background:#fff9db;border-color:#f3e3a0'}); const cb=el('input',{type:'checkbox'}); cb.checked=true;
+    const lab=el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'}); lab.append(cb);
+    lab.append(el('span',{},[el('b',{textContent:a.name}),el('span',{className:'small',style:'color:var(--warn);margin-left:8px',textContent:'was '+money(a.oldAmount)+' → now '+money(a.newAmount)+' — update it?'})]));
+    rowC.append(lab); host.append(rowC);
+    items.push({cb, make:()=>({ id:a.id||('shopapp-'+month+'-'+slug(a.name)), name:a.name, amount:a.newAmount, pb:'business', type:'variable', info:'Shopify app · '+month })});
+  });
+  // Apps same (muted)
+  (res.appsSame||[]).forEach(a=>{ host.append(el('div',{className:'small muted',style:'margin:4px 0',textContent:'✓ '+a.name+' '+money(a.amount)+' — already in this month, no change.'})); });
+  // Unknown -> ask (off by default)
+  (res.unknowns||[]).forEach((u,i)=>{
+    const rowC=el('div',{className:'vcard'}); const cb=el('input',{type:'checkbox'}); cb.checked=false;
+    const lab=el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'}); lab.append(cb);
+    lab.append(el('span',{},[el('b',{textContent:(u.desc||u.category||'Charge')+' → '+money(u.amount)}),el('span',{className:'small',style:'color:var(--warn);margin-left:8px',textContent:'not recognised ('+(u.category||'?')+') — include it?'})]));
+    rowC.append(lab); host.append(rowC);
+    items.push({cb, make:()=>({ id:'shopunk-'+month+'-'+i+'-'+slug(u.desc||u.category), name:(u.desc||u.category||'Shopify charge').slice(0,60), amount:u.amount, pb:'business', type:'oneoff', info:'Shopify '+month })});
+  });
+  if(!items.length){ host.append(el('div',{className:'small muted',style:'margin-top:8px',textContent:'Nothing to add from this CSV.'})); return; }
+  const out=el('div',{className:'small',style:'margin-top:6px'});
+  const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply to Money out'});
+  btn.onclick=async()=>{
+    btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
+    let okN=0, failN=0;
+    for(const it of items){ if(!it.cb.checked) continue; const row=it.make(); try{ const r=await api('moneyout-add-row',{body:{month,row}}); if(r&&r.ok) okN++; else failN++; }catch(e){ failN++; } }
+    out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — '+okN+' line'+(okN===1?'':'s')+' saved to Money out'+(failN?(', '+failN+' failed'):'')+'.'}));
+    moLoaded=false; // Money out reloads next time it's opened
+  };
+  host.append(btn); host.append(out);
+}
+
+// ---------- Supplier invoice (Supplies) ----------
+function supInvSay(t,bad){ const m=$('#supInvMsg'); if(!m)return; m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
+async function runSupplierInvoice(){
+  if(!supInvText){ supInvSay('Add the supplier invoice PDF first.',true); return; }
+  supInvSay('Reading the invoice…');
+  let res; try{ res=await api('supplies-read-invoice',{body:{text:supInvText}}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
+  if(!res||!res.ok){ supInvSay('Could not read — '+((res&&res.error)||'error'),true); return; }
+  const n=((res.matched||[]).length)+((res.unmatched||[]).length);
+  if(!n){ supInvSay('I couldn’t find any product lines in this PDF.',true); return; }
+  supInvSay('Read '+(res.supplier?('“'+res.supplier+'” · '):'')+n+' line'+(n===1?'':'s')+'.');
+  renderSupplierPlan(res);
+}
+function renderSupplierPlan(res){
+  const host=$('#supInvPlan'); host.innerHTML='';
+  const supplierKey=res.supplierKey||'';
+  const catalog=res.catalog||[];
+  const rowsState=[];
+  function supplySelect(selId){
+    const sel=el('select',{style:'min-width:180px'});
+    sel.append(el('option',{value:'',textContent:'— pick a supply —'}));
+    catalog.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(c=>{ const o=el('option',{value:c.id,textContent:c.name+' ('+(c.unit||'each')+')'}); if(c.id===selId) o.selected=true; sel.append(o); });
+    return sel;
+  }
+  const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Invoice line</th><th class="num">£ line</th><th>Supply</th><th class="num">Units covered</th><th class="num">New £/unit</th><th>Apply</th></tr></thead>';
+  const bd=el('tbody');
+  function lineRow(it, knownSupplyId, knownUnits){
+    const tr=el('tr');
+    tr.append(el('td',{},[el('div',{style:'font-weight:600',textContent:(it.code?('['+it.code+'] '):'')+(it.description||'(no description)')}),el('div',{className:'small muted',textContent:'qty '+it.qty})]));
+    tr.append(el('td',{className:'num',textContent:'£'+(Number(it.lineTotal)||0).toFixed(2)}));
+    const sel=supplySelect(knownSupplyId||'');
+    tr.append(el('td',{},sel));
+    const units=el('input',{type:'number',step:'0.01',value:(knownUnits!=null?knownUnits:it.totalUnits)||0,style:'width:90px;text-align:right'});
+    tr.append(el('td',{className:'num'},units));
+    const perCell=el('td',{className:'num'});
+    const cb=el('input',{type:'checkbox'}); cb.checked=!!knownSupplyId;
+    const cbTd=el('td',{style:'text-align:center'}); cbTd.append(cb);
+    function recalc(){ const u=Math.max(0.000001,Number(units.value)||0); const per=(Number(it.lineTotal)||0)/u; perCell.textContent='£'+per.toFixed(3); perCell.dataset.per=per; }
+    units.oninput=recalc; sel.onchange=()=>{ if(sel.value&&!cb.checked) cb.checked=true; };
+    recalc();
+    tr.append(perCell); tr.append(cbTd);
+    bd.append(tr);
+    rowsState.push({ itemKey:it.itemKey, qty:it.qty, cb, getSupplyId:()=>sel.value, getUnits:()=>Number(units.value)||0, getPer:()=>Number(perCell.dataset.per)||0 });
+  }
+  (res.matched||[]).forEach(m=>lineRow(m, m.supplyId, m.totalUnits));
+  (res.unmatched||[]).forEach(m=>lineRow(m, '', m.totalUnits));
+  tbl.append(bd); host.append(tbl);
+  host.append(el('p',{className:'small muted',style:'margin-top:6px',textContent:'“Units covered” = how many metres / pieces the money on that line buys — I pre-fill it; fix it if it’s wrong. New £/unit = £ line ÷ units. Pick the supply, then Apply. I remember each item so next time it’s automatic.'}));
+  const out=el('div',{className:'small',style:'margin-top:6px'});
+  const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply — update prices & remember'});
+  btn.onclick=async()=>{
+    const updates=[], maps=[];
+    rowsState.forEach(r=>{ if(!r.cb.checked) return; const sid=r.getSupplyId(); if(!sid) return; const units=r.getUnits()||0; updates.push({supplyId:sid,newPrice:r.getPer()}); const upq=(r.qty>0?units/r.qty:units); const nm=(catalog.find(c=>c.id===sid)||{}).name||''; maps.push({itemKey:r.itemKey,supplyId:sid,unitsPerQty:upq,supplyName:nm}); });
+    if(!updates.length){ out.innerHTML=''; out.append(el('span',{className:'neg',textContent:'Pick a supply for at least one line first.'})); return; }
+    btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
+    let r; try{ r=await api('supplies-apply-invoice',{body:{supplierKey,updates,maps}}); }catch(e){ r=null; }
+    if(r&&r.ok){ out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — '+r.priced+' price'+(r.priced===1?'':'s')+' updated and remembered.'})); try{ await loadSupplies(); }catch(e){} }
+    else { out.innerHTML=''; out.append(el('span',{className:'neg',textContent:'Save failed.'})); btn.disabled=false; }
+  };
+  host.append(btn); host.append(out);
 }
 </script>
 </body>
