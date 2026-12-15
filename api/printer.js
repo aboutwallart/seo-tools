@@ -1,5 +1,11 @@
-// printer.js — v2.24 (14 Dec 2026)
+// printer.js — v2.25 (15 Dec 2026)
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
+//
+// v2.25: Upload-invoices split into 3 sub-tabs. (1) Shopify charges CSV reader (shopify-charges-plan):
+//   duty + plan -> "Extras shopify" row; apps -> their own rows (£0 ignored, new added, changed asked);
+//   unknown categories -> asked. (2) Supplier-invoice reader (supplies-read-invoice / supplies-apply-invoice):
+//   Haiku reads any supplier PDF, learns a per-item mapping (supplier+code/desc -> a Supplies item + unit
+//   conversion) and updates that supply's £/unit. Nothing goes to Money out for supplies.
 //
 // v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
 //   processing + regulatory + VAT), tied to each receipt; Money-in Etsy rows stop asking for a hand fee.
@@ -45,7 +51,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.24';
+const VERSION = '2.25';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -61,6 +67,7 @@ const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "lig
 const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] } }
 const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months:{ "<YYYY-MM>":{ rows:[...], closedAt } }, vinted:{ "<YYYY-MM>": number } }
 const RM_INVOICES_FILE = 'data/printer-rm-invoices.json'; // Royal Mail invoices read from Gmail: { invoices:{ "<invoiceNumber>":{ invoiceNumber, invoiceDate, month, totalDue, dockets, parsed, storedAt } } }
+const SUPPLIER_MAP_FILE = 'data/printer-supplier-map.json'; // learned supplier-invoice map: { maps:{ "<supplierKey>::<itemKey>":{ supplyId, unitsPerQty, supplyName, lastSeen } } }
 const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
@@ -1689,14 +1696,177 @@ module.exports = async (req, res) => {
         cur.months = cur.months || {};
         const info = moneyoutRowsForMonth(cur, month);
         const rows = info.rows.slice();
-        const clean = { id: String(row.id), name: String(row.name || '').slice(0, 80), amount: r2(Number(row.amount) || 0), pb: (row.pb === 'personal' ? 'personal' : 'business'), type: 'oneoff' };
+        const TYPES2 = ['fixed', 'variable', 'oneoff', 'installment', 'scheduled'];
+        const clean = { id: String(row.id), name: String(row.name || '').slice(0, 80), amount: r2(Number(row.amount) || 0), pb: (row.pb === 'personal' ? 'personal' : 'business'), type: (TYPES2.indexOf(row.type) >= 0 ? row.type : 'oneoff') };
         if (row.info) clean.info = String(row.info).slice(0, 120);
+        if (clean.type === 'variable') clean.variablePending = false;
+        if (row.highlight) clean.highlight = true;
         const i = rows.findIndex(x => x && x.id === clean.id);
         if (i >= 0) rows[i] = Object.assign({}, rows[i], clean); else rows.push(clean);
         cur.months[month] = Object.assign({}, cur.months[month] || {}, { rows });
         return cur;
       }, `printer moneyout add row ${month} ${row.id}`, { months: {} });
       return res.status(200).json({ ok: true, version: VERSION, saved: true, id: row.id });
+    }
+
+    // POST ?action=shopify-charges-plan  { month, rows }  -> read a Shopify billing "charges export" CSV
+    // (rows = array of {header:value} objects, parsed on the page). Classify each line by Charge category:
+    //   shipping_fee -> ignore (already in each order's postage) · duties_fee -> duty · subscription/plan -> plan
+    //   (duty + plan go together into the "Extras shopify" row) · application_fee -> an App (its own Money-out
+    //   row; £0 ignored, new added, already-in-month-at-another-price asked) · anything else non-zero -> asked.
+    // Returns a plan the page shows BEFORE anything is written. Nothing is saved here.
+    if (action === 'shopify-charges-plan') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      const norm = s => String(s == null ? '' : s).trim();
+      const key = s => norm(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0;
+      const getF = (o, names) => { for (const k of Object.keys(o)) { if (names.indexOf(key(k)) >= 0) return o[k]; } return ''; };
+      function classify(cat) {
+        const c = key(cat);
+        if (c.indexOf('shipping') >= 0) return 'shipping';
+        if (c.indexOf('dut') >= 0) return 'duty';
+        if (c.indexOf('subscription') >= 0 || c.indexOf('plan') >= 0) return 'plan';
+        if (c.indexOf('application') >= 0) return 'app';
+        return 'unknown';
+      }
+      let dutyTotal = 0, planTotal = 0; const appMap = {}; const unknowns = [];
+      let usedRows = 0, skippedMonth = 0;
+      for (const o of rows) {
+        if (!o || typeof o !== 'object') continue;
+        const dateStr = norm(getF(o, ['date', 'chargedate', 'billingdate']));
+        const mk = dateStr.slice(0, 7);
+        if (/^\d{4}-\d{2}/.test(dateStr) && mk !== month) { skippedMonth++; continue; } // keep only this month (keep rows with no date)
+        usedRows++;
+        const cat = getF(o, ['chargecategory', 'category']);
+        const amt = toNum(getF(o, ['amount']));
+        const appName = norm(getF(o, ['app', 'appname']));
+        const desc = norm(getF(o, ['description', 'desc']));
+        const kind = classify(cat);
+        if (kind === 'shipping') continue;
+        if (kind === 'duty') { dutyTotal += amt; continue; }
+        if (kind === 'plan') { planTotal += amt; continue; }
+        if (kind === 'app') {
+          const nm = appName || desc || 'Shopify app';
+          const kk = key(nm);
+          if (!appMap[kk]) appMap[kk] = { name: nm, amount: 0 };
+          appMap[kk].amount += amt;
+          continue;
+        }
+        if (Math.abs(amt) > 0.005) unknowns.push({ category: norm(cat), desc: desc || norm(cat), amount: r2(amt) });
+      }
+      dutyTotal = r2(dutyTotal); planTotal = r2(planTotal);
+      const extrasTotal = r2(dutyTotal + planTotal);
+      const mo = await ghReadObj(MONEYOUT_FILE) || {};
+      const existRows = moneyoutRowsForMonth(mo, month).rows || [];
+      const byName = {}; existRows.forEach(r => { byName[key(r.name)] = r; });
+      const extrasExisting = byName[key('Extras shopify')];
+      const appsToAdd = [], appsChanged = [], appsSame = [];
+      Object.keys(appMap).forEach(kk => {
+        const a = appMap[kk]; a.amount = r2(a.amount);
+        if (Math.abs(a.amount) <= 0.005) return; // £0 app -> ignore
+        const ex = byName[kk];
+        if (!ex) appsToAdd.push({ name: a.name, amount: a.amount });
+        else if (Math.abs((Number(ex.amount) || 0) - a.amount) > 0.005) appsChanged.push({ name: a.name, oldAmount: r2(Number(ex.amount) || 0), newAmount: a.amount, id: ex.id });
+        else appsSame.push({ name: a.name, amount: a.amount });
+      });
+      return res.status(200).json({ ok: true, version: VERSION, month, usedRows, skippedMonth,
+        extras: { duty: dutyTotal, plan: planTotal, total: extrasTotal, existingAmount: extrasExisting ? r2(Number(extrasExisting.amount) || 0) : null, existingId: extrasExisting ? extrasExisting.id : null },
+        appsToAdd, appsChanged, appsSame, unknowns });
+    }
+
+    // POST ?action=supplies-read-invoice  { text }  -> Haiku reads a supplier invoice (any layout), extracts the
+    // supplier + line items, and we match each item against the learned map (supplier+code/desc -> a Supplies
+    // item + unit conversion). Returns a review plan. Nothing is saved here.
+    if (action === 'supplies-read-invoice') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY not set in Vercel' });
+      const body = await readBody(req);
+      const text = String(body.text || '').slice(0, 24000);
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing' });
+      const prompt = 'You are reading the plain text of ONE supplier invoice for a shop. Return ONLY JSON, no prose:\n'
+        + '{"supplier":"<company name>","items":[{"code":"<item/SKU code or empty>","description":"<item description>","qty":<number billed>,"lineTotal":<line total in GBP as a number, no symbol>,"totalUnits":<best estimate of the TOTAL base units this line covers>,"unitLabel":"<m or each>"}]}\n'
+        + 'Rules: one entry per product line (ignore subtotals, VAT, delivery/carriage, page totals). qty = the quantity billed on that line. lineTotal = the money for that line in GBP (use the ex-VAT value if both are shown).\n'
+        + 'totalUnits = how many base units the whole line represents, for matching to a stock list measured per metre or per each. If the description shows a size and a pack count (e.g. "48mm x 66m [36 rolls]"), multiply them (66 x 36 = 2376) and set unitLabel "m". If it is a simple count of pieces, totalUnits = the number of pieces and unitLabel "each". If unsure, set totalUnits = qty and unitLabel "each".\n'
+        + 'If you cannot read it at all, return {"supplier":"","items":[]}.';
+      const ar = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 1500, messages: [{ role: 'user', content: [{ type: 'text', text: prompt + '\n\nINVOICE TEXT:\n' + text }] }] })
+      });
+      const aj = await ar.json().catch(() => ({}));
+      if (!ar.ok) return res.status(502).json({ ok: false, error: 'ai_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
+      const out = ((aj.content || []).map(c => c.text || '').join('')) || '';
+      let parsed = { supplier: '', items: [] };
+      try { const jm = out.match(/\{[\s\S]*\}/); parsed = JSON.parse(jm ? jm[0] : out); } catch (e) {}
+      const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0;
+      const supplier = String(parsed.supplier || '').trim();
+      const items = (Array.isArray(parsed.items) ? parsed.items : []).map(it => ({
+        code: String(it.code || '').trim(),
+        description: String(it.description || '').trim(),
+        qty: toNum(it.qty) || 1,
+        lineTotal: r2(toNum(it.lineTotal)),
+        totalUnits: toNum(it.totalUnits) || (toNum(it.qty) || 1),
+        unitLabel: (String(it.unitLabel || '').toLowerCase() === 'm') ? 'm' : 'each'
+      })).filter(it => it.description || it.code);
+      const [mapObj, supObj] = await Promise.all([ghReadObj(SUPPLIER_MAP_FILE), ghGet(SUPPLIES_FILE)]);
+      const maps = (mapObj && mapObj.maps) || {};
+      const sup = (supObj.json && supObj.json.schema === 2 && Array.isArray(supObj.json.catalog)) ? supObj.json
+        : migrateSupplies((supObj.json && Array.isArray(supObj.json.variants) && supObj.json.variants.length) ? supObj.json : defaultSupplies());
+      const catalog = (sup.catalog || []).map(c => ({ id: c.id, name: c.name, unit: c.unit || 'each', price: Number(c.price) || 0 }));
+      const catById = {}; catalog.forEach(c => { catById[c.id] = c; });
+      const sKey = supplier.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const itemKey = it => (it.code ? ('c:' + it.code.toLowerCase()) : ('d:' + it.description.toLowerCase())).replace(/\s+/g, ' ').trim();
+      const matched = [], unmatched = [];
+      items.forEach(it => {
+        const ik = itemKey(it);
+        const m = maps[sKey + '::' + ik];
+        if (m && catById[m.supplyId]) {
+          const units = (Number(m.unitsPerQty) > 0) ? (m.unitsPerQty * it.qty) : it.totalUnits;
+          matched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
+            supplyId: m.supplyId, supplyName: catById[m.supplyId].name, unit: catById[m.supplyId].unit,
+            totalUnits: r2(units), oldPrice: catById[m.supplyId].price, newPrice: r2(it.lineTotal / Math.max(1, units)) });
+        } else {
+          unmatched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
+            totalUnits: it.totalUnits, unitLabel: it.unitLabel, suggestPrice: r2(it.lineTotal / Math.max(1, it.totalUnits)) });
+        }
+      });
+      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog });
+    }
+
+    // POST ?action=supplies-apply-invoice  { supplierKey, updates:[{supplyId,newPrice}], maps:[{itemKey,supplyId,unitsPerQty,supplyName}] }
+    // Updates each supply's £/unit in the catalog (race-safe) and remembers the item->supply mapping so next
+    // time it is automatic. Nothing goes to Money out.
+    if (action === 'supplies-apply-invoice') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const supplierKey = String(body.supplierKey || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const updates = Array.isArray(body.updates) ? body.updates : [];
+      const maps = Array.isArray(body.maps) ? body.maps : [];
+      let priced = 0;
+      if (updates.length) {
+        await ghUpdate(SUPPLIES_FILE, cur => {
+          const hasData = cur && ((Array.isArray(cur.variants) && cur.variants.length) || cur.schema === 2);
+          const s = migrateSupplies(hasData ? cur : defaultSupplies());
+          s.catalog = s.catalog || [];
+          updates.forEach(u => { const c = s.catalog.find(x => x.id === u.supplyId); if (c) { c.price = r2(Number(u.newPrice) || 0); priced++; } });
+          return s;
+        }, 'printer supplies price from supplier invoice', defaultSupplies());
+      }
+      if (maps.length && supplierKey) {
+        await ghUpdate(SUPPLIER_MAP_FILE, cur => {
+          cur = (cur && typeof cur === 'object') ? cur : {}; cur.maps = cur.maps || {};
+          maps.forEach(m => {
+            if (!m || !m.itemKey || !m.supplyId) return;
+            cur.maps[supplierKey + '::' + m.itemKey] = { supplyId: m.supplyId, unitsPerQty: r2(Number(m.unitsPerQty) || 0), supplyName: String(m.supplyName || ''), lastSeen: new Date().toISOString() };
+          });
+          return cur;
+        }, 'printer supplier-invoice map learn', { maps: {} });
+      }
+      return res.status(200).json({ ok: true, version: VERSION, priced, learned: maps.length });
     }
     // POST ?action=moneyout-save  { month, rows }  -> save the month's Mae-managed rows (auto rows are dropped).
     if (action === 'moneyout-save') {
