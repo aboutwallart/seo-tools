@@ -212,7 +212,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.28</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.29</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -226,60 +226,12 @@
   </div>
 
   <div class="tabs">
-    <button data-tab="orders" class="active">Orders</button>
     <button data-tab="monthly">Monthly report</button>
-    <button data-tab="revenue">Revenue</button>
+    <button data-tab="revenue" class="active">Revenue</button>
     <button data-tab="invoices">Upload invoices</button>
     <button data-tab="supplies">Supplies</button>
     <button data-tab="settings">Printer inputs settings</button>
   </div>
-
-  <!-- ===================== ORDERS ===================== -->
-  <section class="tab show" id="tab-orders">
-    <div class="card">
-      <h2 id="orderFormTitle">New order</h2>
-      <div class="row">
-        <div class="field"><label>Platform</label>
-          <select id="oPlatform">
-            <option value="manual">Manual</option>
-            <option value="shopify">Shopify</option>
-            <option value="etsy">Etsy</option>
-          </select>
-        </div>
-        <div class="field"><label>Order #</label><input id="oNumber" placeholder="e.g. 1234"></div>
-        <div class="field" id="fetchWrap"><label>&nbsp;</label><button id="fetchBtn" class="ghost">Fetch</button></div>
-        <div class="field"><label>Date</label><input id="oDate" type="date"></div>
-        <div class="field"><label>Internal / test</label><div style="padding:8px 0"><input id="oInternal" type="checkbox"> <span class="small muted">not billed to a client</span></div></div>
-      </div>
-      <div id="fetchResult" class="orderhint hide" style="margin-top:10px"></div>
-
-      <h3 style="margin-top:16px">Items in this order</h3>
-      <table class="linegrid">
-        <thead><tr>
-          <th>Variant</th><th>Paper</th><th class="num">Set</th><th class="num">Copies</th><th>Density</th><th class="num">Mounts</th><th class="num">Line £*</th><th></th>
-        </tr></thead>
-        <tbody id="lineRows"></tbody>
-      </table>
-      <div class="row" style="margin-top:10px">
-        <button id="addLine" class="ghost">+ Add item</button>
-        <div class="right stat"><b id="orderTotal">£0.00</b><span>order total* (excl. P7500 ink)</span></div>
-      </div>
-      <p class="small muted" style="margin:6px 0 0">*P7500 ink is added at month-end (estimated). Density only affects that ink estimate.</p>
-      <div class="row" style="margin-top:12px">
-        <button id="saveOrder" class="primary">Save order</button>
-        <button id="clearOrder" class="ghost">Clear</button>
-        <span id="orderMsg" class="small"></span>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Saved orders</h2>
-      <table>
-        <thead><tr><th>Order</th><th>Date</th><th>Platform</th><th class="num">Items</th><th class="num">Total*</th><th></th></tr></thead>
-        <tbody id="orderRows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
-      </table>
-    </div>
-  </section>
 
   <!-- ===================== MONTHLY ===================== -->
   <section class="tab" id="tab-monthly">
@@ -299,7 +251,7 @@
   </section>
 
   <!-- ===================== REVENUE ===================== -->
-  <section class="tab" id="tab-revenue">
+  <section class="tab show" id="tab-revenue">
     <div class="rsubtabs">
       <button data-rsub="in" class="active">Money in</button>
       <button data-rsub="out">Money out</button>
@@ -506,7 +458,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.27';
-const PAGE_VERSION = '2.28';
+const PAGE_VERSION = '2.29';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -604,8 +556,8 @@ function round2(x){ return Math.round((Number(x)||0)*100)/100; }
       b.textContent = 'Upload api/printer.js v'+MIN_BACKEND+' — the page needs it (backend is v'+v.version+').';
     }
   }catch(e){}
-  await Promise.all([loadSettings(), loadSupplies(), loadOrders(), loadLatest(), loadEtsy()]);
-  addLineRow(); renderStatus();
+  await Promise.all([loadSettings(), loadSupplies(), loadLatest(), loadEtsy()]);
+  renderStatus();
 })();
 
 function switchTab(name){
@@ -1510,11 +1462,6 @@ async function renderMoneyYear(year){
 }
 
 function wireEvents(){
-  $('#oPlatform').onchange=toggleFetch; toggleFetch();
-  $('#fetchBtn').onclick=doFetch;
-  $('#addLine').onclick=()=>addLineRow();
-  $('#saveOrder').onclick=saveOrder;
-  $('#clearOrder').onclick=clearOrderForm;
   $('#runMonthly').onclick=runMonthly;
   if($('#runRevenue')) $('#runRevenue').onclick=runRevenue;
   if($('#updateInk')) $('#updateInk').onclick=updateInk;
