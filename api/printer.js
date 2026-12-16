@@ -1,4 +1,7 @@
-// printer.js — v2.26 (15 Dec 2026)
+// printer.js — v2.27 (16 Dec 2026)
+// v2.27: Monthly per-order now carries a `p7500` flag (true only when a line is printed on the P7500
+//        AND its variant size is a roll size — a2 / 20x30 / canvas; a1 SKUs map to 20x30). The page uses
+//        it to show the density picker only on those orders.
 // v2.26: Close the month reworked — close now FREEZES ONLY the cost (per-order COGS) of the month;
 //        everything else (revenue, postage, customs, fees, refunds, Shopify extras, Vinted) stays LIVE and
 //        keeps updating a closed month as late data arrives. New: close-check (reminder + density gate),
@@ -55,7 +58,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.26';
+const VERSION = '2.27';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -495,7 +498,11 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
 
   for (const o of monthOrders) {
     let inkEstCost = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
+    let hasP7500 = false;   // density only applies when a line is P7500 AND a roll size (a2 / 20x30 / canvas)
     for (const ln of (o.lines || [])) {
+      // density gate: printer = P7500 AND the variant's size is a roll size (a1 SKUs map to 20x30)
+      const _dv = variantByKey[ln.variantKey];
+      if (_dv && _dv.printer === 'p7500' && /^(a2_|20x30_|canvas_)/.test(String(_dv.key || ''))) hasP7500 = true;
       // Frozen line: the deterministic prices were captured on the order's day. Use them as-is.
       if (ln.f && typeof ln.f === 'object') {
         paper += Number(ln.f.paper) || 0;
@@ -550,6 +557,7 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
       density: o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'),
       skus: (o.lines || []).map(ln => ln.sku).filter(Boolean),
       items: (o.lines || []).map(ln => ({ sku: ln.sku || '', variant: ln.variant || '' })),
+      p7500: hasP7500,
       rollMetres,
       paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
