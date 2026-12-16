@@ -1,4 +1,8 @@
-// printer.js — v2.25 (15 Dec 2026)
+// printer.js — v2.26 (15 Dec 2026)
+// v2.26: Close the month reworked — close now FREEZES ONLY the cost (per-order COGS) of the month;
+//        everything else (revenue, postage, customs, fees, refunds, Shopify extras, Vinted) stays LIVE and
+//        keeps updating a closed month as late data arrives. New: close-check (reminder + density gate),
+//        density hard-gate for P7500 orders, Supplies invoice VAT auto-detect, Royal Mail VAT (UK +20%, intl none).
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
 //
 // v2.25: Upload-invoices split into 3 sub-tabs. (1) Shopify charges CSV reader (shopify-charges-plan):
@@ -51,7 +55,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.25';
+const VERSION = '2.26';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -64,7 +68,9 @@ const MONTHLY_FILE  = 'data/printer-monthly-last.json';
 const SUPPLIES_FILE = 'data/printer-supplies.json';
 const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // one-time safety copy before the chained-supplies migration
 const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "light|medium|intense" } — Mae's per-order ink density
-const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] } }
+const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] }, costFrozen:{ "<YYYY-MM>":{ closedAt, costs:{ "<orderId>": number } } } }
+// costFrozen[month] = the per-order COGS frozen at close. A closed month is still computed fully live; only each
+// order's cost is overridden from here, so later price rises never rewrite a closed month's costs.
 const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months:{ "<YYYY-MM>":{ rows:[...], closedAt } }, vinted:{ "<YYYY-MM>": number } }
 const RM_INVOICES_FILE = 'data/printer-rm-invoices.json'; // Royal Mail invoices read from Gmail: { invoices:{ "<invoiceNumber>":{ invoiceNumber, invoiceDate, month, totalDue, dockets, parsed, storedAt } } }
 const SUPPLIER_MAP_FILE = 'data/printer-supplier-map.json'; // learned supplier-invoice map: { maps:{ "<supplierKey>::<itemKey>":{ supplyId, unitsPerQty, supplyName, lastSeen } } }
@@ -857,7 +863,9 @@ async function etsyRevenueAndFees(monthKey) {
 async function pullEtsyRevenue(monthKey) { return (await etsyRevenueAndFees(monthKey)).rows; }
 
 // Build the full Money-in report for a month (live): rows + 10 totals. Used by revenue-month and close-month.
-async function computeRevenueMonth(month) {
+// frozenCosts (optional) = { "<orderId>": cost } from a closed month: each matching order's cost is overridden
+// with the frozen value so a closed month keeps its cost even if supply/ink prices change later.
+async function computeRevenueMonth(month, frozenCosts) {
   const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0] = await Promise.all([
     ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE)
   ]);
@@ -946,6 +954,8 @@ async function computeRevenueMonth(month) {
       // Units typed by hand (only offered when a Shopify product had no Set tag) win over the computed value.
       if (mf.units != null && String(mf.units) !== '') r.units = Number(mf.units) || 0;
     }
+    // Closed month: freeze the cost (COGS) only — everything else stays live.
+    if (frozenCosts && frozenCosts[r.id] != null) { r.cost = r2(Number(frozenCosts[r.id]) || 0); r.costFrozen = true; }
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
@@ -1090,10 +1100,60 @@ function moneyoutRowsForMonth(mo, month) {
 }
 function moneyoutSum(rows) { return r2((rows || []).reduce((a, r) => a + (Number(r.amount) || 0), 0)); }
 // The Money-in "Total profit" for a month (used for Net). Served frozen for a closed month, live otherwise.
+// A closed month stores only its per-order costs (costFrozen). Legacy closes stored full rows under .frozen —
+// migrate those on read by taking each row's cost. Returns { costs:{id:cost}, closedAt } or null (open month).
+function frozenCostsForMonth(rev, month) {
+  rev = rev || {};
+  const cf = (rev.costFrozen || {})[month];
+  if (cf && cf.costs) return { costs: cf.costs, closedAt: cf.closedAt || '' };
+  const legacy = (rev.frozen || {})[month];
+  if (legacy && Array.isArray(legacy.rows)) {
+    const costs = {}; for (const r of legacy.rows) { if (r && r.id) costs[r.id] = Number(r.cost) || 0; }
+    return { costs, closedAt: legacy.closedAt || '' };
+  }
+  return null;
+}
+
 async function moneyInProfitFor(month) {
-  const rev0 = await ghReadObj(REVENUE_FILE); const fr = (rev0 && rev0.frozen) || {};
-  const rep = fr[month] ? await frozenRevenueMonth(month, fr[month]) : await computeRevenueMonth(month);
+  const rev0 = await ghReadObj(REVENUE_FILE) || {};
+  const fc = frozenCostsForMonth(rev0, month);
+  const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
   return r2((rep.totals && rep.totals.profit) || 0);
+}
+
+// Close-the-month check: the density hard-gate + the (non-blocking) reminder list.
+// densityMissing = every order with a P7500 print (A2 / 20x30 / canvas, framed or unframed) that has no density set.
+async function closeCheckForMonth(month) {
+  const [settings0, ordersSaved, supplies0, densMap0, rev0, mo0] = await Promise.all([
+    ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE),
+    ghReadObj(REVENUE_FILE), ghReadObj(MONEYOUT_FILE)
+  ]);
+  const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+  const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+  const densMap = densMap0 || {};
+  // orders (live) — cost orders carry per-line variantKey, so we know which printer each line uses
+  let orders = [];
+  try { const pulled = await pullMonthOrders(month, variantByKey); orders = pulled.orders.slice(); } catch (e) {}
+  const internal = (ordersSaved || []).filter(o => o && o.internal && String(o.date || '').slice(0, 7) === month);
+  orders = orders.concat(internal);
+  const isP7500Order = o => (o.lines || []).some(ln => { const v = variantByKey[ln.variantKey]; return v && v.printer === 'p7500'; });
+  const densityMissing = [];
+  for (const o of orders) { if (isP7500Order(o) && !densMap[o.id]) densityMissing.push({ id: o.id, orderNo: o.orderNo || o.name || o.id, platform: o.platform || '' }); }
+  // reminder (non-blocking) from the live money-in rows
+  const fc = frozenCostsForMonth(rev0 || {}, month);
+  let noPostage = [], noUnits = [], noFee = [];
+  try {
+    const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
+    noPostage = (rep.rows || []).filter(r => r.needsShip).map(r => r.orderNo);
+    noUnits = (rep.rows || []).filter(r => r.unitsManual && !(Number(r.units) > 0)).map(r => r.orderNo);
+    noFee = (rep.rows || []).filter(r => !r.manual && r.paypal && Number(r.invoiced) > 0 && !(Number(r.fee) > 0)).map(r => r.orderNo);
+  } catch (e) {}
+  const vinted = (mo0 && mo0.vinted && mo0.vinted[month] != null) ? r2(Number(mo0.vinted[month])) : null;
+  return {
+    month, densityMissing, noPostage, noUnits, noFee,
+    shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
+    vinted, alreadyClosed: !!fc
+  };
 }
 
 // ---------- Royal Mail invoice PDF parser (Part 1) ----------
@@ -1102,6 +1162,18 @@ async function moneyInProfitFor(month) {
 // and customs/extras (Export Handling fee, RM Export PDDP Duty). Cost = Net value (already includes surcharge).
 function rmNum(x) { return Number(String(x).replace(/,/g, '')) || 0; }
 function rmMoneyOnLine(s) { const m = String(s).match(/([\d,]+\.\d{2})/); return m ? rmNum(m[1]) : null; }
+// VAT-inclusive cost for one Royal Mail line. Mae is not VAT-registered, so costs must include VAT.
+// Rule: international shipping (zero-rated code "Z", an Intl/DDP/DDU service, or a non-UK destination) and all
+// customs/duty lines carry no VAT -> cost = net. A UK domestic shipment is standard-rated -> cost = net x 1.20.
+function rmLineCost(rec) {
+  const net = Number(rec && rec.net) || 0;
+  if (!rec || rec.kind === 'customs') return r2(net);
+  const svc = String(rec.service || ''); const ctry = String(rec.country || '').toUpperCase();
+  const intl = (String(rec.vat || '').toUpperCase() === 'Z')
+    || /intl|international|\bddp\b|\bddu\b/i.test(svc)
+    || (!!ctry && !/^(GB|UK|GBR|JERSEY|GUERNSEY)$/.test(ctry));
+  return intl ? r2(net) : r2(net * 1.20);
+}
 // Line-position-agnostic: works whether the PDF text came out one field per line (pypdf-style)
 // or whole table-rows on one line (pdf.js-style). It finds each docket + posting date, then reads
 // the text BETWEEN that docket and the next as one blob (newlines flattened to spaces).
@@ -1128,21 +1200,21 @@ function parseRmInvoice(text) {
     const rec = { docket: marks[k].docket, postingDate: marks[k].day + ' ' + marks[k].mon + (marks[k].year ? (' ' + marks[k].year) : '') };
     if (/CLICK AND DRO/i.test(seg)) {
       rec.kind = 'shipping';
-      const sm = seg.match(/CLICK AND DRO\w*\s+(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/i);
+      const sm = seg.match(/CLICK AND DRO\w*\s+(.+?)\s+([\d,]+\.\d{2})\s+([A-Z])\b/i);
       if (sm) { rec.service = sm[1].trim(); rec.net = rmNum(sm[2]); rec.vat = sm[3]; }
-      else { const any = seg.match(/([\d,]+\.\d{2})\s+([ZX])\b/); if (any) { rec.net = rmNum(any[1]); rec.vat = any[2]; } const sv = seg.match(/CLICK AND DRO\w*\s+([A-Za-z][A-Za-z \-]+)/i); rec.service = sv ? sv[1].trim() : ''; }
+      else { const any = seg.match(/([\d,]+\.\d{2})\s+([A-Z])\b/); if (any) { rec.net = rmNum(any[1]); rec.vat = any[2]; } const sv = seg.match(/CLICK AND DRO\w*\s+([A-Za-z][A-Za-z \-]+)/i); rec.service = sv ? sv[1].trim() : ''; }
       const c = seg.match(/Ctry\s+([A-Z]{2,3})/); if (c) rec.country = c[1];
       const u = seg.match(/£\s*([\d.]+)\s+each/); if (u) rec.unitCost = rmNum(u[1]);
       const qw = seg.match(/(\d+)\s+items\s+([\d.]+)\s+kg/); if (qw) { rec.qty = rmNum(qw[1]); rec.weightKg = rmNum(qw[2]); }
       const pre = seg.match(/Pre Surcharge £\s*([\d.]+),\s*Surcharge of £\s*([\d.]+)/i); if (pre) { rec.preSurcharge = rmNum(pre[1]); rec.surcharge = rmNum(pre[2]); }
       const pk = seg.match(/Peak Surcharge of £\s*([\d.]+)/i); if (pk) rec.peak = rmNum(pk[1]);
     } else {
-      const cm = seg.match(/^\s*(.+?)\s+([\d,]+\.\d{2})\s+([ZX])\b/);
+      const cm = seg.match(/^\s*(.+?)\s+([\d,]+\.\d{2})\s+([A-Z])\b/);
       if (!cm) continue;
       rec.kind = 'customs'; rec.desc = cm[1].trim(); rec.net = rmNum(cm[2]); rec.vat = cm[3];
       const r = seg.match(/\b([A-Z]{2}\d{6,}[A-Z0-9]*)\b/); if (r) rec.senderRef = r[1];
     }
-    if (rec.net != null) out.lines.push(rec);
+    if (rec.net != null) { rec.cost = rmLineCost(rec); rec.vatRate = (rec.cost > rec.net + 0.001) ? 20 : 0; out.lines.push(rec); }
   }
   const tsI = lines.findIndex(l => /Total surcharge included/i.test(l)); if (tsI >= 0) out.totals.surcharge = rmMoneyOnLine(lines[tsI]) != null ? rmMoneyOnLine(lines[tsI]) : rmMoneyOnLine(lines[tsI + 1]);
   const tnI = lines.findIndex(l => /^Total Net\b/i.test(l)); if (tnI >= 0) out.totals.net = rmMoneyOnLine(lines[tnI]) != null ? rmMoneyOnLine(lines[tnI]) : rmMoneyOnLine(lines[tnI + 1]);
@@ -1150,8 +1222,8 @@ function parseRmInvoice(text) {
   const customs = out.lines.filter(l => l.kind === 'customs');
   out.summary = {
     shippingLines: ship.length, customsLines: customs.length,
-    shippingTotal: r2(ship.reduce((a, x) => a + (x.net || 0), 0)),
-    customsTotal: r2(customs.reduce((a, x) => a + (x.net || 0), 0)),
+    shippingTotal: r2(ship.reduce((a, x) => a + (x.cost != null ? x.cost : (x.net || 0)), 0)),
+    customsTotal: r2(customs.reduce((a, x) => a + (x.cost != null ? x.cost : (x.net || 0)), 0)),
     dockets: Array.from(new Set(ship.map(l => l.docket))),
   };
   return out;
@@ -1467,39 +1539,94 @@ module.exports = async (req, res) => {
     // stays as a loss. Partial refunds keep what was left.
     if (action === 'revenue-month') {
       const month = q.month || londonDate().slice(0, 7);
-      const rev0 = await ghReadObj(REVENUE_FILE); const frozen = (rev0 && rev0.frozen) || {};
-      const report = frozen[month]
-        ? await frozenRevenueMonth(month, frozen[month])   // closed month: frozen snapshot + live refund re-check
-        : await computeRevenueMonth(month);                // open month: fully live
+      const rev0 = await ghReadObj(REVENUE_FILE) || {};
+      const fc = frozenCostsForMonth(rev0, month);           // closed month: freeze cost only, everything else live
+      const report = await computeRevenueMonth(month, fc ? fc.costs : null);
+      if (fc) { report.frozen = true; report.closedAt = fc.closedAt; }
       return res.status(200).json({ ok: true, version: VERSION, report });
     }
 
-    // ----- Money in: close (freeze) a month -> save a snapshot so it never changes (except a new refund) -----
+    // ----- close-check: the month's reminder list + the density hard-gate (no writes) -----
+    if (action === 'close-check') {
+      const month = q.month || londonDate().slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const check = await closeCheckForMonth(month);
+      return res.status(200).json({ ok: true, version: VERSION, month, check });
+    }
+
+    // ----- Close the month (unified): freeze the per-order COST only; keep everything else live. Also saves the
+    //        Money-out rows + Vinted and a Net snapshot for the year view. Density is the one hard gate. -----
     if (action === 'close-month') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
-      const snap = await computeRevenueMonth(month);
-      const closedAt = new Date().toISOString();
+      // Density is the only thing that blocks: every P7500 order must have its density set first.
+      const check = await closeCheckForMonth(month);
+      if (check.densityMissing.length && !body.force) {
+        return res.status(200).json({ ok: false, error: 'density_missing', version: VERSION, check });
+      }
+      // Money in: freeze the per-order cost (COGS) only — the rest stays live.
+      // If the month is ALREADY closed (e.g. closing again just to update Vinted), KEEP the cost frozen at its
+      // original value — never re-freeze at today's (maybe higher) prices. Re-open first to refresh the cost.
+      const rev0 = await ghReadObj(REVENUE_FILE) || {};
+      const existing = frozenCostsForMonth(rev0, month);
+      let costs, closedAt;
+      if (existing) { costs = existing.costs; closedAt = existing.closedAt || new Date().toISOString(); }
+      else {
+        const snap = await computeRevenueMonth(month);
+        costs = {}; for (const r of (snap.rows || [])) { if (r && r.id) costs[r.id] = r2(Number(r.cost) || 0); }
+        closedAt = new Date().toISOString();
+      }
       await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
-        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {}; cur.frozen = cur.frozen || {};
-        cur.frozen[month] = { closedAt, currency: snap.currency, rows: snap.rows, totals: snap.totals };
+        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {}; cur.costFrozen = cur.costFrozen || {};
+        cur.costFrozen[month] = { closedAt, costs };
+        if (cur.frozen) delete cur.frozen[month];   // drop any legacy full-snapshot for this month
         return cur;
-      }, `printer close month ${month}`, { fields: {}, manualRows: {}, frozen: {} });
-      return res.status(200).json({ ok: true, version: VERSION, closed: true, month, closedAt });
+      }, `printer close month ${month} (freeze costs)`, { fields: {}, manualRows: {}, costFrozen: {} });
+      // Money out: save the month's rows (if sent), store the Vinted total, mark closed.
+      const vinted = r2(Number(body.vinted) || 0);
+      const moRows = Array.isArray(body.rows) ? body.rows : null;
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.months = cur.months || {}; cur.vinted = cur.vinted || {};
+        cur.vinted[month] = vinted;
+        if (moRows) cur.months[month] = Object.assign({}, cur.months[month], { rows: moRows });
+        cur.months[month] = Object.assign({}, cur.months[month], { closedAt });
+        return cur;
+      }, `printer close month ${month} (money out + vinted)`, { months: {}, vinted: {}, snapshots: {} });
+      // Net snapshot (Money in with frozen cost − Money out) for the fast year view.
+      let etsyListing = 0; try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; } catch (e) {}
+      let moneyIn = 0; try { moneyIn = await moneyInProfitFor(month); } catch (e) {}
+      const mo0 = await ghReadObj(MONEYOUT_FILE) || {};
+      const savedRows = (mo0.months && mo0.months[month] && Array.isArray(mo0.months[month].rows)) ? mo0.months[month].rows : moneyoutRowsForMonth(mo0, month).rows;
+      const moneyOut = r2(moneyoutSum(savedRows) + etsyListing);
+      const net = r2(moneyIn - moneyOut);
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.snapshots = cur.snapshots || {};
+        cur.snapshots[month] = { moneyIn, moneyOut, net, etsyListing: r2(etsyListing), vinted, closedAt };
+        return cur;
+      }, `printer close month ${month} (net snapshot)`, { months: {}, vinted: {}, snapshots: {} });
+      return res.status(200).json({ ok: true, version: VERSION, closed: true, month, closedAt, vinted, moneyIn, moneyOut, net });
     }
 
-    // ----- Money in: re-open a closed month -> drop the snapshot, go back to fully live/editable -----
+    // ----- Re-open a closed month -> drop the frozen cost + net snapshot, fully live/editable again -----
     if (action === 'reopen-month') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
       await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
-        cur.frozen = cur.frozen || {}; delete cur.frozen[month];
+        cur.costFrozen = cur.costFrozen || {}; delete cur.costFrozen[month];
+        if (cur.frozen) delete cur.frozen[month];
         return cur;
-      }, `printer reopen month ${month}`, { fields: {}, manualRows: {}, frozen: {} });
+      }, `printer reopen month ${month}`, { fields: {}, manualRows: {}, costFrozen: {} });
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        if (cur.months && cur.months[month]) delete cur.months[month].closedAt;
+        if (cur.snapshots) delete cur.snapshots[month];
+        return cur;
+      }, `printer reopen month ${month} (money out)`, { months: {}, vinted: {}, snapshots: {} });
       return res.status(200).json({ ok: true, version: VERSION, reopened: true, month });
     }
 
@@ -1621,7 +1748,7 @@ module.exports = async (req, res) => {
 
       // 1) invoice: total shipping cost per docket (a docket can have >1 service line — sum them), across all invoices
       const costByDocket = {};
-      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.net) || 0)); }
+      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.cost != null ? l.cost : l.net) || 0)); }
 
       // 2) xls: group order-rows by docket (Sales order number)
       const platformOf = ch => (/etsy/i.test(String(ch || '')) ? 'etsy' : 'shopify');
@@ -1636,8 +1763,8 @@ module.exports = async (req, res) => {
       }
 
       // 3) the month's orders, so we can map channelRef -> a real order id (and warn when there's no match)
-      const rev0 = await ghReadObj(REVENUE_FILE); const frz = (rev0 && rev0.frozen) || {};
-      const rep = frz[month] ? await frozenRevenueMonth(month, frz[month]) : await computeRevenueMonth(month);
+      const rev0 = await ghReadObj(REVENUE_FILE) || {}; const fcIng = frozenCostsForMonth(rev0, month);
+      const rep = await computeRevenueMonth(month, fcIng ? fcIng.costs : null);
       const normKey = (plat, ref) => plat + ':' + String(ref || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
       const orderByKey = {};
       for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0 };
@@ -1667,7 +1794,7 @@ module.exports = async (req, res) => {
       }
 
       const customsLines = [];
-      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'customs') customsLines.push({ desc: l.desc, net: r2(Number(l.net) || 0), senderRef: l.senderRef || '' }); }
+      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'customs') customsLines.push({ desc: l.desc, net: r2(Number(l.cost != null ? l.cost : l.net) || 0), senderRef: l.senderRef || '' }); }
       const customsTotal = r2(customsLines.reduce((a, x) => a + x.net, 0));
 
       return res.status(200).json({
@@ -1788,8 +1915,9 @@ module.exports = async (req, res) => {
       const text = String(body.text || '').slice(0, 24000);
       if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing' });
       const prompt = 'You are reading the plain text of ONE supplier invoice for a shop. Return ONLY JSON, no prose:\n'
-        + '{"supplier":"<company name>","items":[{"code":"<item/SKU code or empty>","description":"<item description>","qty":<number billed>,"lineTotal":<line total in GBP as a number, no symbol>,"totalUnits":<best estimate of the TOTAL base units this line covers>,"unitLabel":"<m or each>"}]}\n'
-        + 'Rules: one entry per product line (ignore subtotals, VAT, delivery/carriage, page totals). qty = the quantity billed on that line. lineTotal = the money for that line in GBP (use the ex-VAT value if both are shown).\n'
+        + '{"supplier":"<company name>","pricesIncludeVat":<true if the per-line prices already include VAT, false if VAT is added on top at the end>,"totalNet":<invoice net total GBP or 0>,"totalVat":<invoice VAT total GBP or 0>,"totalGross":<invoice gross/grand total GBP or 0>,"items":[{"code":"<item/SKU code or empty>","description":"<item description>","qty":<number billed>,"lineTotal":<line total in GBP as a number, no symbol>,"totalUnits":<best estimate of the TOTAL base units this line covers>,"unitLabel":"<m or each>"}]}\n'
+        + 'Rules: one entry per product line (ignore subtotals, VAT, delivery/carriage, page totals). qty = the quantity billed on that line. lineTotal = the money printed for that line in GBP (if the invoice shows ex-VAT and VAT is added separately at the end, use the ex-VAT line value and set pricesIncludeVat false; if the line prices already include VAT, use them and set pricesIncludeVat true).\n'
+        + 'pricesIncludeVat / totalNet / totalVat / totalGross: read them from the invoice so VAT can be added back when needed. If the invoice clearly adds VAT at the end, pricesIncludeVat = false. If there is no VAT at all (zero-rated), pricesIncludeVat = true and totalVat = 0.\n'
         + 'totalUnits = how many base units the whole line represents, for matching to a stock list measured per metre or per each. If the description shows a size and a pack count (e.g. "48mm x 66m [36 rolls]"), multiply them (66 x 36 = 2376) and set unitLabel "m". If it is a simple count of pieces, totalUnits = the number of pieces and unitLabel "each". If unsure, set totalUnits = qty and unitLabel "each".\n'
         + 'If you cannot read it at all, return {"supplier":"","items":[]}.';
       const ar = await fetch('https://api.anthropic.com/v1/messages', {
@@ -1804,11 +1932,18 @@ module.exports = async (req, res) => {
       try { const jm = out.match(/\{[\s\S]*\}/); parsed = JSON.parse(jm ? jm[0] : out); } catch (e) {}
       const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0;
       const supplier = String(parsed.supplier || '').trim();
+      // VAT: Mae is not VAT-registered, so costs must be VAT-INCLUSIVE. If the invoice adds VAT on top
+      // (pricesIncludeVat === false), multiply each line by the invoice's gross/net ratio (else 1.20 fallback).
+      const pricesIncludeVat = (parsed.pricesIncludeVat !== false);
+      const tNet = r2(toNum(parsed.totalNet)), tVat = r2(toNum(parsed.totalVat)), tGross = r2(toNum(parsed.totalGross));
+      let vatMult = 1;
+      if (!pricesIncludeVat) vatMult = (tNet > 0 && tGross > tNet) ? (tGross / tNet) : ((tNet > 0 && tVat > 0) ? (1 + tVat / tNet) : 1.20);
+      const vat = { pricesIncludeVat, mult: Math.round(vatMult * 10000) / 10000, totalNet: tNet, totalVat: tVat, totalGross: tGross };
       const items = (Array.isArray(parsed.items) ? parsed.items : []).map(it => ({
         code: String(it.code || '').trim(),
         description: String(it.description || '').trim(),
         qty: toNum(it.qty) || 1,
-        lineTotal: r2(toNum(it.lineTotal)),
+        lineTotal: r2(toNum(it.lineTotal) * vatMult),   // VAT-inclusive
         totalUnits: toNum(it.totalUnits) || (toNum(it.qty) || 1),
         unitLabel: (String(it.unitLabel || '').toLowerCase() === 'm') ? 'm' : 'each'
       })).filter(it => it.description || it.code);
@@ -1834,7 +1969,7 @@ module.exports = async (req, res) => {
             totalUnits: it.totalUnits, unitLabel: it.unitLabel, suggestPrice: r2(it.lineTotal / Math.max(1, it.totalUnits)) });
         }
       });
-      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog });
+      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog, vat });
     }
 
     // POST ?action=supplies-apply-invoice  { supplierKey, updates:[{supplyId,newPrice}], maps:[{itemKey,supplyId,unitsPerQty,supplyName}] }
