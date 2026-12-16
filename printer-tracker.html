@@ -172,6 +172,9 @@
   .dlink{cursor:pointer;white-space:nowrap;border-bottom:1px dotted var(--line)}
   #revenueBody td.paypalfee .rin{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8;font-weight:700}
   .ppflag{font-size:10px;font-weight:700;color:#1d4ed8;text-align:right;margin-top:2px}
+  #revenueBody td.suprefund{text-align:right;white-space:nowrap}
+  #revenueBody td.suprefund .srbox{display:inline-block;background:#dbeafe;border:1px solid #93c5fd;color:#1d4ed8;font-weight:700;border-radius:8px;padding:3px 8px}
+  .srflag{font-size:10px;font-weight:700;color:#1d4ed8;text-align:right;margin-top:2px}
   #revenueBody thead th{position:sticky;top:0;z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line);cursor:pointer;user-select:none;white-space:nowrap}
   #revenueBody td.vcode{font-weight:700;font-variant-numeric:tabular-nums;max-width:92px;vertical-align:middle}
   .vclamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.2}
@@ -212,7 +215,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.31</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.32</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -472,7 +475,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.28';
-const PAGE_VERSION = '2.31';
+const PAGE_VERSION = '2.32';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -979,9 +982,9 @@ async function runRevenue(){
   body.append(el('h3',{style:'margin-top:16px',textContent:'Per sale'}));
   const addBtn=el('button',{className:'tiny',textContent:'+ Add a manual sale',style:'margin-bottom:8px'});
   if(canEdit) body.append(addBtn);
-  const heads=['','Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','PAID','Fees','Fee %','Cost','Ship','Coll','Cust','Disp','Profit',''];
-  const numHeads=['Units','PAID','Fees','Fee %','Cost','Ship','Coll','Cust','Profit'];
-  const colMeta=[{key:'platform',num:false},{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'profit',num:true},null];
+  const heads=['','Order','Date','Customer','Variant','Units','Country','Carrier','Tracking','PAID','Fees','Fee %','Cost','Ship','Coll','Cust','Disp','Refund','Profit',''];
+  const numHeads=['Units','PAID','Fees','Fee %','Cost','Ship','Coll','Cust','Refund','Profit'];
+  const colMeta=[{key:'platform',num:false},{key:'orderNo',num:false},{key:'date',num:false},{key:'customer',num:false},{key:o=>o.code||o.variant,num:false},{key:'units',num:true},{key:'country',num:false},{key:'carrier',num:false},{key:'tracking',num:false},{key:'invoiced',num:true},{key:'fee',num:true},{key:'feePct',num:true},{key:'cost',num:true},{key:'shipping',num:true},{key:'collection',num:true},{key:'customs',num:true},{key:'dispatch',num:false},{key:'supplierRefund',num:true},{key:'profit',num:true},null];
   let sortIdx=-1,sortDir=1;
   const getv=(o,k)=>typeof k==='function'?k(o):o[k];
   function sortRows(){ if(sortIdx<0) return; const c=colMeta[sortIdx]; if(!c) return; rows.sort((a,b)=>{ let x=getv(a,c.key),y=getv(b,c.key); if(c.num) return ((Number(x)||0)-(Number(y)||0))*sortDir; x=String(x||'').toLowerCase(); y=String(y||'').toLowerCase(); return (x<y?-1:x>y?1:0)*sortDir; }); }
@@ -1046,7 +1049,6 @@ async function runRevenue(){
       if(o.supplier) pills.push(el('span',{className:'pill supplier',textContent:'Supplier-'+o.supplier}));
       if(o.refunded) pills.push(el('span',{className:'refpill',style:'margin-left:0',textContent:'REFUND'}));
       if(o.refundChanged) pills.push(el('span',{className:'refchg',style:'margin-left:0',title:'A new refund updated this row',textContent:'refund updated'}));
-      if(Number(o.supplierRefund)>0) pills.push(el('span',{style:'margin-left:0;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent)',title:'Supplier refund credited to you',textContent:'supplier refund +'+fmt(o.supplierRefund)}));
       if(pills.length){ const pr=el('div',{style:'display:flex;flex-wrap:wrap;gap:4px'}); pills.forEach(p=>pr.append(p)); stack.append(pr); }
       td.append(stack); tr.append(td); }
     // Date — shown as DD-MM-YY on one line; manual rows keep the date picker
@@ -1086,6 +1088,10 @@ async function runRevenue(){
     tr.append(numCell(o,'customs',ed));
     // Dispatch date (compact like Date; click to edit)
     tr.append(dispatchCell(o,ed));
+    // Supplier refund — blue cell (like PayPal), amount + "refunded by supplier" below; empty when none
+    { const rTd=el('td',{className:'num'});
+      if(Number(o.supplierRefund)>0){ rTd.classList.add('suprefund'); rTd.append(el('div',{className:'srbox',textContent:fmt(o.supplierRefund)})); rTd.append(el('div',{className:'srflag',textContent:'refunded by supplier'})); }
+      tr.append(rTd); }
     // Profit
     o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
     // Delete (manual + editable only)
@@ -1095,7 +1101,7 @@ async function runRevenue(){
   function drawTable(){
     sortRows();
     tb.innerHTML='';
-    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:19,className:'muted',textContent:'No sales this month.'}))); return; }
+    if(!rows.length){ tb.append(el('tr',{},el('td',{colSpan:20,className:'muted',textContent:'No sales this month.'}))); return; }
     rows.forEach(o=>tb.append(rowTR(o)));
   }
 
