@@ -212,7 +212,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.30</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.31</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -401,6 +401,7 @@
       <button data-isub="rm" class="active">Royal Mail</button>
       <button data-isub="shopify">Shopify</button>
       <button data-isub="supplies">Supplies</button>
+      <button data-isub="refunds">Supplier refunds</button>
     </div>
 
     <!-- Royal Mail -->
@@ -448,6 +449,19 @@
         <div id="supInvPlan" style="margin-top:12px"></div>
       </div>
     </div>
+
+    <!-- Supplier refunds -->
+    <div class="ipane" id="isub-refunds">
+      <div class="card">
+        <h2>Supplier refunds</h2>
+        <p class="small muted" style="margin:4px 0 12px">When a supplier refunds you via Shopify Collective, paste the email here. I read the <b>supplier</b>, the <b>order number</b> and the <b>Total credited to you</b>, and add it to that order's profit in <b>Money in</b>. Paste them as they arrive — at month-end the close screen lists what you loaded.</p>
+        <textarea id="refText" rows="6" placeholder="Paste the Shopify Collective refund email here…" style="width:100%;box-sizing:border-box"></textarea>
+        <button id="refRead" class="btn" style="margin-top:12px">Read</button>
+        <div id="refMsg" class="small" style="margin-top:8px"></div>
+        <div id="refPlan" style="margin-top:12px"></div>
+        <div id="refList" style="margin-top:16px"></div>
+      </div>
+    </div>
   </section>
 
   <div class="foot">Read-only on your printer. Nothing here changes a product, price or your printer.</div>
@@ -457,8 +471,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.27';
-const PAGE_VERSION = '2.30';
+const MIN_BACKEND = '2.28';
+const PAGE_VERSION = '2.31';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -786,11 +800,11 @@ async function runMonthly(){
   const orders=(rep.orders||[]).slice();
   // columns: label + key + kind (num = numeric sort & right-aligned). cell() makes a custom <td>; otherwise a money cell.
   // density: 3 one-click radios (only one selected), saves on click
-  const densityCell=o=>{ const td=el('td'); if(!o.p7500){ td.append(el('span',{className:'muted',textContent:'—'})); return td; } const cur=o.density||'medium'; const grp='dens_'+o.id;
+  const densityCell=o=>{ const td=el('td'); if(!o.p7500){ td.append(el('span',{className:'muted',textContent:'—'})); return td; } const cur=o.densitySet?(o.density||''):''; const grp='dens_'+o.id;
     [['light','Light'],['medium','Medium'],['intense','Intense']].forEach(([v,l])=>{
       const lab=el('label',{style:'display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap'});
       const rb=el('input',{type:'radio',name:grp,value:v,style:'cursor:pointer;margin:0'}); rb.checked=(cur===v);
-      rb.onchange=async()=>{ if(!rb.checked) return; o.density=v; try{ await api('save-density',{body:{id:o.id,density:v}}); flash('#monthlyMsg','Density saved ✓','var(--accent)'); }catch(e){ flash('#monthlyMsg','Could not save density','var(--danger)'); } };
+      rb.onchange=async()=>{ if(!rb.checked) return; o.density=v; o.densitySet=true; try{ await api('save-density',{body:{id:o.id,density:v}}); flash('#monthlyMsg','Density saved ✓','var(--accent)'); }catch(e){ flash('#monthlyMsg','Could not save density','var(--danger)'); } };
       lab.append(rb, document.createTextNode(l)); td.append(lab);
     });
     return td; };
@@ -886,14 +900,14 @@ async function runRevenue(){
 
   // ----- recompute + totals -----
   function recompute(o){
-    o.profit=(Number(o.invoiced)||0)-(Number(o.fee)||0)-(Number(o.cost)||0)-(Number(o.shipping)||0)-(Number(o.collection)||0)-(Number(o.customs)||0);
+    o.profit=(Number(o.invoiced)||0)-(Number(o.fee)||0)-(Number(o.cost)||0)-(Number(o.shipping)||0)-(Number(o.collection)||0)-(Number(o.customs)||0)+(Number(o.supplierRefund)||0);
     o.feePct=(Number(o.invoiced)>0)?((Number(o.fee)||0)/Number(o.invoiced)*100):0;
   }
   rows.forEach(recompute);
   function recalcTotals(){
     const sum=k=>rows.reduce((a,o)=>a+(Number(o[k])||0),0);
     const n=rows.length;
-    const invoiced=sum('invoiced'), fees=sum('fee'), cost=sum('cost'), shipping=sum('shipping'), customs=sum('customs'), profit=sum('profit');
+    const invoiced=sum('invoiced'), fees=sum('fee'), cost=sum('cost'), shipping=sum('shipping'), customs=sum('customs'), refund=sum('supplierRefund'), profit=sum('profit');
     const feesPctAvg=n?rows.reduce((a,o)=>a+(Number(o.feePct)||0),0)/n:0;
     const profitPct=invoiced>0?profit/invoiced*100:0;
     const profitPerOrder=n?profit/n:0;
@@ -907,6 +921,7 @@ async function runRevenue(){
     tot.append(statv(fmt(cost),'Total product cost'));
     tot.append(statv(fmt(shipping),'Total shipping'));
     tot.append(statv(fmt(customs),'Total customs'));
+    if(refund>0) tot.append(statv(fmt(refund),'Supplier refunds'));
     tot.append(statv(pct(profitPct),'Avg profit %',profitPct<=0));
     tot.append(statv(fmt(profitPerOrder),'Avg profit / order',profitPerOrder<=0));
   }
@@ -1031,6 +1046,7 @@ async function runRevenue(){
       if(o.supplier) pills.push(el('span',{className:'pill supplier',textContent:'Supplier-'+o.supplier}));
       if(o.refunded) pills.push(el('span',{className:'refpill',style:'margin-left:0',textContent:'REFUND'}));
       if(o.refundChanged) pills.push(el('span',{className:'refchg',style:'margin-left:0',title:'A new refund updated this row',textContent:'refund updated'}));
+      if(Number(o.supplierRefund)>0) pills.push(el('span',{style:'margin-left:0;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent)',title:'Supplier refund credited to you',textContent:'supplier refund +'+fmt(o.supplierRefund)}));
       if(pills.length){ const pr=el('div',{style:'display:flex;flex-wrap:wrap;gap:4px'}); pills.forEach(p=>pr.append(p)); stack.append(pr); }
       td.append(stack); tr.append(td); }
     // Date — shown as DD-MM-YY on one line; manual rows keep the date picker
@@ -1504,8 +1520,11 @@ function drawInvoices(){
     // Supplier invoice PDF
     $('#supInvPdf').onchange=async()=>{ supInvText=''; const f=$('#supInvPdf').files&&$('#supInvPdf').files[0]; if(!f) return; supInvSay('Reading the PDF…'); try{ supInvText=await readPdfText(f); supInvSay('PDF read.'); }catch(e){ supInvSay('Could not read the PDF — '+(e&&e.message||e),true); } };
     $('#supInvRead').onclick=runSupplierInvoice;
+    // Supplier refunds
+    if($('#refRead')) $('#refRead').onclick=runSupplierRefund;
   }
   loadMailInvoices();
+  loadRefunds();
 }
 async function loadMailInvoices(){
   const month=$('#invMonth').value||thisMonth();
@@ -1522,6 +1541,45 @@ async function loadMailInvoices(){
   }
 }
 function invSay(t,bad){ const m=$('#invMsg'); m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
+
+// ----- Supplier refunds -----
+function refSay(t,bad){ const m=$('#refMsg'); if(!m)return; m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
+let refParsed=null;
+async function runSupplierRefund(){
+  const text=(($('#refText')&&$('#refText').value)||'').trim();
+  if($('#refPlan')) $('#refPlan').innerHTML='';
+  if(!text){ refSay('Paste the email first.',true); return; }
+  refSay('Reading…');
+  let r; try{ r=await api('supplier-refund-read',{body:{text}}); }catch(e){ r=null; }
+  if(!r||!r.ok){ refSay('Could not read it'+(r&&r.error?(' — '+r.error):'')+'.',true); return; }
+  if(!r.orderNo||!(Number(r.amount)>0)){ refSay('Could not find an order number and amount — check the email.',true); return; }
+  refParsed={orderNo:r.orderNo, supplier:r.supplier||'', amount:Number(r.amount)||0};
+  refSay('');
+  const box=el('div',{className:'card',style:'padding:12px'});
+  box.append(el('div',{style:'font-weight:600',textContent:'Supplier refund found'}));
+  box.append(el('div',{className:'small',style:'margin:6px 0',textContent:(refParsed.supplier||'Supplier')+' · order #'+refParsed.orderNo+' · £'+refParsed.amount.toFixed(2)}));
+  const save=el('button',{className:'btn',textContent:'Save this refund'});
+  save.onclick=async()=>{ save.disabled=true; save.textContent='Saving…'; let s; try{ s=await api('supplier-refund-save',{body:refParsed}); }catch(e){ s=null; } if(s&&s.ok){ if($('#refText'))$('#refText').value=''; if($('#refPlan'))$('#refPlan').innerHTML=''; refSay('Saved ✓'); loadRefunds(); } else { save.disabled=false; save.textContent='Save this refund'; refSay('Could not save.',true); } };
+  box.append(save);
+  if($('#refPlan')) $('#refPlan').append(box);
+}
+async function loadRefunds(){
+  const box=$('#refList'); if(!box)return; box.innerHTML=''; box.append(el('span',{className:'small muted',textContent:'Loading…'}));
+  let r; try{ r=await api('supplier-refund-list'); }catch(e){ r=null; }
+  box.innerHTML='';
+  const list=(r&&r.refunds)||[];
+  if(!list.length){ box.append(el('div',{className:'small muted',textContent:'No supplier refunds loaded yet.'})); return; }
+  box.append(el('div',{style:'font-weight:600;margin-bottom:6px',textContent:'Loaded refunds'}));
+  const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Order</th><th>Supplier</th><th class="num">Credited</th><th></th></tr></thead>';
+  const tb=el('tbody');
+  list.forEach(x=>{ const tr=el('tr');
+    tr.append(el('td',{textContent:'#'+(x.orderNo||'')}));
+    tr.append(el('td',{textContent:x.supplier||''}));
+    tr.append(el('td',{className:'num',textContent:'£'+(Number(x.amount)||0).toFixed(2)}));
+    const td=el('td'); const d=el('button',{className:'tiny danger',textContent:'×',title:'Remove this refund'}); d.onclick=async()=>{ d.disabled=true; await api('supplier-refund-delete',{body:{orderNo:x.orderNo}}).catch(()=>{}); loadRefunds(); }; td.append(d); tr.append(td);
+    tb.append(tr); });
+  tbl.append(tb); box.append(tbl);
+}
 
 function readPdfText(file){
   return new Promise((resolve,reject)=>{
@@ -1811,6 +1869,14 @@ function renderGate(card, month, check, onDone, shut){
   if(nf.length) card.append(gateRow('gate-warn','!',nf.length+' PayPal order'+(nf.length===1?'':'s')+' without a fee','Type the fee when you have it: '+nf.slice(0,6).join(', ')+(nf.length>6?'…':'')));
   if(!np.length&&!nu.length&&!nf.length) card.append(gateRow('gate-ok','✓','Orders complete','Every order has its postage, units and fee.'));
   card.append(gateRow('gate-info','📅','Shopify invoice for '+month,"Comes 1–10 "+(check.shopifyInvoiceMonth||'')+". Apply it when it arrives — this month updates on its own."));
+  { const sr=check.supplierRefunds||[]; const srTot=Number(check.supplierRefundTotal||0);
+    const srRow=gateRow(check.refundsConfirmed?'gate-ok':'gate-info','💸',
+      sr.length?('Supplier refunds: £'+srTot.toFixed(2)+' ('+sr.length+')'):'Supplier refunds — none loaded',
+      sr.length?('Credited back: '+sr.map(x=>'#'+x.orderNo+' £'+(Number(x.amount)||0).toFixed(2)).join('   ·   ')+'. Missing one? Add it in Upload → Supplier refunds.'):'If a supplier refunded you this month, add the email in Upload → Supplier refunds.');
+    const cf=el('button',{className:'tiny',style:'margin-left:auto;align-self:center;white-space:nowrap',textContent:check.refundsConfirmed?'✓ Confirmed':'Confirm complete'});
+    if(check.refundsConfirmed){ cf.disabled=true; cf.style.opacity='.6'; }
+    cf.onclick=async()=>{ cf.disabled=true; cf.textContent='Saving…'; try{ await api('supplier-refund-confirm',{body:{month}}); cf.textContent='✓ Confirmed'; }catch(e){ cf.textContent='Confirm complete'; cf.disabled=false; } };
+    srRow.append(cf); card.append(srRow); }
   const vwrap=el('div',{className:'gate-vinted'});
   vwrap.append(el('label',{textContent:'Vinted income this month'}));
   vwrap.append(el('span',{style:'color:var(--muted)',textContent:'£'}));
