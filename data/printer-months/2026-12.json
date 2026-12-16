@@ -1,6 +1,6 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-16T15:40:25.021Z",
+  "frozenAt": "2026-12-16T17:00:16.207Z",
   "currency": "£",
   "totals": {
     "paper": 49.52,
@@ -100,6 +100,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -128,6 +129,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -156,6 +158,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 0.65,
       "inkEst": 0,
       "inkFixed": 0.3,
@@ -184,6 +187,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -201,7 +205,7 @@
       "date": "2026-12-05",
       "customer": "Jason Mckelvie",
       "country": "GB",
-      "density": "medium",
+      "density": "light",
       "skus": [
         "BOTTRAD1- A2FO SP"
       ],
@@ -212,6 +216,7 @@
         }
       ],
       "p7500": true,
+      "densitySet": true,
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -240,6 +245,7 @@
         }
       ],
       "p7500": true,
+      "densitySet": true,
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -268,6 +274,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -285,7 +292,7 @@
       "date": "2026-12-06",
       "customer": "Alick Thomson",
       "country": "GB",
-      "density": "medium",
+      "density": "intense",
       "skus": [
         "FIRLIVWILD6- A2FB SP"
       ],
@@ -296,6 +303,7 @@
         }
       ],
       "p7500": true,
+      "densitySet": true,
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -324,6 +332,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -352,6 +361,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 0.43,
       "inkEst": 0,
       "inkFixed": 0.2,
@@ -380,6 +390,7 @@
         }
       ],
       "p7500": true,
+      "densitySet": true,
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -408,6 +419,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -436,6 +448,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -453,7 +466,7 @@
       "date": "2026-12-15",
       "customer": "mark godwin",
       "country": "GB",
-      "density": "medium",
+      "density": "intense",
       "skus": [
         "LIVBOTHMOD01"
       ],
@@ -464,6 +477,7 @@
         }
       ],
       "p7500": true,
+      "densitySet": true,
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -492,6 +506,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -509,7 +524,7 @@
       "date": "2026-12-09",
       "customer": "Bob Gotelli",
       "country": "US",
-      "density": "medium",
+      "density": "light",
       "skus": [
         "BATHBOT57"
       ],
@@ -520,6 +535,7 @@
         }
       ],
       "p7500": true,
+      "densitySet": true,
       "paper": 3.7,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -548,6 +564,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
@@ -576,6 +593,7 @@
         }
       ],
       "p7500": false,
+      "densitySet": false,
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
