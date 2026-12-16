@@ -212,7 +212,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.27</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.28</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -505,8 +505,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.26';
-const PAGE_VERSION = '2.27';
+const MIN_BACKEND = '2.27';
+const PAGE_VERSION = '2.28';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -835,7 +835,7 @@ async function runMonthly(){
   const orders=(rep.orders||[]).slice();
   // columns: label + key + kind (num = numeric sort & right-aligned). cell() makes a custom <td>; otherwise a money cell.
   // density: 3 one-click radios (only one selected), saves on click
-  const densityCell=o=>{ const td=el('td'); const cur=o.density||'medium'; const grp='dens_'+o.id;
+  const densityCell=o=>{ const td=el('td'); if(!o.p7500){ td.append(el('span',{className:'muted',textContent:'—'})); return td; } const cur=o.density||'medium'; const grp='dens_'+o.id;
     [['light','Light'],['medium','Medium'],['intense','Intense']].forEach(([v,l])=>{
       const lab=el('label',{style:'display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap'});
       const rb=el('input',{type:'radio',name:grp,value:v,style:'cursor:pointer;margin:0'}); rb.checked=(cur===v);
