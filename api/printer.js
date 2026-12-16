@@ -1,4 +1,8 @@
-// printer.js — v2.27 (16 Dec 2026)
+// printer.js — v2.28 (16 Dec 2026)
+// v2.28: Supplier refunds — paste the Shopify Collective "supplier refunded order" email (Upload → Supplier
+//        refunds); Haiku reads supplier/order/Total and it credits that order's profit in Money in. New actions
+//        supplier-refund-read / -save / -list / -delete / -confirm + data/printer-supplier-refunds.json. Also the
+//        Monthly report density picker no longer pre-selects Medium (densitySet flag) so blanks show what's still to load.
 // v2.27: Monthly per-order now carries a `p7500` flag (true only when a line is printed on the P7500
 //        AND its variant size is a roll size — a2 / 20x30 / canvas; a1 SKUs map to 20x30). The page uses
 //        it to show the density picker only on those orders.
@@ -58,7 +62,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.27';
+const VERSION = '2.28';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -71,6 +75,7 @@ const MONTHLY_FILE  = 'data/printer-monthly-last.json';
 const SUPPLIES_FILE = 'data/printer-supplies.json';
 const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // one-time safety copy before the chained-supplies migration
 const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "light|medium|intense" } — Mae's per-order ink density
+const SUPPLIER_REFUND_FILE = 'data/printer-supplier-refunds.json'; // { refunds:{ "<digitsOrderNo>":{orderNo,supplier,amount,platform,at} }, confirmed:{ "<YYYY-MM>":true } }
 const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] }, costFrozen:{ "<YYYY-MM>":{ closedAt, costs:{ "<orderId>": number } } } }
 // costFrozen[month] = the per-order COGS frozen at close. A closed month is still computed fully live; only each
 // order's cost is overridden from here, so later price rises never rewrite a closed month's costs.
@@ -558,6 +563,7 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
       skus: (o.lines || []).map(ln => ln.sku).filter(Boolean),
       items: (o.lines || []).map(ln => ({ sku: ln.sku || '', variant: ln.variant || '' })),
       p7500: hasP7500,
+      densitySet: !!o._densSet,
       rollMetres,
       paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
@@ -874,12 +880,14 @@ async function pullEtsyRevenue(monthKey) { return (await etsyRevenueAndFees(mont
 // frozenCosts (optional) = { "<orderId>": cost } from a closed month: each matching order's cost is overridden
 // with the frozen value so a closed month keeps its cost even if supply/ink prices change later.
 async function computeRevenueMonth(month, frozenCosts) {
-  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0] = await Promise.all([
-    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE)
+  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0, refObj0] = await Promise.all([
+    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE), ghReadObj(SUPPLIER_REFUND_FILE)
   ]);
   const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
   const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
   const densMap = densMap0 || {};
+  const refMap = (refObj0 && refObj0.refunds) || {};   // supplier refunds keyed by digits-only order number
+  const refNorm = s => String(s || '').replace(/[^0-9]/g, '');
   const rev = rev0 || {}; const fields = rev.fields || {}; const manualRows = rev.manualRows || {};
   const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
 
@@ -888,7 +896,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   const pulledCost = await pullMonthOrders(month, variantByKey);
   const internalSaved = (orders || []).filter(o => o && o.internal);
   const allCostOrders = pulledCost.orders.concat(internalSaved);
-  for (const o of allCostOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
+  for (const o of allCostOrders) { if (o && densMap[o.id]) { o.density = densMap[o.id]; o._densSet = true; } }
   const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
   const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
 
@@ -964,8 +972,11 @@ async function computeRevenueMonth(month, frozenCosts) {
     }
     // Closed month: freeze the cost (COGS) only — everything else stays live.
     if (frozenCosts && frozenCosts[r.id] != null) { r.cost = r2(Number(frozenCosts[r.id]) || 0); r.costFrozen = true; }
+    // Supplier refund credited to us (Shopify Collective email) — adds back to this order's profit.
+    const _rr = (r.platform === 'shopify') ? refMap[refNorm(r.orderNo)] : null;
+    r.supplierRefund = _rr ? r2(Number(_rr.amount) || 0) : 0;
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
-    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund);
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
     r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
   }
@@ -987,13 +998,14 @@ async function computeRevenueMonth(month, frozenCosts) {
   const sum = k => r2(all.reduce((a, r) => a + (Number(r[k]) || 0), 0));
   const totInvoiced = sum('invoiced'), totFees = sum('fee'), totCost = sum('cost');
   const totShipping = sum('shipping'), totCollection = sum('collection'), totCustoms = sum('customs'), totProfit = sum('profit');
+  const totRefund = sum('supplierRefund');
   const feesPctAvg = n ? r2(all.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0;
 
   return {
     month, currency: settings.currency || '£', rows: all,
     totals: {
       orders: n, invoiced: totInvoiced, fees: totFees, cost: totCost,
-      shipping: totShipping, collection: totCollection, customs: totCustoms, profit: totProfit,
+      shipping: totShipping, collection: totCollection, customs: totCustoms, supplierRefund: totRefund, profit: totProfit,
       profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
       profitPerOrder: n ? r2(totProfit / n) : 0, feesPctAvg
     },
@@ -1132,9 +1144,9 @@ async function moneyInProfitFor(month) {
 // Close-the-month check: the density hard-gate + the (non-blocking) reminder list.
 // densityMissing = every order with a P7500 print (A2 / 20x30 / canvas, framed or unframed) that has no density set.
 async function closeCheckForMonth(month) {
-  const [settings0, ordersSaved, supplies0, densMap0, rev0, mo0] = await Promise.all([
+  const [settings0, ordersSaved, supplies0, densMap0, rev0, mo0, refObj0] = await Promise.all([
     ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE),
-    ghReadObj(REVENUE_FILE), ghReadObj(MONEYOUT_FILE)
+    ghReadObj(REVENUE_FILE), ghReadObj(MONEYOUT_FILE), ghReadObj(SUPPLIER_REFUND_FILE)
   ]);
   const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
   const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
@@ -1149,16 +1161,20 @@ async function closeCheckForMonth(month) {
   for (const o of orders) { if (isP7500Order(o) && !densMap[o.id]) densityMissing.push({ id: o.id, orderNo: o.orderNo || o.name || o.id, platform: o.platform || '' }); }
   // reminder (non-blocking) from the live money-in rows
   const fc = frozenCostsForMonth(rev0 || {}, month);
-  let noPostage = [], noUnits = [], noFee = [];
+  let noPostage = [], noUnits = [], noFee = [], supplierRefunds = [], supplierRefundTotal = 0;
   try {
     const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
     noPostage = (rep.rows || []).filter(r => r.needsShip).map(r => r.orderNo);
     noUnits = (rep.rows || []).filter(r => r.unitsManual && !(Number(r.units) > 0)).map(r => r.orderNo);
     noFee = (rep.rows || []).filter(r => !r.manual && r.paypal && Number(r.invoiced) > 0 && !(Number(r.fee) > 0)).map(r => r.orderNo);
+    supplierRefunds = (rep.rows || []).filter(r => Number(r.supplierRefund) > 0).map(r => ({ orderNo: r.orderNo, supplier: r.supplier || '', amount: r2(Number(r.supplierRefund) || 0) }));
+    supplierRefundTotal = r2(supplierRefunds.reduce((a, x) => a + x.amount, 0));
   } catch (e) {}
   const vinted = (mo0 && mo0.vinted && mo0.vinted[month] != null) ? r2(Number(mo0.vinted[month])) : null;
+  const refundsConfirmed = !!(refObj0 && refObj0.confirmed && refObj0.confirmed[month]);
   return {
     month, densityMissing, noPostage, noUnits, noFee,
+    supplierRefunds, supplierRefundTotal, refundsConfirmed,
     shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
     vinted, alreadyClosed: !!fc
   };
@@ -1508,7 +1524,7 @@ module.exports = async (req, res) => {
       const pulled = await pullMonthOrders(month, variantByKey);
       const internalSaved = (orders || []).filter(o => o && o.internal);
       const allOrders = pulled.orders.concat(internalSaved);
-      for (const o of allOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }   // apply Mae's saved per-order density
+      for (const o of allOrders) { if (o && densMap[o.id]) { o.density = densMap[o.id]; o._densSet = true; } }   // apply Mae's saved per-order density
       const report = computeMonthly(month, snaps, settings, allOrders, rolls, supplies);
       report.pull = { shopOk: pulled.shopOk, etsyOk: pulled.etsyOk };
       report.notes = Array.from(new Set((report.notes || []).concat(pulled.notes)));
@@ -2173,6 +2189,87 @@ module.exports = async (req, res) => {
       if (['light', 'medium', 'intense'].indexOf(density) < 0) return res.status(400).json({ ok: false, error: 'bad_density' });
       const next = await ghUpdate(DENSITY_FILE, m => { m = (m && typeof m === 'object') ? m : {}; m[id] = density; return m; }, `printer density ${id}=${density}`, {});
       return res.status(200).json({ ok: true, version: VERSION, saved: true, id, density });
+    }
+
+    // ----- Supplier refunds (Shopify Collective) -----
+    // POST ?action=supplier-refund-read { text } -> Haiku reads the "<supplier> has refunded order #N" email.
+    //   amount = the email's "Total" (what is credited to us), NOT the line item price.
+    if (action === 'supplier-refund-read') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY not set in Vercel' });
+      const body = await readBody(req);
+      const text = String(body.text || '').slice(0, 12000);
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing' });
+      const prompt = 'You are reading ONE Shopify Collective email that tells a retailer a supplier refunded an order. Return ONLY JSON, no prose:\n'
+        + '{"supplier":"<the supplier/company name, e.g. Orsina>","orderNo":"<the order number digits only, e.g. 1703>","amount":<the TOTAL amount credited to the retailer in GBP as a number>}\n'
+        + 'The amount MUST be the "Total" line (the money credited to the account), NOT a product line price. Example: a line item shows 23.96 but the Total is 4.79 -> amount = 4.79.\n'
+        + 'orderNo = digits only (drop any #). If you cannot read it, return {"supplier":"","orderNo":"","amount":0}.';
+      const ar = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 400, messages: [{ role: 'user', content: [{ type: 'text', text: prompt + '\n\nEMAIL TEXT:\n' + text }] }] })
+      });
+      const aj = await ar.json().catch(() => ({}));
+      if (!ar.ok) return res.status(502).json({ ok: false, error: 'ai_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
+      const out = ((aj.content || []).map(c => c.text || '').join('')) || '';
+      let parsed = { supplier: '', orderNo: '', amount: 0 };
+      try { const jm = out.match(/\{[\s\S]*\}/); parsed = JSON.parse(jm ? jm[0] : out); } catch (e) {}
+      const supplier = String(parsed.supplier || '').trim();
+      const orderNo = String(parsed.orderNo || '').replace(/[^0-9]/g, '');
+      const amount = r2(Number(String(parsed.amount == null ? '' : parsed.amount).replace(/[^0-9.\-]/g, '')) || 0);
+      return res.status(200).json({ ok: true, version: VERSION, supplier, orderNo, amount });
+    }
+
+    // POST ?action=supplier-refund-save { orderNo, supplier, amount } -> store one refund, keyed by digits-only order no.
+    if (action === 'supplier-refund-save') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const orderNo = String(body.orderNo || '').replace(/[^0-9]/g, '');
+      const supplier = String(body.supplier || '').trim();
+      const amount = r2(Number(body.amount) || 0);
+      if (!orderNo) return res.status(400).json({ ok: false, error: 'orderNo_missing' });
+      const next = await ghUpdate(SUPPLIER_REFUND_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.refunds = cur.refunds || {}; cur.confirmed = cur.confirmed || {};
+        cur.refunds[orderNo] = { orderNo, supplier, amount, platform: 'shopify', at: new Date().toISOString() };
+        return cur;
+      }, `printer supplier refund #${orderNo} ${amount}`, { refunds: {}, confirmed: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, refunds: (next && next.refunds) || {} });
+    }
+
+    // GET ?action=supplier-refund-list -> all stored refunds (array, newest first) + per-month confirmed flags.
+    if (action === 'supplier-refund-list') {
+      const obj = await ghReadObj(SUPPLIER_REFUND_FILE) || {};
+      const refunds = Object.values(obj.refunds || {}).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+      return res.status(200).json({ ok: true, version: VERSION, refunds, confirmed: obj.confirmed || {} });
+    }
+
+    // POST ?action=supplier-refund-delete { orderNo } -> remove one.
+    if (action === 'supplier-refund-delete') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const orderNo = String(body.orderNo || '').replace(/[^0-9]/g, '');
+      if (!orderNo) return res.status(400).json({ ok: false, error: 'orderNo_missing' });
+      const next = await ghUpdate(SUPPLIER_REFUND_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        if (cur.refunds) delete cur.refunds[orderNo];
+        return cur;
+      }, `printer supplier refund delete #${orderNo}`, { refunds: {}, confirmed: {} });
+      return res.status(200).json({ ok: true, version: VERSION, deleted: true, refunds: (next && next.refunds) || {} });
+    }
+
+    // POST ?action=supplier-refund-confirm { month } -> mark the month's supplier refunds as reviewed/complete.
+    if (action === 'supplier-refund-confirm') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      await ghUpdate(SUPPLIER_REFUND_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.confirmed = cur.confirmed || {}; cur.confirmed[month] = true;
+        return cur;
+      }, `printer supplier refunds confirmed ${month}`, { refunds: {}, confirmed: {} });
+      return res.status(200).json({ ok: true, version: VERSION, confirmed: true, month });
     }
 
     // ----- Part D: manual "Update ink from last month" — turn real cartridge spend into a per-print estimate -----
