@@ -212,7 +212,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.29</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.30</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -458,7 +458,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.27';
-const PAGE_VERSION = '2.29';
+const PAGE_VERSION = '2.30';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -539,7 +539,6 @@ function round2(x){ return Math.round((Number(x)||0)*100)/100; }
 // ---------- boot ----------
 (async function init(){
   $('#pageVer').textContent = 'v'+PAGE_VERSION;
-  $('#oDate').value = todayStr();
   $('#mMonth').value = thisMonth();
   $('#rMonth').value = thisMonth();
   if($('#moMonth')) $('#moMonth').value = thisMonth();
