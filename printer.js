@@ -1,5 +1,25 @@
-// printer.js — v2.0 (8 Dec 2026)
+// printer.js — v2.27 (16 Dec 2026)
+// v2.27: Monthly per-order now carries a `p7500` flag (true only when a line is printed on the P7500
+//        AND its variant size is a roll size — a2 / 20x30 / canvas; a1 SKUs map to 20x30). The page uses
+//        it to show the density picker only on those orders.
+// v2.26: Close the month reworked — close now FREEZES ONLY the cost (per-order COGS) of the month;
+//        everything else (revenue, postage, customs, fees, refunds, Shopify extras, Vinted) stays LIVE and
+//        keeps updating a closed month as late data arrives. New: close-check (reminder + density gate),
+//        density hard-gate for P7500 orders, Supplies invoice VAT auto-detect, Royal Mail VAT (UK +20%, intl none).
 // Ink & paper tracker — BACKEND for the Printer tool (printer-tracker.html).
+//
+// v2.25: Upload-invoices split into 3 sub-tabs. (1) Shopify charges CSV reader (shopify-charges-plan):
+//   duty + plan -> "Extras shopify" row; apps -> their own rows (£0 ignored, new added, changed asked);
+//   unknown categories -> asked. (2) Supplier-invoice reader (supplies-read-invoice / supplies-apply-invoice):
+//   Haiku reads any supplier PDF, learns a per-item mapping (supplier+code/desc -> a Supplies item + unit
+//   conversion) and updates that supply's £/unit. Nothing goes to Money out for supplies.
+//
+// v2.17: (1) Etsy per-sale fees now AUTO — read from the Etsy payment-account ledger (transaction +
+//   processing + regulatory + VAT), tied to each receipt; Money-in Etsy rows stop asking for a hand fee.
+//   (2) Etsy listing (renewal) fees pulled for the month -> feeds the new Money-out tab. (3) Collective
+//   supplier tag fix: ignore the "holded" status tag so the supplier reads correctly (e.g. Orsina, not "holded").
+//   (4) Money-out tab backend: monthly expenses tracker (carry-forward, installments, scheduled change), Vinted,
+//   close-month, year view. Data in data/printer-moneyout.json.
 //
 // The Epson SureColor SC-P7500 is on Mae's LAN (192.168.0.35). Vercel can't reach a LAN address,
 // so a tiny script on Mae's Mac (printer-reader/read-ink.command) reads the ink + roll every night
@@ -18,12 +38,18 @@
 // GET  ?action=rolls              -> all roll records
 // POST ?action=save-roll          -> add or replace one roll
 // POST ?action=finish-roll        -> { id }  (computes leftover waste from orders)
-// GET  ?action=monthly&month=YYYY-MM -> full month report (ink apportioned + paper + waste)
+// GET  ?action=monthly&month=YYYY-MM -> full month report; also freezes a snapshot to data/printer-months/, and
+//                                       falls back to that snapshot if a live platform pull fails (never blank)
 // GET  ?action=monthly-run        -> (cron, day 1) compute LAST month + write the email summary
+// POST ?action=save-density       -> { id, density }  save one order's ink density (light|medium|intense)
+// GET  ?action=update-ink&month=YYYY-MM -> manual: turn the month's real P7500 ink £ into a per-print estimate
+//                                         (writes each P7500 variant's inkEst; backs supplies up first)
 // GET  ?action=shopify-order&order=1234 -> what a Shopify order says (titles, options, qty) — read only
 // GET  ?action=etsy-auth           -> start Etsy "Connect" (reuses your Etsy app key; asks transactions_r)
 // GET  ?action=etsy-status         -> { connected }
 // GET  ?action=etsy-order&receipt=123   -> what an Etsy order (receipt) says — read only
+// GET  ?action=revenue-month&month=YYYY-MM -> Money in: per-order income (E), platform fees (F), carrier,
+//                                       tracking + per-order cost (H) + month totals. Read only.
 //
 // Ink per order is an ESTIMATE: the printer never reports ink per job. We measure the real ink
 // used in the month (sum of nightly % drops × cartridge price, incl. head-cleaning) and share it
@@ -32,7 +58,9 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.0';
+const VERSION = '2.27';
+const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
+const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -41,6 +69,15 @@ const ORDERS_FILE   = 'data/printer-orders.json';
 const ROLLS_FILE    = 'data/printer-rolls.json';
 const MONTHLY_FILE  = 'data/printer-monthly-last.json';
 const SUPPLIES_FILE = 'data/printer-supplies.json';
+const SUPPLIES_BACKUP_FILE = 'data/printer-supplies.backup-pre-chain.json'; // one-time safety copy before the chained-supplies migration
+const DENSITY_FILE  = 'data/printer-densities.json';      // { "<orderId>": "light|medium|intense" } — Mae's per-order ink density
+const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:{ "<orderId>":{shipping,collection,customs,dispatch,soldBy,feeManual} }, manualRows:{ "<YYYY-MM>":[row...] }, costFrozen:{ "<YYYY-MM>":{ closedAt, costs:{ "<orderId>": number } } } }
+// costFrozen[month] = the per-order COGS frozen at close. A closed month is still computed fully live; only each
+// order's cost is overridden from here, so later price rises never rewrite a closed month's costs.
+const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months:{ "<YYYY-MM>":{ rows:[...], closedAt } }, vinted:{ "<YYYY-MM>": number } }
+const RM_INVOICES_FILE = 'data/printer-rm-invoices.json'; // Royal Mail invoices read from Gmail: { invoices:{ "<invoiceNumber>":{ invoiceNumber, invoiceDate, month, totalDue, dockets, parsed, storedAt } } }
+const SUPPLIER_MAP_FILE = 'data/printer-supplier-map.json'; // learned supplier-invoice map: { maps:{ "<supplierKey>::<itemKey>":{ supplyId, unitsPerQty, supplyName, lastSeen } } }
+const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
 // A2 (and anything that fits) prints sideways, so the shorter side runs along the roll.
@@ -199,26 +236,201 @@ function defaultSupplies() {
       rows: [ r('Envelope White',1), r('Book Mailer',1), r('Cello bag',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
     { key: 'a3_unframed', label: 'A3 — Unframed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Tube A3',1), r('Cello bag A3',1), r('Sticker',4), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2) ] },
-    { key: 'a2_unframed', label: 'A2 — Unframed', wIn: 16.54, hIn: 23.39, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'a2_unframed', label: 'A2 — Unframed', wIn: 16.54, hIn: 23.39, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 42, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
-    { key: '20x30_unframed', label: '20x30" — Unframed', wIn: 20, hIn: 30, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: '20x30_unframed', label: '20x30" — Unframed', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 76.2, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Tube large',1), r('Sticker',2), r('Tissue paper',1), r('Thank you card',1), r('Postage label',1), r('Fragile',2), r('White Tissue paper',2) ] },
     { key: 'a4_framed', label: 'A4 — Framed', wIn: 8.27, hIn: 11.69, printer: '8500', inkPerPage: 0.10, paper: 'sheet', paperCode: 'A4', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Cardboard Envelope A4',1), r('Wrap mailer A4',1), r('Sticker',2), r('Printed tissue',1), r('Bubbles',1,'m'), r('Kraft tape',3,'m'), r('Translucent tape',3,'m'), r('Thank you card',1), r('Cello bag A4',1), r('Fragile',2), r('Postage label',1) ] },
     { key: 'a3_framed', label: 'A3 — Framed', wIn: 11.69, hIn: 16.54, printer: '8500', inkPerPage: 0.20, paper: 'sheet', paperCode: 'A3', printerFee: false, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('Cardboard Envelope A3',1), r('Wrap mailer A3',1), r('Sticker',4), r('Printed tissue',1), r('Bubbles',1.5,'m'), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Cello bag A3',1), r('Fragile',2), r('Postage label',1) ] },
-    { key: 'a2_framed', label: 'A2 — Framed', wIn: 16.54, hIn: 23.39, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+    { key: 'a2_framed', label: 'A2 — Framed', wIn: 16.54, hIn: 23.39, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 42, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
       rows: [ r('A2 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',3,'m'), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
-    { key: '20x30_framed', label: '20x30" — Framed', wIn: 20, hIn: 30, printer: 'p7500', paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
+    { key: '20x30_framed', label: '20x30" — Framed', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 76.2, paper: 'roll', printerFee: true, printerFeeAmt: 0, mounts: true, mountPrice: 0,
       rows: [ r('A1 Box',1), r('Sticker',1), r('Printed tissue',1), r('White Tissue',2), r('Bubbles',6,'m'), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
-    { key: 'canvas_12x16', label: 'Canvas 12x16"', wIn: 12, hIn: 16, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'canvas_12x16', label: 'Canvas 12x16"', wIn: 12, hIn: 16, printer: 'p7500', inkEst: 0, rollCmPerPrint: 30.48, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('12" bars',2,'each',true), r('16" bars',2,'each',true), r('Hangers set',1,'each',true), r('Bubbles',1.5,'m'), r('A3 Wrap mailer',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',1), r('Kraft tape',4,'m'), r('Translucent tape',4,'m'), r('Thank you card',1), r('Fragile',2), r('Postage label',1) ] },
-    { key: 'canvas_a2', label: 'Canvas A2 (16x22")', wIn: 16, hIn: 22, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'canvas_a2', label: 'Canvas A2 (16x22")', wIn: 16, hIn: 22, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 70, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('16" bars',2,'each',true), r('22" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',3,'m'), r('A2 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',8,'m'), r('Translucent tape',9,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] },
-    { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
+    { key: 'canvas_20x30', label: 'Canvas 20x30"', wIn: 20, hIn: 30, printer: 'p7500', inkEst: 1.76, rollCmPerPrint: 87.2, paper: 'CW', canvas: true, printerFee: true, printerFeeAmt: 0, mounts: false, mountPrice: 0,
       rows: [ r('20" bars',2,'each',true), r('30" bars',2,'each',true), r('Hangers set',2,'each',true), r('Bubbles',6,'m'), r('A3 Box',1), r('Sticker',2), r('Printed tissue',1), r('White tissue',2), r('Kraft tape',12,'m'), r('Translucent tape',12,'m'), r('Thank you card',1), r('Fragile Big',4), r('Postage label',1) ] }
   ];
-  return { variants };
+  return migrateSupplies({ variants });
+}
+
+// ---------- chained supplies: one central catalog, variants reference it by id ----------
+// New shape: { schema:2, catalog:[{id,name,supplier,unit,price}], variants:[{...,rows:[{supplyId,qty,perSet}]}] }
+// Old shape: variants[].rows:[{name,supplier,unit,price,qty,perSet}] (price baked into every row).
+// migrateSupplies() turns old -> new: it groups rows by name into ONE catalog entry so a price is edited once.
+// It is idempotent (returns new-shape data unchanged) and applies Mae's approved corrections
+// (A4 Cello bag -> £0.092; Kraft Tape unit -> m; White Tissue / White tissue / White Tissue paper -> one entry).
+function canonSupplyName(raw) {
+  const n = String(raw || '').trim();
+  if (/^white tissue( paper)?$/i.test(n)) return 'White Tissue';
+  if (/^kraft tape$/i.test(n)) return 'Kraft Tape';
+  return n;
+}
+function migrateSupplies(sup) {
+  if (!sup || typeof sup !== 'object') return { schema: 2, catalog: [], variants: [] };
+  if (sup.schema === 2 && Array.isArray(sup.catalog)) return sup; // already migrated
+  const variants = Array.isArray(sup.variants) ? sup.variants : [];
+  const catalog = []; const byKey = {};
+  function getEntry(rawName, rawUnit, rawPrice, rawSupplier) {
+    const name = canonSupplyName(rawName);
+    const key = name.toLowerCase();
+    let e = byKey[key];
+    if (!e) { e = { id: 's' + (catalog.length + 1), name, supplier: '', unit: (rawUnit || 'each'), price: 0 }; catalog.push(e); byKey[key] = e; }
+    if (rawSupplier && !e.supplier) e.supplier = rawSupplier;
+    if (name === 'Kraft Tape') e.unit = 'm';                 // approved unit fix
+    let pr = Number(rawPrice) || 0;
+    if (name === 'A4 Cello bag') { e.price = 0.092; }        // approved price fix (overrides any row value)
+    else if (pr > 0 && (!e.price || e.price === 0)) e.price = pr;  // first non-zero price wins (rows in a group agree)
+    return e;
+  }
+  const outVariants = variants.map(v => {
+    const rows = (Array.isArray(v.rows) ? v.rows : []).map(r => {
+      const e = getEntry(r.name, r.unit, r.price, r.supplier);
+      return { supplyId: e.id, qty: Number(r.qty) || 0, perSet: !!r.perSet };
+    });
+    const nv = Object.assign({}, v); nv.rows = rows; return nv;
+  });
+  return { schema: 2, catalog, variants: outVariants };
+}
+
+// ---------- auto-pull: map a Shopify/Etsy order line to a variant ----------
+// Rules (from Mae): Shopify SKUs carry MQ/SP/CW (A4/A3 are sheet on the 8500, no code → SP family, still mapped).
+// Etsy never prints MQ. Canvas is identified by the word "canvas" in the title/variant (Shopify also by CW in the SKU).
+function mapOrderLine(l, platform) {
+  const title = String(l.title || ''), variant = String(l.variant || ''), sku = String(l.sku || '');
+  const tv = (title + ' ' + variant).toLowerCase();
+  const txt = (title + ' ' + variant + ' ' + sku).toLowerCase();
+  const SKU = sku.toUpperCase();
+  const isMount = /\bmount(s)?\b/.test(txt);
+  // Size & frame come from the VARIANT NAME (tv = title + variant), never the SKU — Mae's SKUs abbreviate
+  // (e.g. "A1" means 20x30), so reading the SKU mis-sizes. The variant name says the true size ("20 x 30 in").
+  let size = '';
+  if (/12\s*[x×]\s*16/.test(tv)) size = '12x16';
+  else if (/20\s*[x×]\s*30/.test(tv)) size = '20x30';
+  else if (/16\s*[x×]\s*22/.test(tv)) size = 'a2';   // Canvas A2 is sold as "16 x 22 inches" (no "A2" in the variant name)
+  else if (/\ba2\b/.test(tv)) size = 'a2';
+  else if (/\ba3\b/.test(tv)) size = 'a3';
+  else if (/\ba4\b/.test(tv)) size = 'a4';
+  const framed = /frame/.test(tv) && !/unframe/.test(tv);
+  // Set size: the product tag "Set of N" (1/2/3) is the single source of truth for Shopify. Titles vary
+  // ("3 Wall Art Set", "Set of 3", …) so the title is NOT used for Shopify — if a Shopify product has no
+  // Set tag, setFromTag stays false and the page lets the user type the units by hand (never a wrong guess).
+  // Etsy products have no Shopify tag, so for Etsy we still read the title.
+  let set = 1, tagHit = false;
+  const tags = (l.tags || []).map(t => String(t));
+  for (const tg of tags) { const mt = tg.match(/^\s*set of (\d+)\s*$/i); if (mt) { set = parseInt(mt[1]) || 1; tagHit = true; break; } }
+  if (!tagHit && platform === 'etsy') { const ms = txt.match(/set of (\d+)/); if (ms) set = parseInt(ms[1]) || 1; }
+  const isCanvas = /canvas/.test(tv) || (platform === 'shopify' && /\bCW\b|CW\d|-CW/.test(SKU));
+  let code = 'SP';
+  if (isCanvas) code = 'CW';
+  // paper: Museum Quality (MQ) read from the variant name ("Matte Museum Quality…"), SKU MQ kept as a backup. Etsy is always SP.
+  else if (platform === 'shopify' && (/museum/.test(tv) || /\bMQ\b|MQ\d|MQUN|-MQ/.test(SKU))) code = 'MQ';
+  let key = '';
+  if (isCanvas) key = size === '12x16' ? 'canvas_12x16' : size === '20x30' ? 'canvas_20x30' : size === 'a2' ? 'canvas_a2' : '';
+  else if (size === 'a4') key = 'a4_' + (framed ? 'framed' : 'unframed');
+  else if (size === 'a3') key = 'a3_' + (framed ? 'framed' : 'unframed');
+  else if (size === 'a2') key = 'a2_' + (framed ? 'framed' : 'unframed');
+  else if (size === '20x30') key = '20x30_' + (framed ? 'framed' : 'unframed');
+  return { key, code, set, setFromTag: tagHit, copies: Math.max(1, Number(l.quantity) || 1), isMount };
+}
+
+function buildPulledOrder(o, platform, variantByKey, notes) {
+  const lines = []; let mountQty = 0;
+  for (const l of (o.lines || [])) {
+    // Shopify: only our own prints. They live in the "Discountable Products" collection; Collective/dropship don't.
+    // Vendor is NOT used (retailers tag our prints with their own vendor name). inCollection null/unknown -> keep,
+    // so a real product is never lost; it still shows as "couldn't map" if the size can't be read.
+    if (platform === 'shopify' && l.inCollection === false) continue;
+    const mp = mapOrderLine(l, platform);
+    if (mp.isMount) { mountQty += mp.copies; continue; }
+    if (mp.key && variantByKey[mp.key]) {
+      lines.push({ variantKey: mp.key, paperCode: mp.code, setSize: mp.set, copies: mp.copies, density: 'medium', mounts: 0, sku: l.sku || '', variant: l.variant || '' });
+    } else {
+      const d = [(l.title || '').slice(0, 44), l.variant || '', l.sku ? ('[' + l.sku + ']') : ''].filter(Boolean).join(' / ');
+      notes.push(`${platform} ${o.name}: couldn't map "${d}" (×${Math.max(1, Number(l.quantity) || 1)}).`);
+    }
+  }
+  if (mountQty > 0) {   // mounts come as a separate Shopify item — attach to the framed A2/20x30 line
+    const fr = lines.find(x => x.variantKey === 'a2_framed' || x.variantKey === '20x30_framed');
+    if (fr) fr.mounts = mountQty; else notes.push(`${platform} ${o.name}: ${mountQty} mount(s) found but no framed A2/20x30 to attach them to.`);
+  }
+  if (!lines.length && mountQty === 0) return null;   // nothing of ours in this order (all Collective/dropship) -> skip it entirely
+  return { id: platform + '_' + o.name, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10), internal: false, customer: o.customer || '', country: o.country || '', lines };
+}
+
+async function pullShopifyMonth(monthKey, notes) {
+  const [y, m] = monthKey.split('-').map(Number);
+  const start = `${monthKey}-01`;
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
+  // RICH asks for customer name + country (needs read_customers scope). If the token lacks it,
+  // Shopify denies the whole query, so we fall back to LEAN (orders + costs still pull).
+  const RICH = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt customer{displayName} shippingAddress{countryCodeV2} lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}") tags}}}}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:100,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{name createdAt lineItems(first:60){edges{node{title quantity sku variantTitle vendor product{inCollection(id:"${OWN_COLLECTION}") tags}}}}}}}}`;
+  let useQuery = RICH, warned = false;
+  const out = []; let cursor = null, pages = 0;
+  do {
+    let data;
+    try {
+      data = await shopifyGQL(useQuery, { q: qstr, after: cursor });
+    } catch (e) {
+      const msg = (e && e.message) || '';
+      if (useQuery === RICH && /ACCESS_DENIED|read_customers/.test(msg)) {
+        useQuery = LEAN;
+        if (notes && !warned) { notes.push('Shopify name/country skipped — your Shopify token needs the read_customers scope. Orders and costs still pulled.'); warned = true; }
+        data = await shopifyGQL(useQuery, { q: qstr, after: cursor });   // retry this same page with the lean query
+      } else {
+        throw e;
+      }
+    }
+    const conn = data.orders || {}; const edges = conn.edges || [];
+    for (const e of edges) {
+      const n = e.node;
+      out.push({ name: n.name, createdAt: n.createdAt, customer: (n.customer && n.customer.displayName) || '', country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '', lines: ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, vendor: x.node.vendor || '', inCollection: x.node.product ? !!x.node.product.inCollection : null, tags: (x.node.product && x.node.product.tags) || [] })) });
+    }
+    cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
+  } while (cursor && pages < 60);
+  return out;
+}
+
+async function pullEtsyMonth(monthKey) {
+  const at = await etsyAccessToken();
+  const [y, m] = monthKey.split('-').map(Number);
+  const min = Math.floor(Date.UTC(y, m - 1, 1) / 1000);
+  const max = Math.floor(Date.UTC(y, m, 1) / 1000) - 1;
+  const out = []; let offset = 0;
+  for (let i = 0; i < 25; i++) {
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('etsy_' + r.status + '_' + JSON.stringify(j).slice(0, 120));
+    const results = j.results || [];
+    for (const rc of results) {
+      const ts = rc.created_timestamp || rc.create_timestamp || min;
+      const lines = (rc.transactions || []).map(t => ({
+        title: t.title || '',
+        variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
+        sku: t.sku || '', quantity: t.quantity
+      }));
+      out.push({ name: '#' + rc.receipt_id, createdAt: new Date(ts * 1000).toISOString(), customer: rc.name || '', country: rc.country_iso || '', lines });
+    }
+    if (results.length < 100) break; offset += 100;
+  }
+  return out;
+}
+
+async function pullMonthOrders(monthKey, variantByKey) {
+  const notes = []; const orders = [];
+  let shopOk = false, etsyOk = false;
+  try { const shop = await pullShopifyMonth(monthKey, notes); for (const o of shop) { const po = buildPulledOrder(o, 'shopify', variantByKey, notes); if (po) orders.push(po); } shopOk = true; }
+  catch (e) { notes.push('Shopify pull failed: ' + (e && e.message || e)); }
+  try { const etsy = await pullEtsyMonth(monthKey); for (const o of etsy) { const po = buildPulledOrder(o, 'etsy', variantByKey, notes); if (po) orders.push(po); } etsyOk = true; }
+  catch (e) { notes.push('Etsy pull: ' + (e && e.message || e)); }
+  return { orders, notes, shopOk, etsyOk };
 }
 
 // ---------- month report ----------
@@ -228,6 +440,8 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
   const paperByCode = {}; const paperById = {};
   for (const p of (settings.papers || [])) { if (p.code) paperByCode[p.code] = p; paperById[p.id] = p; }
+  supplies = migrateSupplies(supplies);   // works whether the saved file is old-shape or already chained
+  const catalogById = {}; for (const c of (supplies.catalog || [])) catalogById[c.id] = c;
   const variantByKey = {};
   for (const v of ((supplies && supplies.variants) || [])) variantByKey[v.key] = v;
   const pricePerMeter = p => (p && p.rollPrice > 0 && p.rollMeters > 0) ? (p.rollPrice / p.rollMeters) : 0;
@@ -278,14 +492,28 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   // ---- orders this month ----
   const monthOrders = (orders || []).filter(o => String(o.date || '').slice(0, 7) === monthKey);
   const notes = [];
-  let totalWeight = 0;            // P7500 ink weight, ALL prints (internal absorbs its share)
   let calcRollMetres = 0;         // P7500 roll metres the orders account for (client + internal)
   let clientRollMetres = 0;       // P7500 roll metres on client orders (waste apportioning)
   const perOrder = [];
 
   for (const o of monthOrders) {
-    let weight = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
+    let inkEstCost = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
+    let hasP7500 = false;   // density only applies when a line is P7500 AND a roll size (a2 / 20x30 / canvas)
     for (const ln of (o.lines || [])) {
+      // density gate: printer = P7500 AND the variant's size is a roll size (a1 SKUs map to 20x30)
+      const _dv = variantByKey[ln.variantKey];
+      if (_dv && _dv.printer === 'p7500' && /^(a2_|20x30_|canvas_)/.test(String(_dv.key || ''))) hasP7500 = true;
+      // Frozen line: the deterministic prices were captured on the order's day. Use them as-is.
+      if (ln.f && typeof ln.f === 'object') {
+        paper += Number(ln.f.paper) || 0;
+        inkFixed += Number(ln.f.inkFixed) || 0;
+        supCost += Number(ln.f.supplies) || 0;
+        fee += Number(ln.f.printerFee) || 0;
+        mount += Number(ln.f.mounts) || 0;
+        inkEstCost += Number(ln.f.inkEst) || 0;   // P7500 ink estimate frozen at save
+        rollMetres += Number(ln.f.rollMetres) || 0;
+        continue;
+      }
       const copies = Math.max(1, Number(ln.copies) || 1);
       const set = Math.max(1, Number(ln.setSize || ln.set) || 1);
       const pieces = copies * set;
@@ -301,31 +529,37 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
         paper += (Number(p.sheetPrice) || 0) * pieces;
         if (p.sheetPrice ? false : true) notes.push(`"${p.name}" has no price — counted as £0.`);
       } else if (p) {
-        const along = alongInches(v.wIn, v.hIn, p.widthIn || 24);
-        const lenM = inToM(along) * pieces;
+        const lenPerPrint = (Number(v.rollCmPerPrint) > 0) ? (Number(v.rollCmPerPrint) / 100) : inToM(alongInches(v.wIn, v.hIn, p.widthIn || 24));
+        const lenM = lenPerPrint * pieces;
         rollMetres += lenM;
         paper += lenM * pricePerMeter(p);
         if (pricePerMeter(p) === 0) notes.push(`"${p.name}" has no roll price/metres — paper counted as £0.`);
       }
-      // ink
+      // ink — 8500 fixed per page; P7500 = per-print estimate (real comes from the printer at month close, Batch 3)
       if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
-      else weight += (Number(v.wIn) || 0) * (Number(v.hIn) || 0) * pieces * densityOf(ln.density);
-      // supplies
+      else inkEstCost += (Number(v.inkEst) || 0) * pieces;
+      // supplies (price comes from the central catalog; old rows carried their own price)
       for (const row of (v.rows || [])) {
         const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
-        supCost += eff * (Number(row.price) || 0);
+        const price = row.supplyId ? ((catalogById[row.supplyId] || {}).price || 0) : (Number(row.price) || 0);
+        supCost += eff * (Number(price) || 0);
       }
       // printer fee (only P7500 variants) and mounts (A2/20x30 framed, from the order)
-      if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * copies;
+      if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * pieces;
       if (v.mounts) mount += (Number(ln.mounts) || 0) * (Number(v.mountPrice) || 0);
     }
-    totalWeight += weight;
     calcRollMetres += rollMetres;
     if (!o.internal) clientRollMetres += rollMetres;
     perOrder.push({
       id: o.id, orderNo: o.orderNo || '', platform: o.platform || 'manual', internal: !!o.internal,
-      weight, rollMetres,
-      paper: r2(paper), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
+      date: o.date || '',
+      customer: o.customer || '', country: o.country || '',
+      density: o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'),
+      skus: (o.lines || []).map(ln => ln.sku).filter(Boolean),
+      items: (o.lines || []).map(ln => ({ sku: ln.sku || '', variant: ln.variant || '' })),
+      p7500: hasP7500,
+      rollMetres,
+      paper: r2(paper), inkEst: r2(inkEstCost), inkFixed: r2(inkFixed), supplies: r2(supCost), printerFee: r2(fee), mounts: r2(mount)
     });
   }
 
@@ -336,11 +570,10 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   // ---- apportion P7500 ink (by weight) and waste (by roll metres, client orders) ----
   let bPaper = 0, bInkEst = 0, bInkFixed = 0, bSup = 0, bFee = 0, bMount = 0, bWaste = 0;
   for (const po of perOrder) {
-    po.inkEst = totalWeight > 0 ? r2(monthInkCost * (po.weight / totalWeight)) : 0;
     po.waste = (!po.internal && clientRollMetres > 0 && wasteCost > 0) ? r2(wasteCost * (po.rollMetres / clientRollMetres)) : 0;
     po.total = r2(po.paper + po.inkFixed + po.inkEst + po.supplies + po.printerFee + po.mounts + po.waste);
     if (!po.internal) { bPaper += po.paper; bInkEst += po.inkEst; bInkFixed += po.inkFixed; bSup += po.supplies; bFee += po.printerFee; bMount += po.mounts; bWaste += po.waste; }
-    delete po.weight; delete po.rollMetres;
+    delete po.rollMetres;
   }
 
   return {
@@ -363,6 +596,658 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
     orders: perOrder,
     notes: Array.from(new Set(notes))
   };
+}
+
+// ---------- Revenue (Money in): per-order income, platform fees, carrier, tracking ----------
+// Sum a Shopify order's platform fees INCL. tax (matches Mae's Excel column F). Only SUCCESS transactions
+// carry fees; PayPal/manual gateways report none (fees:[]) -> F stays 0 (then entered by hand).
+// International orders charge in the customer's currency (e.g. USD), so the fees come in that currency. We
+// convert each to the shop currency using THAT transaction's own FX rate (shopMoney / presentmentMoney of the
+// transaction amount) — the exact rate Shopify applied to that order, not a guessed/today rate.
+function sumShopifyFees(transactions, shopCur) {
+  let fee = 0; let foreign = false;
+  for (const t of (transactions || [])) {
+    if (t.status && t.status !== 'SUCCESS') continue;
+    const sm = (t.amountSet && t.amountSet.shopMoney) || null;
+    const pm = (t.amountSet && t.amountSet.presentmentMoney) || null;
+    let rate = 1;
+    if (pm && sm && Number(pm.amount) > 0 && pm.currencyCode && shopCur && pm.currencyCode !== shopCur) {
+      rate = Number(sm.amount) / Number(pm.amount);   // e.g. 116.23 GBP / 150.96 USD = 0.77
+    }
+    for (const f of (t.fees || [])) {
+      const amt = Number(f.amount && f.amount.amount) || 0;
+      const tax = Number(f.taxAmount && f.taxAmount.amount) || 0;
+      const fcur = (f.amount && f.amount.currencyCode) || '';
+      const useRate = (fcur && shopCur && fcur !== shopCur) ? rate : 1;  // fee already in £ -> no conversion
+      if (useRate !== 1) foreign = true;
+      fee += (amt + tax) * useRate;
+    }
+  }
+  return { fee: r2(fee), foreign };
+}
+// First carrier + tracking number found across an order's fulfillments.
+function firstTracking(fulfillments) {
+  for (const f of (fulfillments || [])) {
+    for (const ti of (f.trackingInfo || [])) {
+      if (ti && (ti.company || ti.number)) return { carrier: ti.company || '', tracking: ti.number || '' };
+    }
+  }
+  return { carrier: '', tracking: '' };
+}
+// Total physical pieces in an order (a "set of 3" line = 3 pieces). Own prints map to a variant (copies×set);
+// anything else (Collective/dropship, unmappable) counts its quantity.
+function revenueUnits(lines, platform) {
+  let u = 0, needsManual = false;
+  for (const l of (lines || [])) {
+    const mp = mapOrderLine(l, platform);
+    if (mp.isMount) continue;
+    if (mp.key) {
+      // Shopify own print with no "Set of N" tag -> we can't know the set size. Don't guess: flag it so the
+      // page shows an editable Units cell for a hand entry. (Etsy has no tags, so it's never flagged here.)
+      if (platform === 'shopify' && !mp.setFromTag) needsManual = true;
+      u += mp.copies * Math.max(1, mp.set || 1);
+    } else u += Math.max(1, Number(l.quantity) || 1);
+  }
+  return { units: u, needsManual };
+}
+function revenueVariantText(lines) {
+  return (lines || [])
+    .filter(l => !/\bmount(s)?\b/i.test((l.title || '') + ' ' + (l.variant || '')))
+    .map(l => (l.variant || l.title || '').trim()).filter(Boolean).join(' · ');
+}
+// Short SKU-style code for a line, e.g. "A3FO SP" (A3 Frame Oak, Satin). From the SKU tail first (reliable);
+// otherwise derived from the variant title; empty if neither works (page then falls back to the full text).
+function variantCodeFromLine(l) {
+  const s = String((l && l.sku) || '');
+  let m = s.match(/A\s?([1-4])\s?(F[OBW]|UN|WH)\s*(SP|MQ)?/i);
+  if (m) return 'A' + m[1] + m[2].toUpperCase() + (m[3] ? ' ' + m[3].toUpperCase() : '');
+  const t = String((l && (l.variant || l.title)) || '');
+  let size = ''; const ms = t.match(/\bA([1-4])\b/i);
+  if (ms) size = 'A' + ms[1]; else if (/20\s*x\s*30\s*in/i.test(t)) size = 'A1';
+  let fr = '';
+  if (/oak frame/i.test(t)) fr = 'FO'; else if (/white frame/i.test(t)) fr = 'FW';
+  else if (/black frame/i.test(t)) fr = 'FB'; else if (/unframed/i.test(t)) fr = 'UN';
+  else if (/white mount/i.test(t)) fr = 'WH'; else if (/\bmount\b/i.test(t)) fr = 'MO';
+  let pr = ''; if (/matte museum/i.test(t)) pr = 'MQ'; else if (/satin photo/i.test(t)) pr = 'SP';
+  const code = size + fr;
+  return code ? (code + (pr ? ' ' + pr : '')) : '';
+}
+function revenueCodeText(lines) {
+  const codes = (lines || []).map(variantCodeFromLine).filter(Boolean);
+  return Array.from(new Set(codes)).join(' · ');
+}
+
+async function pullShopifyRevenue(monthKey, notes) {
+  const [y, m] = monthKey.split('-').map(Number);
+  const start = `${monthKey}-01`;
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
+  const FIELDS = `name createdAt displayFinancialStatus tags currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} originalTotalDutiesSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}") tags} variant{inventoryItem{unitCost{amount}}}}}}`;
+  const RICH = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{customer{displayName} shippingAddress{name countryCodeV2} ${FIELDS}}}}}`;
+  const LEAN = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{${FIELDS}}}}}`;
+  let useQuery = RICH, warned = false;
+  const out = []; let cursor = null, pages = 0;
+  do {
+    let data;
+    try { data = await shopifyGQL(useQuery, { q: qstr, after: cursor }); }
+    catch (e) {
+      const msg = (e && e.message) || '';
+      if (useQuery === RICH && /ACCESS_DENIED|read_customers/.test(msg)) {
+        useQuery = LEAN;
+        if (notes && !warned) { notes.push('Shopify name/country skipped — your Shopify token needs the read_customers scope.'); warned = true; }
+        data = await shopifyGQL(useQuery, { q: qstr, after: cursor });
+      } else throw e;
+    }
+    const conn = data.orders || {}; const edges = conn.edges || [];
+    for (const e of edges) {
+      const n = e.node;
+      const sm = (n.currentTotalPriceSet && n.currentTotalPriceSet.shopMoney) || {};
+      const shopCur = sm.currencyCode || '';
+      const feeInfo = sumShopifyFees(n.transactions, shopCur);
+      const hasFees = (n.transactions || []).some(t => (t.status === 'SUCCESS') && (t.fees || []).length > 0);
+      const saleTx = (n.transactions || []).find(t => t.status === 'SUCCESS' && (t.kind === 'SALE' || t.kind === 'CAPTURE')) || {};
+      const gateway = saleTx.gateway || '';
+      const paypal = /paypal/i.test(gateway);
+      const netPay = Number(n.netPaymentSet && n.netPaymentSet.shopMoney && n.netPaymentSet.shopMoney.amount);
+      // "Money in" = only what actually reaches us. Shopify collects customs duties / import VAT and declares &
+      // pays them on our behalf, so they never enter our account — subtract them. (Fees stay in their own column.)
+      const duties = Number(n.originalTotalDutiesSet && n.originalTotalDutiesSet.shopMoney && n.originalTotalDutiesSet.shopMoney.amount) || 0;
+      const refunded = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) > 0;
+      const tr = firstTracking(n.fulfillments);
+      const lines = ((n.lineItems || {}).edges || []).map(x => ({ title: x.node.title || '', variant: x.node.variantTitle || '', sku: x.node.sku || '', quantity: x.node.quantity, inCollection: x.node.product ? !!x.node.product.inCollection : null, tags: (x.node.product && x.node.product.tags) || [], unitCost: Number(x.node.variant && x.node.variant.inventoryItem && x.node.variant.inventoryItem.unitCost && x.node.variant.inventoryItem.unitCost.amount) || 0 }));
+      // Shopify Collective: the order is tagged "Shopify Collective" + one tag with the partner's name.
+      // Who the partner is depends on whose product it is (Discountable Products = our own, vendor About Wall Art):
+      //  • product IS ours  -> a RETAILER sold our product (we're the supplier). Pill "Retailer-<name>". Cost = our print engine.
+      //  • product NOT ours -> we RESOLD their product (they're the supplier). Pill "Supplier-<name>". Cost = unitCost + shipping.
+      const otags = (n.tags || []).map(t => String(t));
+      const isColl = otags.some(t => /^\s*shopify collective\s*$/i.test(t));
+      // The partner (supplier/retailer) is the one meaningful tag next to "Shopify Collective".
+      // Ignore status tags Mae adds herself (e.g. "holded" = on hold until she confirms) — they are NOT the supplier.
+      const IGNORE_TAG = t => /^\s*shopify collective\s*$/i.test(t) || /^\s*holded\s*$/i.test(t);
+      const partner = otags.find(t => !IGNORE_TAG(t)) || '';
+      const hasLines = lines.length > 0;
+      const allOurs = hasLines && lines.every(l => l.inCollection === true);
+      const noneOurs = hasLines && lines.every(l => l.inCollection === false);
+      let retailer = '', supplier = '', resellerCost = null, resellerShip = null;
+      if (isColl && allOurs) { retailer = partner; }
+      else if (isColl && noneOurs) {
+        supplier = partner;
+        resellerCost = r2(lines.reduce((a, l) => a + (Number(l.unitCost) || 0) * (Math.max(1, Number(l.quantity) || 1)), 0));
+        resellerShip = r2(Number(n.totalShippingPriceSet && n.totalShippingPriceSet.shopMoney && n.totalShippingPriceSet.shopMoney.amount) || 0);
+      }
+      out.push({
+        name: n.name, createdAt: n.createdAt,
+        // Customer name is ALWAYS the shipping-address name (for Collective orders the account/billing name is the retailer, not the buyer).
+        customer: (n.shippingAddress && n.shippingAddress.name) || (n.customer && n.customer.displayName) || '',
+        country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '',
+        // Money kept = received − duties − refunded. For a normal order it's total minus duties; full refund -> 0.
+        netPayment: r2((isNaN(netPay) ? (Number(sm.amount) || 0) : netPay) - duties),
+        refunded,
+        fee: feeInfo.fee, feeAuto: hasFees, feeForeign: feeInfo.foreign,
+        gateway, paypal,
+        retailer, supplier, resellerCost, resellerShip,
+        carrier: tr.carrier, tracking: tr.tracking, lines
+      });
+    }
+    cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
+  } while (cursor && pages < 100);
+  return out;
+}
+
+// ---- Etsy payment-account ledger: the ONLY place Etsy reports the real per-sale fees + listing (renewal) fees.
+// Amounts are in the shop currency's minor unit (pence for GBP); negative = a charge. We tie each fee to a receipt
+// so Money-in can fill the fee column per order automatically (no more hand entry). Needs the transactions_r scope
+// (printer.js's own Etsy token already has it — it reads receipts, which require that scope).
+const ETSY_MINOR = 100;              // GBP minor unit (pence) -> £ ; |amount| / 100
+async function pullEtsyLedger(at, min, max) {
+  const all = []; let offset = 0;
+  for (let i = 0; i < 25; i++) {
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/payment-account/ledger-entries?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('etsy_ledger_' + r.status + '_' + JSON.stringify(j).slice(0, 120));
+    const rows = j.results || [];
+    for (const x of rows) all.push(x);
+    if (rows.length < 100) break; offset += 100;
+  }
+  return all;
+}
+// payment_id -> receipt_id, so a PAYMENT_PROCESSING_FEE (which only carries the payment id) can be tied to its order.
+async function etsyPaymentsToReceipt(at, payIds) {
+  const map = {};
+  for (let i = 0; i < payIds.length; i += 50) {
+    const chunk = payIds.slice(i, i + 50);
+    if (!chunk.length) break;
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/payments?payment_ids=${chunk.join(',')}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) continue;   // best-effort: an unmapped processing fee just won't attach to a row
+    for (const p of (j.results || [])) { if (p.payment_id != null && p.receipt_id != null) map[String(p.payment_id)] = String(p.receipt_id); }
+  }
+  return map;
+}
+const ETSY_LISTING_TYPES = ['auto_renew_expired', 'renew_sold_auto']; // the £0.15 listing/renewal fees (NOT tied to a sale)
+// Split a month's ledger into: per-order fees by receipt, the listing-fee total (Money out), and the label total.
+function etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt) {
+  const byId = {}; for (const e of ledger) byId[String(e.entry_id)] = e;
+  const gbp = e => Math.abs(Number(e.amount) || 0) / ETSY_MINOR;
+  const isListing = lt => ETSY_LISTING_TYPES.indexOf(lt) >= 0;
+  const receiptOf = e => {
+    const lt = String(e.ledger_type);
+    if (e.reference_type === 'receipt') return String(e.reference_id);
+    if (lt === 'transaction') return txnToReceipt[String(e.reference_id)] || null;
+    if (lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') return payToReceipt[String(e.reference_id)] || null;
+    return null;
+  };
+  const byReceipt = {}; let listing = 0, labels = 0, perOrderTotal = 0;
+  const add = (rcpt, amt) => { if (rcpt) byReceipt[rcpt] = (byReceipt[rcpt] || 0) + amt; perOrderTotal += amt; };
+  for (const e of ledger) {
+    const lt = String(e.ledger_type); const amt = gbp(e);
+    if (lt === 'shipping_labels') { labels += amt; continue; }         // postage labels — handled separately (not per-order yet)
+    if (isListing(lt)) { listing += amt; continue; }                   // Money-out listing fees (renewals), excl. VAT
+    if (lt === 'vat_seller_services') {                                 // VAT on a fee -> follow its parent
+      const p = byId[String(e.parent_entry_id)];
+      if (!p || isListing(String(p.ledger_type))) continue;            // listing VAT -> excluded (Mae: listing fees sin IVA)
+      add(receiptOf(p), amt); continue;
+    }
+    if (lt === 'vat_on_processing_fees') { add(e.reference_type === 'receipt' ? String(e.reference_id) : receiptOf(e), amt); continue; }
+    if (lt === 'transaction' || lt === 'regulatory_operating_fee' || lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') { add(receiptOf(e), amt); continue; }
+    // ignored: PAYMENT_GROSS (that's revenue), sales_tax (collected, not our cost), DISBURSE* (bank transfer), etc.
+  }
+  const round = x => Math.round(x * 100) / 100;
+  const feesRounded = {}; let attributed = 0;
+  for (const k in byReceipt) { feesRounded[k] = round(byReceipt[k]); attributed += byReceipt[k]; }
+  return {
+    byReceipt: feesRounded,
+    listingFeesGBP: round(listing), labelsGBP: round(labels),
+    perOrderFeesGBP: round(perOrderTotal), attributedGBP: round(attributed), unattributedGBP: round(perOrderTotal - attributed)
+  };
+}
+// One Etsy pull for a month: the per-order revenue rows AND the ledger breakdown, with the fee filled in per row.
+async function etsyRevenueAndFees(monthKey) {
+  const at = await etsyAccessToken();
+  const [y, m] = monthKey.split('-').map(Number);
+  const min = Math.floor(Date.UTC(y, m - 1, 1) / 1000);
+  const max = Math.floor(Date.UTC(y, m, 1) / 1000) - 1;
+  const out = []; const txnToReceipt = {}; let offset = 0;
+  const money = v => (v && v.amount != null && v.divisor) ? (Number(v.amount) / Number(v.divisor)) : 0;
+  for (let i = 0; i < 25; i++) {
+    const url = `${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`;
+    const r = await fetch(url, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('etsy_' + r.status + '_' + JSON.stringify(j).slice(0, 120));
+    const results = j.results || [];
+    for (const rc of results) {
+      const ts = rc.created_timestamp || rc.create_timestamp || min;
+      const total = money(rc.grandtotal) || money(rc.total_price) || 0;
+      const sh = (rc.shipments || [])[0] || {};
+      for (const t of (rc.transactions || [])) { if (t.transaction_id != null) txnToReceipt[String(t.transaction_id)] = String(rc.receipt_id); }
+      const lines = (rc.transactions || []).map(t => ({
+        title: t.title || '',
+        variant: (t.variations || []).map(v => (v.formatted_name || v.property_name || '') + ': ' + (v.formatted_value || (v.values && v.values.join('/')) || '')).join(', '),
+        sku: t.sku || '', quantity: t.quantity, inCollection: null
+      }));
+      out.push({
+        name: '#' + rc.receipt_id, receiptId: String(rc.receipt_id), createdAt: new Date(ts * 1000).toISOString(),
+        customer: rc.name || '', country: rc.country_iso || '',
+        netPayment: r2(total), refunded: false,
+        fee: 0, feeAuto: false,
+        carrier: sh.carrier_name || '', tracking: sh.tracking_code || '', lines
+      });
+    }
+    if (results.length < 100) break; offset += 100;
+  }
+  // real per-sale fees from the ledger
+  let breakdown = { byReceipt: {}, listingFeesGBP: 0, labelsGBP: 0, perOrderFeesGBP: 0, attributedGBP: 0, unattributedGBP: 0, error: '' };
+  try {
+    const ledger = await pullEtsyLedger(at, min, max);
+    const payIds = Array.from(new Set(ledger.filter(e => String(e.ledger_type).toUpperCase() === 'PAYMENT_PROCESSING_FEE').map(e => String(e.reference_id))));
+    const payToReceipt = await etsyPaymentsToReceipt(at, payIds);
+    breakdown = Object.assign(breakdown, etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt));
+    for (const o of out) { const f = breakdown.byReceipt[o.receiptId]; if (f != null) { o.fee = r2(f); o.feeAuto = true; } }
+  } catch (e) { breakdown.error = (e && e.message) || String(e); }  // ledger failed -> leave fees as hand-entered
+  return { rows: out, breakdown, min, max };
+}
+async function pullEtsyRevenue(monthKey) { return (await etsyRevenueAndFees(monthKey)).rows; }
+
+// Build the full Money-in report for a month (live): rows + 10 totals. Used by revenue-month and close-month.
+// frozenCosts (optional) = { "<orderId>": cost } from a closed month: each matching order's cost is overridden
+// with the frozen value so a closed month keeps its cost even if supply/ink prices change later.
+async function computeRevenueMonth(month, frozenCosts) {
+  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0] = await Promise.all([
+    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE)
+  ]);
+  const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
+  const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+  const densMap = densMap0 || {};
+  const rev = rev0 || {}; const fields = rev.fields || {}; const manualRows = rev.manualRows || {};
+  const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+
+  const notes = [];
+  // cost side (H per order). computeMonthly drops Collective/dropship, so those simply get H = 0 here.
+  const pulledCost = await pullMonthOrders(month, variantByKey);
+  const internalSaved = (orders || []).filter(o => o && o.internal);
+  const allCostOrders = pulledCost.orders.concat(internalSaved);
+  for (const o of allCostOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
+  const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
+  const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
+
+  // revenue side — own pull, keeps Collective
+  let shopOk = false, etsyOk = false, shopRev = [], etsyRev = [];
+  try { shopRev = await pullShopifyRevenue(month, notes); shopOk = true; }
+  catch (e) { notes.push('Shopify revenue pull failed: ' + (e && e.message || e)); }
+  try { etsyRev = await pullEtsyRevenue(month); etsyOk = true; }
+  catch (e) { notes.push('Etsy revenue pull: ' + (e && e.message || e)); }
+
+  const autoRows = [];
+  const buildAuto = (o, platform) => {
+    const id = platform + '_' + o.name;
+    const isCollective = (o.lines || []).length > 0 && (o.lines || []).every(l => l.inCollection === false);
+    const ru = revenueUnits(o.lines, platform);
+    return {
+      id, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10),
+      customer: o.customer || '', country: o.country || '',
+      variant: revenueVariantText(o.lines), code: revenueCodeText(o.lines), units: ru.units, unitsManual: ru.needsManual,
+      carrier: o.carrier || '', tracking: o.tracking || '',
+      invoiced: r2(o.netPayment || 0), fee: r2(o.fee || 0), feeAuto: !!o.feeAuto,
+      gateway: o.gateway || '', paypal: !!o.paypal,
+      // Reseller Collective orders cost us unitCost + shipping (what the supplier charges), not our print cost.
+      cost: r2(o.resellerCost != null ? o.resellerCost : (costById[id] || 0)),
+      resellerShip: (o.resellerShip != null ? r2(o.resellerShip) : null),
+      retailer: o.retailer || '', supplier: o.supplier || '',
+      refunded: !!o.refunded, collective: isCollective, manual: false
+    };
+  };
+  for (const o of shopRev) autoRows.push(buildAuto(o, 'shopify'));
+  for (const o of etsyRev) autoRows.push(buildAuto(o, 'etsy'));
+
+  // refund / tracking exclusion (over the auto rows)
+  const byTrack = {};
+  for (const r of autoRows) { if (r.tracking) (byTrack[r.tracking] = byTrack[r.tracking] || []).push(r); }
+  const kept = [];
+  for (const r of autoRows) {
+    const shared = !!(r.tracking && byTrack[r.tracking] && byTrack[r.tracking].length > 1);
+    if (r.invoiced === 0) {
+      if (shared) continue;         // cancel & re-buy — label reused on the other order; not a loss
+      if (!r.tracking) continue;    // never shipped — a wash
+    }
+    kept.push(r);
+  }
+
+  // manual rows for this month (fully hand-entered)
+  const normM = m => ({
+    id: m.id, orderNo: m.orderNo || '', platform: m.platform || 'manual', date: m.date || '',
+    customer: m.customer || '', country: m.country || '', variant: m.variant || '', code: '', units: Number(m.units) || 0,
+    carrier: m.carrier || '', tracking: m.tracking || '',
+    invoiced: r2(Number(m.invoiced) || 0), fee: r2(Number(m.fee) || 0), feeAuto: false,
+    gateway: '', paypal: false,
+    cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
+    shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
+    dispatch: m.dispatch || '', retailer: '', supplier: '', unitsManual: false
+  });
+  const mrows = (manualRows[month] || []).map(normM);
+
+  const all = kept.concat(mrows);
+  const sharedAll = {};
+  for (const r of all) { if (r.tracking) sharedAll[r.tracking] = (sharedAll[r.tracking] || 0) + 1; }
+  for (const r of all) {
+    if (!r.manual) {
+      const mf = fields[r.id] || {};
+      // Shipping: hand-typed value wins; otherwise use the reseller default (supplier's shipping charge) when present.
+      r.shipping = (mf.shipping != null && String(mf.shipping) !== '') ? r2(Number(mf.shipping) || 0) : r2(Number(r.resellerShip) || 0);
+      r.collection = r2(Number(mf.collection) || 0);
+      r.customs = r2(Number(mf.customs) || 0);
+      r.dispatch = mf.dispatch || '';
+      if (!r.feeAuto && mf.feeManual != null && mf.feeManual !== '') r.fee = r2(Number(mf.feeManual) || 0);
+      // Units typed by hand (only offered when a Shopify product had no Set tag) win over the computed value.
+      if (mf.units != null && String(mf.units) !== '') r.units = Number(mf.units) || 0;
+    }
+    // Closed month: freeze the cost (COGS) only — everything else stays live.
+    if (frozenCosts && frozenCosts[r.id] != null) { r.cost = r2(Number(frozenCosts[r.id]) || 0); r.costFrozen = true; }
+    r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
+    r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
+    r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
+  }
+  // Vinted income — entered on the Money-out "Close the month" step, stored in the Money-out file. It's income, so it
+  // lands here (not a Money-out row): a single row with the Vinted wordmark. Included in Total Money in + Total profit.
+  try {
+    const mo = await ghReadObj(MONEYOUT_FILE);
+    const v = mo && mo.vinted && Number(mo.vinted[month]);
+    if (v > 0) all.push({
+      id: 'vinted_' + month, orderNo: 'Vinted', platform: 'vinted', date: month + '-01', customer: '', country: '',
+      variant: 'Vinted sales', code: '', units: 0, carrier: '', tracking: '', invoiced: r2(v), fee: 0, feeAuto: true,
+      feePct: 0, gateway: '', paypal: false, cost: 0, resellerShip: null, retailer: '', supplier: '', refunded: false,
+      collective: false, manual: true, shipping: 0, collection: 0, customs: 0, dispatch: '', unitsManual: false, profit: r2(v)
+    });
+  } catch (e) {}
+  all.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderNo).localeCompare(String(b.orderNo)));
+
+  const n = all.length;
+  const sum = k => r2(all.reduce((a, r) => a + (Number(r[k]) || 0), 0));
+  const totInvoiced = sum('invoiced'), totFees = sum('fee'), totCost = sum('cost');
+  const totShipping = sum('shipping'), totCollection = sum('collection'), totCustoms = sum('customs'), totProfit = sum('profit');
+  const feesPctAvg = n ? r2(all.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0;
+
+  return {
+    month, currency: settings.currency || '£', rows: all,
+    totals: {
+      orders: n, invoiced: totInvoiced, fees: totFees, cost: totCost,
+      shipping: totShipping, collection: totCollection, customs: totCustoms, profit: totProfit,
+      profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
+      profitPerOrder: n ? r2(totProfit / n) : 0, feesPctAvg
+    },
+    pull: { shopOk, etsyOk }, frozen: false, closedAt: '',
+    notes: Array.from(new Set(notes))
+  };
+}
+
+// A closed (frozen) month: serve the saved snapshot, but re-check Shopify so a NEW refund still updates its own row.
+async function frozenRevenueMonth(month, snap) {
+  const notes = [];
+  let shopNow = [];
+  try { shopNow = await pullShopifyRevenue(month, notes); }
+  catch (e) { notes.push('Shopify refund check failed — showing the frozen figures: ' + (e && e.message || e)); }
+  const nowById = {}; for (const o of shopNow) nowById['shopify_' + o.name] = o;
+  const base = (snap.rows || []).map(r => Object.assign({}, r));
+  const sharedAll = {}; for (const r of base) { if (r.tracking) sharedAll[r.tracking] = (sharedAll[r.tracking] || 0) + 1; }
+  const outRows = [];
+  for (const r of base) {
+    r.frozen = true; r.refundChanged = false;
+    const now = nowById[r.id];
+    if (now) {
+      const newNet = r2(now.netPayment || 0);
+      const refundAppeared = (!!now.refunded && !r.refunded) || (newNet < Number(r.invoiced) - 0.005);
+      if (refundAppeared) {
+        r.invoiced = newNet; r.refunded = true; r.refundChanged = true;
+        if (newNet === 0) {
+          const shared = !!(r.tracking && sharedAll[r.tracking] > 1);
+          if (shared || !r.tracking) continue; // cancel&re-buy or never shipped — drops out, same rule as live
+        }
+      }
+    }
+    r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
+    outRows.push(r);
+  }
+  const n = outRows.length;
+  const sum = k => r2(outRows.reduce((a, r) => a + (Number(r[k]) || 0), 0));
+  const totInvoiced = sum('invoiced'), totProfit = sum('profit');
+  return {
+    month, currency: snap.currency || '£', rows: outRows,
+    totals: {
+      orders: n, invoiced: totInvoiced, fees: sum('fee'), cost: sum('cost'),
+      shipping: sum('shipping'), collection: sum('collection'), customs: sum('customs'), profit: totProfit,
+      profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
+      profitPerOrder: n ? r2(totProfit / n) : 0,
+      feesPctAvg: n ? r2(outRows.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0
+    },
+    pull: { shopOk: true, etsyOk: true }, frozen: true, closedAt: snap.closedAt || '',
+    notes: Array.from(new Set(notes))
+  };
+}
+
+// ========================= MONEY OUT — monthly expenses =========================
+// A month is built by COPYING the previous month (carry-forward). 5 types: fixed, variable (prefilled RED until
+// confirmed), one-off (doesn't carry), installment (+1 cuota/month, auto-drops after the last), scheduled (amount
+// switches at a future month). The ✕ in the page just removes a row from the saved set, so it stops carrying forward.
+// The Etsy "listing fees" row is AUTO (not saved) — injected live from the ledger. Vinted (income) lives in Money IN.
+const MONTH_RE = /^\d{4}-\d{2}$/;
+function monthAdd(mk, n) { const [y, m] = String(mk).split('-').map(Number); const d = new Date(Date.UTC(y, (m - 1) + n, 1)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+// The confirmed December-2026 baseline (seed) — used only when there is no saved data at all.
+function moneyoutSeedDec2026() {
+  const V = (name, amount, pb) => ({ name, amount, pb, type: 'variable' });
+  const F = (name, amount, pb) => ({ name, amount, pb, type: 'fixed' });
+  const rows = [
+    V('IOSS-EAS', 60.06, 'business'), V('Klaviyo', 18.50, 'business'), V('Claude', 18.34, 'business'),
+    V('Vercel', 18.58, 'business'), V('Microsoft', 8.49, 'business'), V('Wix', 8.28, 'business'),
+    V('Eleven Labs', 0, 'business'), V('Judge.me', 11.44, 'business'), V('Metricool', 24.20, 'business'),
+    V('Home', 835.00, 'personal'), V('Cliparts', 1.94, 'business'),
+    F('Add Intent', 174.57, 'business'), F('Google', 1.48, 'personal'), F('GiffGaff plan', 8.00, 'personal'),
+    { name: 'Gym', amount: 16.99, pb: 'personal', type: 'scheduled', switchMonth: '2027-05', switchAmount: 32.99 },
+    { name: 'iPhone / GiffGaff', amount: 30.67, pb: 'personal', type: 'installment', cuotaNow: 32, cuotaTotal: 36 },
+    { name: 'Expedia — Ticket Bs As', amount: 69.00, pb: 'personal', type: 'installment', lastMonth: '2027-09' },
+    { name: 'Protein #1', amount: 69.33, pb: 'personal', type: 'installment', cuotaNow: 3, cuotaTotal: 3 },
+    { name: 'Protein #2', amount: 61.01, pb: 'personal', type: 'installment', cuotaNow: 1, cuotaTotal: 3 },
+    { name: 'Extras shopify', amount: 3.87, pb: 'business', type: 'variable' },
+    { name: 'Charity', amount: 0, pb: 'personal', type: 'fixed' },
+    { name: 'Personal stuff', amount: 85.99, pb: 'personal', type: 'variable' }
+  ];
+  return rows.map((r, i) => Object.assign({ id: 'mo' + (i + 1) }, r));
+}
+// advance one row from its month into the next (targetMonth). Returns null when the row should not appear.
+function moneyoutAdvanceRow(r, targetMonth) {
+  const t = r.type;
+  if (t === 'oneoff') return null;
+  const n = Object.assign({}, r);
+  if (t === 'variable') { n.variablePending = true; }       // keep last value as a RED prefill until Mae confirms
+  else if (t === 'scheduled') { if (r.switchMonth && targetMonth >= r.switchMonth) n.amount = (Number(r.switchAmount) != null ? Number(r.switchAmount) : n.amount); }
+  else if (t === 'installment') {
+    if (r.cuotaTotal) { const nn = (Number(r.cuotaNow) || 0) + 1; if (nn > Number(r.cuotaTotal)) return null; n.cuotaNow = nn; }
+    else if (r.lastMonth) { if (targetMonth > r.lastMonth) return null; }
+  }
+  return n;
+}
+function moneyoutAdvanceRows(rows, targetMonth) { const out = []; for (const r of (rows || [])) { const a = moneyoutAdvanceRow(r, targetMonth); if (a) out.push(a); } return out; }
+// The saved (Mae-managed) rows for a month: the explicit saved set if there is one, else carried forward.
+function moneyoutRowsForMonth(mo, month) {
+  mo = mo || {}; const months = mo.months || {};
+  if (months[month] && Array.isArray(months[month].rows)) return { rows: months[month].rows.slice(), closedAt: months[month].closedAt || '', saved: true };
+  const savedKeys = Object.keys(months).filter(k => MONTH_RE.test(k) && Array.isArray(months[k].rows) && k < month).sort();
+  if (savedKeys.length) {
+    const prev = savedKeys[savedKeys.length - 1];
+    let rows = months[prev].rows.slice(); let cur = prev;
+    while (cur < month) { const nxt = monthAdd(cur, 1); rows = moneyoutAdvanceRows(rows, nxt); cur = nxt; }
+    return { rows, closedAt: '', saved: false };
+  }
+  // no saved data yet — seed December 2026 and carry forward to the requested month
+  if (month < '2026-12') return { rows: [], closedAt: '', saved: false };
+  let rows = moneyoutSeedDec2026(); let cur = '2026-12';
+  while (cur < month) { const nxt = monthAdd(cur, 1); rows = moneyoutAdvanceRows(rows, nxt); cur = nxt; }
+  return { rows, closedAt: '', saved: false };
+}
+function moneyoutSum(rows) { return r2((rows || []).reduce((a, r) => a + (Number(r.amount) || 0), 0)); }
+// The Money-in "Total profit" for a month (used for Net). Served frozen for a closed month, live otherwise.
+// A closed month stores only its per-order costs (costFrozen). Legacy closes stored full rows under .frozen —
+// migrate those on read by taking each row's cost. Returns { costs:{id:cost}, closedAt } or null (open month).
+function frozenCostsForMonth(rev, month) {
+  rev = rev || {};
+  const cf = (rev.costFrozen || {})[month];
+  if (cf && cf.costs) return { costs: cf.costs, closedAt: cf.closedAt || '' };
+  const legacy = (rev.frozen || {})[month];
+  if (legacy && Array.isArray(legacy.rows)) {
+    const costs = {}; for (const r of legacy.rows) { if (r && r.id) costs[r.id] = Number(r.cost) || 0; }
+    return { costs, closedAt: legacy.closedAt || '' };
+  }
+  return null;
+}
+
+async function moneyInProfitFor(month) {
+  const rev0 = await ghReadObj(REVENUE_FILE) || {};
+  const fc = frozenCostsForMonth(rev0, month);
+  const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
+  return r2((rep.totals && rep.totals.profit) || 0);
+}
+
+// Close-the-month check: the density hard-gate + the (non-blocking) reminder list.
+// densityMissing = every order with a P7500 print (A2 / 20x30 / canvas, framed or unframed) that has no density set.
+async function closeCheckForMonth(month) {
+  const [settings0, ordersSaved, supplies0, densMap0, rev0, mo0] = await Promise.all([
+    ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE),
+    ghReadObj(REVENUE_FILE), ghReadObj(MONEYOUT_FILE)
+  ]);
+  const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+  const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+  const densMap = densMap0 || {};
+  // orders (live) — cost orders carry per-line variantKey, so we know which printer each line uses
+  let orders = [];
+  try { const pulled = await pullMonthOrders(month, variantByKey); orders = pulled.orders.slice(); } catch (e) {}
+  const internal = (ordersSaved || []).filter(o => o && o.internal && String(o.date || '').slice(0, 7) === month);
+  orders = orders.concat(internal);
+  const isP7500Order = o => (o.lines || []).some(ln => { const v = variantByKey[ln.variantKey]; return v && v.printer === 'p7500'; });
+  const densityMissing = [];
+  for (const o of orders) { if (isP7500Order(o) && !densMap[o.id]) densityMissing.push({ id: o.id, orderNo: o.orderNo || o.name || o.id, platform: o.platform || '' }); }
+  // reminder (non-blocking) from the live money-in rows
+  const fc = frozenCostsForMonth(rev0 || {}, month);
+  let noPostage = [], noUnits = [], noFee = [];
+  try {
+    const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
+    noPostage = (rep.rows || []).filter(r => r.needsShip).map(r => r.orderNo);
+    noUnits = (rep.rows || []).filter(r => r.unitsManual && !(Number(r.units) > 0)).map(r => r.orderNo);
+    noFee = (rep.rows || []).filter(r => !r.manual && r.paypal && Number(r.invoiced) > 0 && !(Number(r.fee) > 0)).map(r => r.orderNo);
+  } catch (e) {}
+  const vinted = (mo0 && mo0.vinted && mo0.vinted[month] != null) ? r2(Number(mo0.vinted[month])) : null;
+  return {
+    month, densityMissing, noPostage, noUnits, noFee,
+    shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
+    vinted, alreadyClosed: !!fc
+  };
+}
+
+// ---------- Royal Mail invoice PDF parser (Part 1) ----------
+// Takes the TEXT extracted from a weekly Royal Mail invoice PDF (from royalmailinvoices)
+// and returns the per-docket lines: shipping (docket, service, cost, surcharge, country)
+// and customs/extras (Export Handling fee, RM Export PDDP Duty). Cost = Net value (already includes surcharge).
+function rmNum(x) { return Number(String(x).replace(/,/g, '')) || 0; }
+function rmMoneyOnLine(s) { const m = String(s).match(/([\d,]+\.\d{2})/); return m ? rmNum(m[1]) : null; }
+// VAT-inclusive cost for one Royal Mail line. Mae is not VAT-registered, so costs must include VAT.
+// Rule: international shipping (zero-rated code "Z", an Intl/DDP/DDU service, or a non-UK destination) and all
+// customs/duty lines carry no VAT -> cost = net. A UK domestic shipment is standard-rated -> cost = net x 1.20.
+function rmLineCost(rec) {
+  const net = Number(rec && rec.net) || 0;
+  if (!rec || rec.kind === 'customs') return r2(net);
+  const svc = String(rec.service || ''); const ctry = String(rec.country || '').toUpperCase();
+  const intl = (String(rec.vat || '').toUpperCase() === 'Z')
+    || /intl|international|\bddp\b|\bddu\b/i.test(svc)
+    || (!!ctry && !/^(GB|UK|GBR|JERSEY|GUERNSEY)$/.test(ctry));
+  return intl ? r2(net) : r2(net * 1.20);
+}
+// Line-position-agnostic: works whether the PDF text came out one field per line (pypdf-style)
+// or whole table-rows on one line (pdf.js-style). It finds each docket + posting date, then reads
+// the text BETWEEN that docket and the next as one blob (newlines flattened to spaces).
+function parseRmInvoice(text) {
+  const raw = String(text || '');
+  const lines = raw.split(/\r?\n/).map(s => s.trim());
+  const out = { invoiceNumber: null, invoiceDate: null, totalDue: null, lines: [], totals: {} };
+  const MON = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+  // ---- header fields (label alone then value next line, OR "label: value" on one line) ----
+  for (let i = 0; i < lines.length; i++) {
+    if (/Invoice number/i.test(lines[i]) && out.invoiceNumber == null) { const m = lines[i].match(/Invoice number\D*(\d{5,})/i); out.invoiceNumber = m ? m[1] : (/^\d{5,}$/.test(lines[i + 1] || '') ? lines[i + 1] : null); }
+    if (/Invoice date/i.test(lines[i]) && out.invoiceDate == null) { const m = lines[i].match(/Invoice date\s*[:\-]?\s*(\d{1,2}\s+\w+\s+\d{4}|\d{2}[\/\-]\d{2}[\/\-]\d{2,4})/i); out.invoiceDate = (m && m[1]) || (lines[i + 1] || null); }
+  }
+  // ---- dockets: scan the whole text flattened to one line ----
+  const hay = raw.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+  const dueI = lines.findIndex(l => /Total amount due/i.test(l));
+  if (dueI >= 0) { for (let j = dueI; j < Math.min(dueI + 3, lines.length); j++) { const v = rmMoneyOnLine(lines[j]); if (v != null) { out.totalDue = v; break; } } }
+  if (out.totalDue == null) { const dm = hay.match(/Total amount due[^\d]*£?\s*([\d,]+\.\d{2})/i); if (dm) out.totalDue = rmNum(dm[1]); }
+  const RX = new RegExp('(\\d{6,}|J\\d+)\\s+(\\d{1,2})\\s+(' + MON + ')(?:\\s+(\\d{4}))?', 'gi');
+  const marks = []; let m;
+  while ((m = RX.exec(hay))) { marks.push({ i: m.index, end: RX.lastIndex, docket: m[1], day: m[2], mon: m[3], year: m[4] || '' }); }
+  for (let k = 0; k < marks.length; k++) {
+    const seg = hay.slice(marks[k].end, (k + 1 < marks.length) ? marks[k + 1].i : hay.length);
+    const rec = { docket: marks[k].docket, postingDate: marks[k].day + ' ' + marks[k].mon + (marks[k].year ? (' ' + marks[k].year) : '') };
+    if (/CLICK AND DRO/i.test(seg)) {
+      rec.kind = 'shipping';
+      const sm = seg.match(/CLICK AND DRO\w*\s+(.+?)\s+([\d,]+\.\d{2})\s+([A-Z])\b/i);
+      if (sm) { rec.service = sm[1].trim(); rec.net = rmNum(sm[2]); rec.vat = sm[3]; }
+      else { const any = seg.match(/([\d,]+\.\d{2})\s+([A-Z])\b/); if (any) { rec.net = rmNum(any[1]); rec.vat = any[2]; } const sv = seg.match(/CLICK AND DRO\w*\s+([A-Za-z][A-Za-z \-]+)/i); rec.service = sv ? sv[1].trim() : ''; }
+      const c = seg.match(/Ctry\s+([A-Z]{2,3})/); if (c) rec.country = c[1];
+      const u = seg.match(/£\s*([\d.]+)\s+each/); if (u) rec.unitCost = rmNum(u[1]);
+      const qw = seg.match(/(\d+)\s+items\s+([\d.]+)\s+kg/); if (qw) { rec.qty = rmNum(qw[1]); rec.weightKg = rmNum(qw[2]); }
+      const pre = seg.match(/Pre Surcharge £\s*([\d.]+),\s*Surcharge of £\s*([\d.]+)/i); if (pre) { rec.preSurcharge = rmNum(pre[1]); rec.surcharge = rmNum(pre[2]); }
+      const pk = seg.match(/Peak Surcharge of £\s*([\d.]+)/i); if (pk) rec.peak = rmNum(pk[1]);
+    } else {
+      const cm = seg.match(/^\s*(.+?)\s+([\d,]+\.\d{2})\s+([A-Z])\b/);
+      if (!cm) continue;
+      rec.kind = 'customs'; rec.desc = cm[1].trim(); rec.net = rmNum(cm[2]); rec.vat = cm[3];
+      const r = seg.match(/\b([A-Z]{2}\d{6,}[A-Z0-9]*)\b/); if (r) rec.senderRef = r[1];
+    }
+    if (rec.net != null) { rec.cost = rmLineCost(rec); rec.vatRate = (rec.cost > rec.net + 0.001) ? 20 : 0; out.lines.push(rec); }
+  }
+  const tsI = lines.findIndex(l => /Total surcharge included/i.test(l)); if (tsI >= 0) out.totals.surcharge = rmMoneyOnLine(lines[tsI]) != null ? rmMoneyOnLine(lines[tsI]) : rmMoneyOnLine(lines[tsI + 1]);
+  const tnI = lines.findIndex(l => /^Total Net\b/i.test(l)); if (tnI >= 0) out.totals.net = rmMoneyOnLine(lines[tnI]) != null ? rmMoneyOnLine(lines[tnI]) : rmMoneyOnLine(lines[tnI + 1]);
+  const ship = out.lines.filter(l => l.kind === 'shipping');
+  const customs = out.lines.filter(l => l.kind === 'customs');
+  out.summary = {
+    shippingLines: ship.length, customsLines: customs.length,
+    shippingTotal: r2(ship.reduce((a, x) => a + (x.cost != null ? x.cost : (x.net || 0)), 0)),
+    customsTotal: r2(customs.reduce((a, x) => a + (x.cost != null ? x.cost : (x.net || 0)), 0)),
+    dockets: Array.from(new Set(ship.map(l => l.docket))),
+  };
+  return out;
+}
+
+const RM_MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+// Which month (YYYY-MM) does an invoice belong to? From its invoice date, else its first dated docket line.
+function rmInvoiceMonth(parsed) {
+  const d = String((parsed && parsed.invoiceDate) || '');
+  let m = d.match(/(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})/);
+  if (m) { const mo = RM_MONTHS[m[2].slice(0, 3).toLowerCase()]; if (mo) return m[3] + '-' + mo; }
+  m = d.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/); if (m) return m[3] + '-' + String(m[2]).padStart(2, '0');
+  m = d.match(/\b(\d{4})[\/\-](\d{1,2})[\/\-]\d{1,2}\b/); if (m) return m[1] + '-' + String(m[2]).padStart(2, '0');
+  const line = ((parsed && parsed.lines) || []).find(l => /\d{4}/.test(String(l.postingDate || '')));
+  if (line) { const pm = String(line.postingDate).match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/); if (pm) { const mo = RM_MONTHS[pm[2].slice(0, 3).toLowerCase()]; if (mo) return pm[3] + '-' + mo; } }
+  return null;
 }
 
 module.exports = async (req, res) => {
@@ -443,6 +1328,17 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, version: VERSION, found: lines.length > 0, order: { name: '#' + receipt, lines } });
     }
 
+    // Etsy fee breakdown for a month: per-sale fees (already folded into Money-in), the listing-fee total
+    // (for Money out), and the postage-label total. Also used to verify the numbers against the Etsy statement.
+    if (action === 'etsy-fees-breakdown') {
+      const month = q.month || londonDate().slice(0, 7);
+      try {
+        const x = await etsyRevenueAndFees(month);
+        const perOrderFromRows = r2((x.rows || []).reduce((a, r) => a + (Number(r.fee) || 0), 0));
+        return res.status(200).json({ ok: true, version: VERSION, month, ...x.breakdown, perOrderFromRows, orders: (x.rows || []).length });
+      } catch (e) { return res.status(200).json({ ok: false, version: VERSION, month, error: String(e && e.message || e) }); }
+    }
+
     if (action === 'latest') {
       const arr = await ghReadArr(SNAP_FILE);
       return res.status(200).json({ ok: true, version: VERSION, latest: arr[arr.length - 1] || null, count: arr.length });
@@ -488,16 +1384,35 @@ module.exports = async (req, res) => {
     }
 
     if (action === 'supplies') {
-      let s = await ghReadObj(SUPPLIES_FILE);
-      if (!s || !Array.isArray(s.variants) || !s.variants.length) s = defaultSupplies();
-      return res.status(200).json({ ok: true, version: VERSION, supplies: s });
+      const raw = await ghGet(SUPPLIES_FILE);
+      const hasFile = raw.json && Array.isArray(raw.json.variants) && raw.json.variants.length;
+      const base = hasFile ? raw.json : defaultSupplies();
+      // already chained? serve as-is
+      if (base.schema === 2 && Array.isArray(base.catalog)) {
+        return res.status(200).json({ ok: true, version: VERSION, supplies: base });
+      }
+      // old-shape on disk -> one-time migration. Back the old file up first (undo), then write the chained version.
+      const migrated = migrateSupplies(base);
+      if (hasFile && GITHUB_TOKEN) {
+        try { const bkp = await ghGet(SUPPLIES_BACKUP_FILE); if (!bkp.json) await ghPutRaw(SUPPLIES_BACKUP_FILE, raw.json, 'printer supplies backup (pre-chain)', null); } catch (e) {}
+      }
+      let out = migrated;
+      if (GITHUB_TOKEN) {
+        try {
+          out = await ghUpdate(SUPPLIES_FILE, cur => {
+            const b = (cur && Array.isArray(cur.variants) && cur.variants.length) ? cur : defaultSupplies();
+            return migrateSupplies(b);   // idempotent: if another call already migrated, keeps it
+          }, 'printer supplies migrate to catalog', defaultSupplies());
+        } catch (e) {}
+      }
+      return res.status(200).json({ ok: true, version: VERSION, supplies: out });
     }
     if (action === 'save-supplies') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
       const s = body.supplies || body;
       if (!s || !Array.isArray(s.variants)) return res.status(400).json({ ok: false, error: 'supplies_missing' });
-      await ghUpdate(SUPPLIES_FILE, () => s, 'printer supplies', {});
+      await ghUpdate(SUPPLIES_FILE, () => migrateSupplies(s), 'printer supplies', {});
       return res.status(200).json({ ok: true, version: VERSION, saved: true });
     }
 
@@ -581,20 +1496,737 @@ module.exports = async (req, res) => {
 
     if (action === 'monthly' || action === 'monthly-run') {
       const month = action === 'monthly-run' ? prevMonthKey() : (q.month || londonDate().slice(0, 7));
-      const [snaps, settings0, orders, rolls, supplies0] = await Promise.all([
-        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE)
+      const [snaps, settings0, orders, rolls, supplies0, densMap0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE)
       ]);
       let settings = settings0;
       if (!settings) { settings = defaultSettings(snaps[snaps.length - 1] || null); }
       const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
-      const report = computeMonthly(month, snaps, settings, orders, rolls, supplies);
+      const densMap = densMap0 || {};
+      // auto-pull Shopify + Etsy orders of the month; keep only internal saved orders (client orders come from the platforms)
+      const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+      const pulled = await pullMonthOrders(month, variantByKey);
+      const internalSaved = (orders || []).filter(o => o && o.internal);
+      const allOrders = pulled.orders.concat(internalSaved);
+      for (const o of allOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }   // apply Mae's saved per-order density
+      const report = computeMonthly(month, snaps, settings, allOrders, rolls, supplies);
+      report.pull = { shopOk: pulled.shopOk, etsyOk: pulled.etsyOk };
+      report.notes = Array.from(new Set((report.notes || []).concat(pulled.notes)));
 
       if (action === 'monthly-run') {
         const summary = Object.assign({ ranAt: month, shouldEmail: report.orderCount > 0, generatedAt: new Date().toISOString() }, report);
         await ghUpdate(MONTHLY_FILE, () => summary, `printer monthly ${month}`, {});
         return res.status(200).json({ ok: true, version: VERSION, wrote: true, month, shouldEmail: summary.shouldEmail });
       }
+
+      const liveOk = pulled.shopOk && pulled.etsyOk;
+      if (liveOk) {
+        // freeze this month to GitHub (totals + per-order detail + density) so it never shows blank later
+        const frozen = Object.assign({ month, frozenAt: new Date().toISOString() }, report);
+        try { await ghUpdate(monthFilePath(month), () => frozen, `printer month snapshot ${month}`, {}); } catch (e) {}
+        report.saved = true;
+        return res.status(200).json({ ok: true, version: VERSION, report });
+      }
+      // a platform pull failed -> show the saved frozen snapshot instead of blank/incomplete totals
+      const saved = await ghReadObj(monthFilePath(month));
+      if (saved && saved.totals) {
+        saved.servedFrom = 'saved';
+        saved.notes = Array.from(new Set((saved.notes || []).concat(['Showing the saved snapshot for this month — a live pull just failed, so these are the last good totals.'])));
+        return res.status(200).json({ ok: true, version: VERSION, report: saved });
+      }
+      return res.status(200).json({ ok: true, version: VERSION, report });   // no snapshot yet -> live totals with the warning banner
+    }
+
+    // ----- Revenue tab — "Money in": per-order income + fees + carrier + tracking + manual costs + month totals -----
+    // Income (E = money kept = received − refunded), platform fees (F, FX-converted to £), carrier and tracking come
+    // from our own Shopify/Etsy pull (keeps Collective — the money still came in). Cost (H) is reused from the cost side.
+    // Shipping / cost of collection / customs / dispatch date / sold-by-supplier / manual fee are entered by hand and
+    // stored in REVENUE_FILE. Profit = E − F − H − shipping − collection − customs.
+    // Refunds: a fully-refunded order (E = 0) is EXCLUDED when its tracking is shared with another order (a cancel &
+    // re-buy where the label was reused) or when it never shipped; a refund with its own tracking that really shipped
+    // stays as a loss. Partial refunds keep what was left.
+    if (action === 'revenue-month') {
+      const month = q.month || londonDate().slice(0, 7);
+      const rev0 = await ghReadObj(REVENUE_FILE) || {};
+      const fc = frozenCostsForMonth(rev0, month);           // closed month: freeze cost only, everything else live
+      const report = await computeRevenueMonth(month, fc ? fc.costs : null);
+      if (fc) { report.frozen = true; report.closedAt = fc.closedAt; }
       return res.status(200).json({ ok: true, version: VERSION, report });
+    }
+
+    // ----- close-check: the month's reminder list + the density hard-gate (no writes) -----
+    if (action === 'close-check') {
+      const month = q.month || londonDate().slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const check = await closeCheckForMonth(month);
+      return res.status(200).json({ ok: true, version: VERSION, month, check });
+    }
+
+    // ----- Close the month (unified): freeze the per-order COST only; keep everything else live. Also saves the
+    //        Money-out rows + Vinted and a Net snapshot for the year view. Density is the one hard gate. -----
+    if (action === 'close-month') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      // Density is the only thing that blocks: every P7500 order must have its density set first.
+      const check = await closeCheckForMonth(month);
+      if (check.densityMissing.length && !body.force) {
+        return res.status(200).json({ ok: false, error: 'density_missing', version: VERSION, check });
+      }
+      // Money in: freeze the per-order cost (COGS) only — the rest stays live.
+      // If the month is ALREADY closed (e.g. closing again just to update Vinted), KEEP the cost frozen at its
+      // original value — never re-freeze at today's (maybe higher) prices. Re-open first to refresh the cost.
+      const rev0 = await ghReadObj(REVENUE_FILE) || {};
+      const existing = frozenCostsForMonth(rev0, month);
+      let costs, closedAt;
+      if (existing) { costs = existing.costs; closedAt = existing.closedAt || new Date().toISOString(); }
+      else {
+        const snap = await computeRevenueMonth(month);
+        costs = {}; for (const r of (snap.rows || [])) { if (r && r.id) costs[r.id] = r2(Number(r.cost) || 0); }
+        closedAt = new Date().toISOString();
+      }
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {}; cur.costFrozen = cur.costFrozen || {};
+        cur.costFrozen[month] = { closedAt, costs };
+        if (cur.frozen) delete cur.frozen[month];   // drop any legacy full-snapshot for this month
+        return cur;
+      }, `printer close month ${month} (freeze costs)`, { fields: {}, manualRows: {}, costFrozen: {} });
+      // Money out: save the month's rows (if sent), store the Vinted total, mark closed.
+      const vinted = r2(Number(body.vinted) || 0);
+      const moRows = Array.isArray(body.rows) ? body.rows : null;
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.months = cur.months || {}; cur.vinted = cur.vinted || {};
+        cur.vinted[month] = vinted;
+        if (moRows) cur.months[month] = Object.assign({}, cur.months[month], { rows: moRows });
+        cur.months[month] = Object.assign({}, cur.months[month], { closedAt });
+        return cur;
+      }, `printer close month ${month} (money out + vinted)`, { months: {}, vinted: {}, snapshots: {} });
+      // Net snapshot (Money in with frozen cost − Money out) for the fast year view.
+      let etsyListing = 0; try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; } catch (e) {}
+      let moneyIn = 0; try { moneyIn = await moneyInProfitFor(month); } catch (e) {}
+      const mo0 = await ghReadObj(MONEYOUT_FILE) || {};
+      const savedRows = (mo0.months && mo0.months[month] && Array.isArray(mo0.months[month].rows)) ? mo0.months[month].rows : moneyoutRowsForMonth(mo0, month).rows;
+      const moneyOut = r2(moneyoutSum(savedRows) + etsyListing);
+      const net = r2(moneyIn - moneyOut);
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.snapshots = cur.snapshots || {};
+        cur.snapshots[month] = { moneyIn, moneyOut, net, etsyListing: r2(etsyListing), vinted, closedAt };
+        return cur;
+      }, `printer close month ${month} (net snapshot)`, { months: {}, vinted: {}, snapshots: {} });
+      return res.status(200).json({ ok: true, version: VERSION, closed: true, month, closedAt, vinted, moneyIn, moneyOut, net });
+    }
+
+    // ----- Re-open a closed month -> drop the frozen cost + net snapshot, fully live/editable again -----
+    if (action === 'reopen-month') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.costFrozen = cur.costFrozen || {}; delete cur.costFrozen[month];
+        if (cur.frozen) delete cur.frozen[month];
+        return cur;
+      }, `printer reopen month ${month}`, { fields: {}, manualRows: {}, costFrozen: {} });
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        if (cur.months && cur.months[month]) delete cur.months[month].closedAt;
+        if (cur.snapshots) delete cur.snapshots[month];
+        return cur;
+      }, `printer reopen month ${month} (money out)`, { months: {}, vinted: {}, snapshots: {} });
+      return res.status(200).json({ ok: true, version: VERSION, reopened: true, month });
+    }
+
+    // ===================== MONEY OUT =====================
+    // GET  ?action=moneyout-month&month=YYYY-MM  -> the month's expense rows (carried forward if unsaved) + the live
+    //       Etsy listing-fees auto row + the Money-in Total profit (for Net) + the saved Vinted total.
+    if (action === 'moneyout-month') {
+      const month = q.month || londonDate().slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const mo = await ghReadObj(MONEYOUT_FILE) || {};
+      const info = moneyoutRowsForMonth(mo, month);
+      let etsyListing = 0, etsyErr = '';
+      try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; if (x.breakdown.error) etsyErr = x.breakdown.error; }
+      catch (e) { etsyErr = String(e && e.message || e); }
+      let moneyInProfit = 0, moneyInErr = '';
+      try { moneyInProfit = await moneyInProfitFor(month); } catch (e) { moneyInErr = String(e && e.message || e); }
+      const vinted = (mo.vinted && mo.vinted[month] != null) ? r2(Number(mo.vinted[month])) : null;
+      return res.status(200).json({
+        ok: true, version: VERSION, month, rows: info.rows, saved: info.saved, closedAt: info.closedAt,
+        etsyListingFees: r2(etsyListing), etsyErr, moneyInProfit, moneyInErr, vinted
+      });
+    }
+    // GET ?action=rm-test  -> probe the Royal Mail Click & Drop API: list orders AND pull one order's full detail,
+    // so we can see whether the docket (Sales order number) + cost/tracking live in the API (read-only diagnostic).
+    if (action === 'rm-test') {
+      const key = process.env.ROYALMAIL_API_KEY || '';
+      if (!key) return res.status(200).json({ ok: false, error: 'no_key', hint: 'Set ROYALMAIL_API_KEY in Vercel env vars.' });
+      const base = 'https://api.parcel.royalmail.com/api/v1';
+      const H = { 'Authorization': key, 'Accept': 'application/json' };
+      async function get(path) {
+        try { const r = await fetch(base + path, { headers: H }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {} return { status: r.status, json: j, text: j ? null : t.slice(0, 800) }; }
+        catch (e) { return { fetchError: String((e && e.message) || e) }; }
+      }
+      const out = {};
+      // 1) list orders
+      const list = await get('/orders');
+      out.list = { status: list.status };
+      const arr = list.json && (Array.isArray(list.json) ? list.json : (Array.isArray(list.json.orders) ? list.json.orders : null));
+      if (arr && arr.length) { out.list.count = arr.length; out.list.firstOrderKeys = Object.keys(arr[0]); out.list.firstOrder = arr[0]; }
+      else out.list.body = list.json || list.text;
+      // 2) full detail of the first order — look for docket / manifest / tracking / cost
+      const firstId = (arr && arr[0]) ? (arr[0].orderIdentifier != null ? arr[0].orderIdentifier : (arr[0].orderId != null ? arr[0].orderId : arr[0].id)) : null;
+      if (firstId != null) {
+        const det = await get('/orders/' + encodeURIComponent(firstId));
+        out.detail = { endpoint: '/orders/' + firstId, status: det.status };
+        const dj = det.json;
+        const dOrder = Array.isArray(dj) ? dj[0] : (dj && Array.isArray(dj.orders) ? dj.orders[0] : dj);
+        if (dOrder && typeof dOrder === 'object') { out.detail.keys = Object.keys(dOrder); out.detail.order = dOrder; }
+        else out.detail.body = det.json || det.text;
+      }
+      return res.status(200).json({ ok: true, version: VERSION, results: out });
+    }
+    // POST ?action=rm-parse  { text }  -> parse a Royal Mail invoice PDF's extracted text into structured lines.
+    if (action === 'rm-parse') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const text = String(body.text || '');
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing', hint: 'POST { text } — the invoice PDF text.' });
+      const parsed = parseRmInvoice(text);
+      return res.status(200).json({ ok: true, version: VERSION, parsed });
+    }
+    // POST ?action=rm-store-invoice  { text }  -> the Apps Script reads the weekly invoice PDF from Gmail, extracts its
+    //   text, and posts it here. We parse it and keep it, keyed by invoice number, so at month-end Mae only uploads the xls.
+    if (action === 'rm-store-invoice') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const text = String(body.text || '');
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing', hint: 'POST { text } — the invoice PDF text.' });
+      const parsed = parseRmInvoice(text);
+      if (!parsed.summary || !parsed.summary.shippingLines) return res.status(200).json({ ok: false, error: 'no_shipping_lines', hint: 'Could not find any docket lines in this PDF text.' });
+      const month = rmInvoiceMonth(parsed);
+      const key = String(parsed.invoiceNumber || ('inv-' + String(parsed.invoiceDate || '').replace(/\W+/g, '') + '-' + (parsed.summary.dockets[0] || 'x')));
+      let stored = null;
+      await ghUpdate(RM_INVOICES_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.invoices = cur.invoices || {};
+        stored = {
+          invoiceNumber: parsed.invoiceNumber || null, invoiceDate: parsed.invoiceDate || null, month: month || null,
+          totalDue: parsed.totalDue, shippingTotal: parsed.summary.shippingTotal, customsTotal: parsed.summary.customsTotal,
+          dockets: parsed.summary.dockets, parsed, storedAt: new Date().toISOString()
+        };
+        cur.invoices[key] = stored;
+        return cur;
+      }, `printer rm invoice ${key}`, { invoices: {} });
+      return res.status(200).json({ ok: true, version: VERSION, stored: { key, invoiceNumber: stored.invoiceNumber, month: stored.month, totalDue: stored.totalDue, dockets: stored.dockets.length } });
+    }
+    // GET ?action=rm-stored-invoices&month=YYYY-MM  -> list the invoices read from Gmail (for the month, plus a total count).
+    if (action === 'rm-stored-invoices') {
+      const month = String(q.month || '').slice(0, 7);
+      const store = await ghReadObj(RM_INVOICES_FILE) || {};
+      const all = Object.entries(store.invoices || {}).map(([key, v]) => ({ key, invoiceNumber: v.invoiceNumber, invoiceDate: v.invoiceDate, month: v.month, totalDue: v.totalDue, shippingTotal: v.shippingTotal, customsTotal: v.customsTotal, dockets: (v.dockets || []).length, storedAt: v.storedAt }));
+      const forMonth = month ? all.filter(x => x.month === month || !x.month) : all;
+      return res.status(200).json({ ok: true, version: VERSION, month: month || null, invoices: forMonth, total: all.length });
+    }
+    // POST ?action=rm-ingest  { month, invoiceText, rows }
+    //   invoiceText = text of the weekly Royal Mail invoice PDF (docket + cost + customs)
+    //   rows        = the ManifestedOrdersReport xls rows the page parsed, each:
+    //                 { channel, channelRef, docket, weight, service, tracking, country }
+    //                 channelRef = the order (#1702 / Etsy receipt), docket = "Sales order number", weight = "Weight (kg)".
+    // Joins invoice docket -> xls rows by docket, splits each docket's shipping cost across its orders by weight,
+    // matches channelRef -> the month's order (so we can save shipping per order), and sums customs into one lump.
+    // Returns a plan to confirm; it writes nothing.
+    if (action === 'rm-ingest') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      const invoiceText = String(body.invoiceText || '');
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+
+      // Invoice source: an uploaded PDF's text, OR the invoices already read from Gmail and stored for this month.
+      let invList = [];
+      if (invoiceText.trim()) {
+        invList = [parseRmInvoice(invoiceText)];
+      } else {
+        const store = await ghReadObj(RM_INVOICES_FILE) || {};
+        invList = Object.values(store.invoices || {}).filter(v => v && v.parsed && (v.month === month || !v.month)).map(v => v.parsed);
+        if (!invList.length) return res.status(200).json({ ok: true, version: VERSION, assignments: [], unmatchedDockets: [], unmatchedOrders: [], customs: { total: 0, lines: [] }, shippingTotal: 0, dockets: [], invoiceNumber: null, invoiceDate: null, totalDue: null, noInvoices: true });
+      }
+
+      // 1) invoice: total shipping cost per docket (a docket can have >1 service line — sum them), across all invoices
+      const costByDocket = {};
+      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.cost != null ? l.cost : l.net) || 0)); }
+
+      // 2) xls: group order-rows by docket (Sales order number)
+      const platformOf = ch => (/etsy/i.test(String(ch || '')) ? 'etsy' : 'shopify');
+      const rowsByDocket = {};
+      for (const r of rows) {
+        const dk = String(r.docket || '').trim(); if (!dk) continue;
+        (rowsByDocket[dk] = rowsByDocket[dk] || []).push({
+          channel: String(r.channel || ''), channelRef: String(r.channelRef || '').trim(),
+          platform: platformOf(r.channel), weight: Number(r.weight) || 0,
+          service: String(r.service || ''), tracking: String(r.tracking || ''), country: String(r.country || '')
+        });
+      }
+
+      // 3) the month's orders, so we can map channelRef -> a real order id (and warn when there's no match)
+      const rev0 = await ghReadObj(REVENUE_FILE) || {}; const fcIng = frozenCostsForMonth(rev0, month);
+      const rep = await computeRevenueMonth(month, fcIng ? fcIng.costs : null);
+      const normKey = (plat, ref) => plat + ':' + String(ref || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
+      const orderByKey = {};
+      for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0 };
+
+      // 4) split each invoice docket across its xls order-rows by weight; match to a real order
+      const assignments = [], unmatchedDockets = [], unmatchedOrders = [];
+      for (const docket of Object.keys(costByDocket)) {
+        const cost = costByDocket[docket];
+        const drows = rowsByDocket[docket] || [];
+        if (!drows.length) { unmatchedDockets.push({ docket, cost }); continue; }
+        const totalW = drows.reduce((a, x) => a + (x.weight > 0 ? x.weight : 0), 0);
+        const n = drows.length;
+        drows.forEach((x, idx) => {
+          const share = totalW > 0 ? cost * ((x.weight > 0 ? x.weight : 0) / totalW) : cost / n;
+          const hit = orderByKey[normKey(x.platform, x.channelRef)];
+          const base = { docket, channelRef: x.channelRef, platform: x.platform, weight: x.weight, country: x.country, service: x.service, shipping: r2(share) };
+          if (hit) assignments.push(Object.assign(base, { id: hit.id, orderNo: hit.orderNo, existingShip: hit.existingShip }));
+          else unmatchedOrders.push(base);
+        });
+        // rounding: push any penny drift onto the largest matched share for this docket
+        const mine = assignments.filter(a => a.docket === docket);
+        if (mine.length) {
+          const got = r2(mine.reduce((a, x) => a + x.shipping, 0)) + r2(unmatchedOrders.filter(u => u.docket === docket).reduce((a, x) => a + x.shipping, 0));
+          const drift = r2(cost - got);
+          if (Math.abs(drift) >= 0.01) { const big = mine.reduce((a, b) => (b.shipping > a.shipping ? b : a)); big.shipping = r2(big.shipping + drift); }
+        }
+      }
+
+      const customsLines = [];
+      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'customs') customsLines.push({ desc: l.desc, net: r2(Number(l.cost != null ? l.cost : l.net) || 0), senderRef: l.senderRef || '' }); }
+      const customsTotal = r2(customsLines.reduce((a, x) => a + x.net, 0));
+
+      return res.status(200).json({
+        ok: true, version: VERSION,
+        invoiceNumber: invList.map(p => p.invoiceNumber).filter(Boolean).join(', ') || null,
+        invoiceDate: (invList[0] && invList[0].invoiceDate) || null,
+        totalDue: r2(invList.reduce((a, p) => a + (Number(p.totalDue) || 0), 0)),
+        invoiceCount: invList.length,
+        assignments, unmatchedDockets, unmatchedOrders,
+        customs: { total: customsTotal, lines: customsLines },
+        shippingTotal: r2(invList.reduce((a, p) => a + (Number(p.summary && p.summary.shippingTotal) || 0), 0)),
+        dockets: Array.from(new Set([].concat.apply([], invList.map(p => (p.summary && p.summary.dockets) || []))))
+      });
+    }
+    // POST ?action=moneyout-add-row  { month, row }  -> upsert ONE Money-out row by id (race-safe).
+    // Used by the invoices tab to drop the Royal Mail customs lump into Money out without touching the other rows.
+    if (action === 'moneyout-add-row') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      const row = body.row || {};
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      if (!row.id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.months = cur.months || {};
+        const info = moneyoutRowsForMonth(cur, month);
+        const rows = info.rows.slice();
+        const TYPES2 = ['fixed', 'variable', 'oneoff', 'installment', 'scheduled'];
+        const clean = { id: String(row.id), name: String(row.name || '').slice(0, 80), amount: r2(Number(row.amount) || 0), pb: (row.pb === 'personal' ? 'personal' : 'business'), type: (TYPES2.indexOf(row.type) >= 0 ? row.type : 'oneoff') };
+        if (row.info) clean.info = String(row.info).slice(0, 120);
+        if (clean.type === 'variable') clean.variablePending = false;
+        if (row.highlight) clean.highlight = true;
+        const i = rows.findIndex(x => x && x.id === clean.id);
+        if (i >= 0) rows[i] = Object.assign({}, rows[i], clean); else rows.push(clean);
+        cur.months[month] = Object.assign({}, cur.months[month] || {}, { rows });
+        return cur;
+      }, `printer moneyout add row ${month} ${row.id}`, { months: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id: row.id });
+    }
+
+    // POST ?action=shopify-charges-plan  { month, rows }  -> read a Shopify billing "charges export" CSV
+    // (rows = array of {header:value} objects, parsed on the page). Classify each line by Charge category:
+    //   shipping_fee -> ignore (already in each order's postage) · duties_fee -> duty · subscription/plan -> plan
+    //   (duty + plan go together into the "Extras shopify" row) · application_fee -> an App (its own Money-out
+    //   row; £0 ignored, new added, already-in-month-at-another-price asked) · anything else non-zero -> asked.
+    // Returns a plan the page shows BEFORE anything is written. Nothing is saved here.
+    if (action === 'shopify-charges-plan') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      const norm = s => String(s == null ? '' : s).trim();
+      const key = s => norm(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0;
+      const getF = (o, names) => { for (const k of Object.keys(o)) { if (names.indexOf(key(k)) >= 0) return o[k]; } return ''; };
+      function classify(cat) {
+        const c = key(cat);
+        if (c.indexOf('shipping') >= 0) return 'shipping';
+        if (c.indexOf('dut') >= 0) return 'duty';
+        if (c.indexOf('subscription') >= 0 || c.indexOf('plan') >= 0) return 'plan';
+        if (c.indexOf('application') >= 0) return 'app';
+        return 'unknown';
+      }
+      let dutyTotal = 0, planTotal = 0; const appMap = {}; const unknowns = [];
+      let usedRows = 0, skippedMonth = 0;
+      for (const o of rows) {
+        if (!o || typeof o !== 'object') continue;
+        const dateStr = norm(getF(o, ['date', 'chargedate', 'billingdate']));
+        const mk = dateStr.slice(0, 7);
+        if (/^\d{4}-\d{2}/.test(dateStr) && mk !== month) { skippedMonth++; continue; } // keep only this month (keep rows with no date)
+        usedRows++;
+        const cat = getF(o, ['chargecategory', 'category']);
+        const amt = toNum(getF(o, ['amount']));
+        const appName = norm(getF(o, ['app', 'appname']));
+        const desc = norm(getF(o, ['description', 'desc']));
+        const kind = classify(cat);
+        if (kind === 'shipping') continue;
+        if (kind === 'duty') { dutyTotal += amt; continue; }
+        if (kind === 'plan') { planTotal += amt; continue; }
+        if (kind === 'app') {
+          const nm = appName || desc || 'Shopify app';
+          const kk = key(nm);
+          if (!appMap[kk]) appMap[kk] = { name: nm, amount: 0 };
+          appMap[kk].amount += amt;
+          continue;
+        }
+        if (Math.abs(amt) > 0.005) unknowns.push({ category: norm(cat), desc: desc || norm(cat), amount: r2(amt) });
+      }
+      dutyTotal = r2(dutyTotal); planTotal = r2(planTotal);
+      const extrasTotal = r2(dutyTotal + planTotal);
+      const mo = await ghReadObj(MONEYOUT_FILE) || {};
+      const existRows = moneyoutRowsForMonth(mo, month).rows || [];
+      const byName = {}; existRows.forEach(r => { byName[key(r.name)] = r; });
+      const extrasExisting = byName[key('Extras shopify')];
+      const appsToAdd = [], appsChanged = [], appsSame = [];
+      Object.keys(appMap).forEach(kk => {
+        const a = appMap[kk]; a.amount = r2(a.amount);
+        if (Math.abs(a.amount) <= 0.005) return; // £0 app -> ignore
+        const ex = byName[kk];
+        if (!ex) appsToAdd.push({ name: a.name, amount: a.amount });
+        else if (Math.abs((Number(ex.amount) || 0) - a.amount) > 0.005) appsChanged.push({ name: a.name, oldAmount: r2(Number(ex.amount) || 0), newAmount: a.amount, id: ex.id });
+        else appsSame.push({ name: a.name, amount: a.amount });
+      });
+      return res.status(200).json({ ok: true, version: VERSION, month, usedRows, skippedMonth,
+        extras: { duty: dutyTotal, plan: planTotal, total: extrasTotal, existingAmount: extrasExisting ? r2(Number(extrasExisting.amount) || 0) : null, existingId: extrasExisting ? extrasExisting.id : null },
+        appsToAdd, appsChanged, appsSame, unknowns });
+    }
+
+    // POST ?action=supplies-read-invoice  { text }  -> Haiku reads a supplier invoice (any layout), extracts the
+    // supplier + line items, and we match each item against the learned map (supplier+code/desc -> a Supplies
+    // item + unit conversion). Returns a review plan. Nothing is saved here.
+    if (action === 'supplies-read-invoice') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY not set in Vercel' });
+      const body = await readBody(req);
+      const text = String(body.text || '').slice(0, 24000);
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing' });
+      const prompt = 'You are reading the plain text of ONE supplier invoice for a shop. Return ONLY JSON, no prose:\n'
+        + '{"supplier":"<company name>","pricesIncludeVat":<true if the per-line prices already include VAT, false if VAT is added on top at the end>,"totalNet":<invoice net total GBP or 0>,"totalVat":<invoice VAT total GBP or 0>,"totalGross":<invoice gross/grand total GBP or 0>,"items":[{"code":"<item/SKU code or empty>","description":"<item description>","qty":<number billed>,"lineTotal":<line total in GBP as a number, no symbol>,"totalUnits":<best estimate of the TOTAL base units this line covers>,"unitLabel":"<m or each>"}]}\n'
+        + 'Rules: one entry per product line (ignore subtotals, VAT, delivery/carriage, page totals). qty = the quantity billed on that line. lineTotal = the money printed for that line in GBP (if the invoice shows ex-VAT and VAT is added separately at the end, use the ex-VAT line value and set pricesIncludeVat false; if the line prices already include VAT, use them and set pricesIncludeVat true).\n'
+        + 'pricesIncludeVat / totalNet / totalVat / totalGross: read them from the invoice so VAT can be added back when needed. If the invoice clearly adds VAT at the end, pricesIncludeVat = false. If there is no VAT at all (zero-rated), pricesIncludeVat = true and totalVat = 0.\n'
+        + 'totalUnits = how many base units the whole line represents, for matching to a stock list measured per metre or per each. If the description shows a size and a pack count (e.g. "48mm x 66m [36 rolls]"), multiply them (66 x 36 = 2376) and set unitLabel "m". If it is a simple count of pieces, totalUnits = the number of pieces and unitLabel "each". If unsure, set totalUnits = qty and unitLabel "each".\n'
+        + 'If you cannot read it at all, return {"supplier":"","items":[]}.';
+      const ar = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 1500, messages: [{ role: 'user', content: [{ type: 'text', text: prompt + '\n\nINVOICE TEXT:\n' + text }] }] })
+      });
+      const aj = await ar.json().catch(() => ({}));
+      if (!ar.ok) return res.status(502).json({ ok: false, error: 'ai_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
+      const out = ((aj.content || []).map(c => c.text || '').join('')) || '';
+      let parsed = { supplier: '', items: [] };
+      try { const jm = out.match(/\{[\s\S]*\}/); parsed = JSON.parse(jm ? jm[0] : out); } catch (e) {}
+      const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0;
+      const supplier = String(parsed.supplier || '').trim();
+      // VAT: Mae is not VAT-registered, so costs must be VAT-INCLUSIVE. If the invoice adds VAT on top
+      // (pricesIncludeVat === false), multiply each line by the invoice's gross/net ratio (else 1.20 fallback).
+      const pricesIncludeVat = (parsed.pricesIncludeVat !== false);
+      const tNet = r2(toNum(parsed.totalNet)), tVat = r2(toNum(parsed.totalVat)), tGross = r2(toNum(parsed.totalGross));
+      let vatMult = 1;
+      if (!pricesIncludeVat) vatMult = (tNet > 0 && tGross > tNet) ? (tGross / tNet) : ((tNet > 0 && tVat > 0) ? (1 + tVat / tNet) : 1.20);
+      const vat = { pricesIncludeVat, mult: Math.round(vatMult * 10000) / 10000, totalNet: tNet, totalVat: tVat, totalGross: tGross };
+      const items = (Array.isArray(parsed.items) ? parsed.items : []).map(it => ({
+        code: String(it.code || '').trim(),
+        description: String(it.description || '').trim(),
+        qty: toNum(it.qty) || 1,
+        lineTotal: r2(toNum(it.lineTotal) * vatMult),   // VAT-inclusive
+        totalUnits: toNum(it.totalUnits) || (toNum(it.qty) || 1),
+        unitLabel: (String(it.unitLabel || '').toLowerCase() === 'm') ? 'm' : 'each'
+      })).filter(it => it.description || it.code);
+      const [mapObj, supObj] = await Promise.all([ghReadObj(SUPPLIER_MAP_FILE), ghGet(SUPPLIES_FILE)]);
+      const maps = (mapObj && mapObj.maps) || {};
+      const sup = (supObj.json && supObj.json.schema === 2 && Array.isArray(supObj.json.catalog)) ? supObj.json
+        : migrateSupplies((supObj.json && Array.isArray(supObj.json.variants) && supObj.json.variants.length) ? supObj.json : defaultSupplies());
+      const catalog = (sup.catalog || []).map(c => ({ id: c.id, name: c.name, unit: c.unit || 'each', price: Number(c.price) || 0 }));
+      const catById = {}; catalog.forEach(c => { catById[c.id] = c; });
+      const sKey = supplier.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const itemKey = it => (it.code ? ('c:' + it.code.toLowerCase()) : ('d:' + it.description.toLowerCase())).replace(/\s+/g, ' ').trim();
+      const matched = [], unmatched = [];
+      items.forEach(it => {
+        const ik = itemKey(it);
+        const m = maps[sKey + '::' + ik];
+        if (m && catById[m.supplyId]) {
+          const units = (Number(m.unitsPerQty) > 0) ? (m.unitsPerQty * it.qty) : it.totalUnits;
+          matched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
+            supplyId: m.supplyId, supplyName: catById[m.supplyId].name, unit: catById[m.supplyId].unit,
+            totalUnits: r2(units), oldPrice: catById[m.supplyId].price, newPrice: r2(it.lineTotal / Math.max(1, units)) });
+        } else {
+          unmatched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
+            totalUnits: it.totalUnits, unitLabel: it.unitLabel, suggestPrice: r2(it.lineTotal / Math.max(1, it.totalUnits)) });
+        }
+      });
+      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog, vat });
+    }
+
+    // POST ?action=supplies-apply-invoice  { supplierKey, updates:[{supplyId,newPrice}], maps:[{itemKey,supplyId,unitsPerQty,supplyName}] }
+    // Updates each supply's £/unit in the catalog (race-safe) and remembers the item->supply mapping so next
+    // time it is automatic. Nothing goes to Money out.
+    if (action === 'supplies-apply-invoice') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const supplierKey = String(body.supplierKey || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const updates = Array.isArray(body.updates) ? body.updates : [];
+      const maps = Array.isArray(body.maps) ? body.maps : [];
+      let priced = 0;
+      if (updates.length) {
+        await ghUpdate(SUPPLIES_FILE, cur => {
+          const hasData = cur && ((Array.isArray(cur.variants) && cur.variants.length) || cur.schema === 2);
+          const s = migrateSupplies(hasData ? cur : defaultSupplies());
+          s.catalog = s.catalog || [];
+          updates.forEach(u => { const c = s.catalog.find(x => x.id === u.supplyId); if (c) { c.price = r2(Number(u.newPrice) || 0); priced++; } });
+          return s;
+        }, 'printer supplies price from supplier invoice', defaultSupplies());
+      }
+      if (maps.length && supplierKey) {
+        await ghUpdate(SUPPLIER_MAP_FILE, cur => {
+          cur = (cur && typeof cur === 'object') ? cur : {}; cur.maps = cur.maps || {};
+          maps.forEach(m => {
+            if (!m || !m.itemKey || !m.supplyId) return;
+            cur.maps[supplierKey + '::' + m.itemKey] = { supplyId: m.supplyId, unitsPerQty: r2(Number(m.unitsPerQty) || 0), supplyName: String(m.supplyName || ''), lastSeen: new Date().toISOString() };
+          });
+          return cur;
+        }, 'printer supplier-invoice map learn', { maps: {} });
+      }
+      return res.status(200).json({ ok: true, version: VERSION, priced, learned: maps.length });
+    }
+    // POST ?action=moneyout-save  { month, rows }  -> save the month's Mae-managed rows (auto rows are dropped).
+    if (action === 'moneyout-save') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const TYPES = ['fixed', 'variable', 'oneoff', 'installment', 'scheduled'];
+      const clean = (Array.isArray(body.rows) ? body.rows : []).filter(r => r && r.auto !== 'etsy-listing' && r.type !== 'auto').map(r => {
+        const o = { id: String(r.id || ('mo' + Math.random().toString(36).slice(2, 8))), name: String(r.name || '').slice(0, 80), amount: r2(Number(r.amount) || 0), pb: (r.pb === 'personal' ? 'personal' : 'business'), type: TYPES.indexOf(r.type) >= 0 ? r.type : 'fixed' };
+        if (o.type === 'variable') o.variablePending = !!r.variablePending;
+        if (o.type === 'installment') { if (r.cuotaTotal != null && r.cuotaTotal !== '') { o.cuotaNow = Number(r.cuotaNow) || 0; o.cuotaTotal = Number(r.cuotaTotal) || 0; } if (r.lastMonth) o.lastMonth = String(r.lastMonth).slice(0, 7); }
+        if (o.type === 'scheduled') { if (r.switchMonth) o.switchMonth = String(r.switchMonth).slice(0, 7); if (r.switchAmount != null && r.switchAmount !== '') o.switchAmount = r2(Number(r.switchAmount) || 0); }
+        if (r.highlight) o.highlight = true;
+        return o;
+      });
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.months = cur.months || {};
+        cur.months[month] = Object.assign({}, cur.months[month], { rows: clean });
+        return cur;
+      }, `printer moneyout ${month}`, { months: {}, vinted: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, month, count: clean.length });
+    }
+    // POST ?action=moneyout-close-month  { month, vinted, rows }  -> save rows, store Vinted (-> Money in), and freeze a
+    // Net snapshot (Money in − Money out) so the year view is instant (no 12 live pulls).
+    if (action === 'moneyout-close-month') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const vinted = r2(Number(body.vinted) || 0);
+      // save the Vinted total FIRST so the Money-in profit below includes it
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.vinted = cur.vinted || {}; cur.vinted[month] = vinted; return cur;
+      }, `printer moneyout vinted ${month}`, { months: {}, vinted: {} });
+      // compute the month's Net now and store a cheap snapshot for the year view
+      let etsyListing = 0; try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; } catch (e) {}
+      let moneyIn = 0; try { moneyIn = await moneyInProfitFor(month); } catch (e) {}
+      const mo0 = await ghReadObj(MONEYOUT_FILE) || {};
+      const savedRows = (mo0.months && mo0.months[month] && Array.isArray(mo0.months[month].rows)) ? mo0.months[month].rows : moneyoutRowsForMonth(mo0, month).rows;
+      const moneyOut = r2(moneyoutSum(savedRows) + etsyListing);
+      const net = r2(moneyIn - moneyOut);
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.months = cur.months || {}; cur.snapshots = cur.snapshots || {};
+        cur.months[month] = Object.assign({}, cur.months[month]); cur.months[month].closedAt = new Date().toISOString();
+        cur.snapshots[month] = { moneyIn, moneyOut, net, etsyListing: r2(etsyListing), vinted, closedAt: cur.months[month].closedAt };
+        return cur;
+      }, `printer moneyout close ${month}`, { months: {}, vinted: {}, snapshots: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, month, vinted, moneyIn, moneyOut, net });
+    }
+    // GET  ?action=moneyout-year&year=YYYY  -> each month's Net from its stored snapshot (closed months) + year total +
+    //       green/red count. Months not closed yet show as "open" (no live pull here, to stay fast).
+    if (action === 'moneyout-year') {
+      const year = String(q.year || londonDate().slice(0, 4)).slice(0, 4);
+      if (!/^\d{4}$/.test(year)) return res.status(400).json({ ok: false, error: 'year_missing' });
+      const mo = await ghReadObj(MONEYOUT_FILE) || {};
+      const snaps = mo.snapshots || {};
+      const out = [];
+      for (let m = 1; m <= 12; m++) {
+        const month = year + '-' + String(m).padStart(2, '0');
+        const s = snaps[month];
+        if (s) out.push({ month, moneyIn: r2(s.moneyIn), moneyOut: r2(s.moneyOut), net: r2(s.net), closed: true });
+        else out.push({ month, moneyIn: null, moneyOut: null, net: null, closed: false });
+      }
+      const closed = out.filter(r => r.closed);
+      const total = r2(closed.reduce((a, r) => a + (Number(r.net) || 0), 0));
+      const green = closed.filter(r => r.net > 0).length, red = closed.filter(r => r.net < 0).length;
+      return res.status(200).json({ ok: true, version: VERSION, year, months: out, total, green, red });
+    }
+
+    // ----- Money in: save one manual field for one pulled order (shipping / collection / customs / dispatch / soldBy / feeManual) -----
+    if (action === 'save-revenue-field') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const id = String(body.id || ''); const field = String(body.field || '');
+      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual', 'units'];
+      if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      if (allowed.indexOf(field) < 0) return res.status(400).json({ ok: false, error: 'bad_field' });
+      const numFields = ['shipping', 'collection', 'customs', 'feeManual', 'units'];
+      const value = numFields.indexOf(field) >= 0 ? (body.value === '' || body.value == null ? '' : Number(body.value) || 0) : String(body.value || '');
+      const next = await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
+        cur.fields[id] = cur.fields[id] || {};
+        cur.fields[id][field] = value;
+        return cur;
+      }, `printer revenue field ${id}.${field}`, { fields: {}, manualRows: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id, field, value });
+    }
+
+    // ----- Money in: add / replace a fully-manual row for a month (a sale on a platform we can't read) -----
+    if (action === 'save-revenue-row') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      const row = body.row || {};
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      if (!row.id) row.id = uid('mrow');
+      const next = await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
+        const arr = Array.isArray(cur.manualRows[month]) ? cur.manualRows[month] : [];
+        const i = arr.findIndex(x => x.id === row.id);
+        if (i >= 0) arr[i] = row; else arr.push(row);
+        cur.manualRows[month] = arr;
+        return cur;
+      }, `printer revenue manual row ${month} ${row.id}`, { fields: {}, manualRows: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id: row.id });
+    }
+    if (action === 'delete-revenue-row') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7); const id = String(body.id || '');
+      if (!/^\d{4}-\d{2}$/.test(month) || !id) return res.status(400).json({ ok: false, error: 'bad_args' });
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.manualRows = cur.manualRows || {};
+        cur.manualRows[month] = (Array.isArray(cur.manualRows[month]) ? cur.manualRows[month] : []).filter(x => x.id !== id);
+        return cur;
+      }, `printer revenue delete manual row ${month} ${id}`, { fields: {}, manualRows: {} });
+      return res.status(200).json({ ok: true, version: VERSION, deleted: true });
+    }
+
+    // ----- Money in: read a screenshot of Shopify's "Shipping labels" page -> [{orderNo, cost}] (Claude vision) -----
+    if (action === 'revenue-shipping-ocr') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY not set in Vercel' });
+      const body = await readBody(req);
+      let data = String(body.image || '');
+      let media = String(body.mediaType || '');
+      const m = data.match(/^data:([^;]+);base64,(.*)$/);
+      if (m) { media = media || m[1]; data = m[2]; }
+      if (!data) return res.status(400).json({ ok: false, error: 'image_missing' });
+      if (!media) media = 'image/png';
+      const prompt = 'This is a screenshot of Shopify\'s "Shipping labels" page. Read every row and return ONLY JSON, no prose: {"matches":[{"orderNo":"#1696","cost":4.37}, ...]}. orderNo is the order number exactly as shown (keep the # if present). cost is the label Cost as a number in the page\'s currency (no symbol). Skip rows with no cost. If you cannot read it, return {"matches":[]}.';
+      const ar = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6', max_tokens: 2000,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: media, data } },
+            { type: 'text', text: prompt }
+          ] }]
+        })
+      });
+      const aj = await ar.json().catch(() => ({}));
+      if (!ar.ok) return res.status(502).json({ ok: false, error: 'vision_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
+      const txt = ((aj.content || []).map(c => c.text || '').join('')) || '';
+      let matches = [];
+      try { const jm = txt.match(/\{[\s\S]*\}/); const parsed = JSON.parse(jm ? jm[0] : txt); matches = Array.isArray(parsed.matches) ? parsed.matches : []; } catch (e) { matches = []; }
+      const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0; // tolerate "£4.52", "4,52", spaces
+      matches = matches.map(x => ({ orderNo: String(x.orderNo || '').trim(), cost: toNum(x.cost) })).filter(x => x.orderNo && x.cost > 0);
+      return res.status(200).json({ ok: true, version: VERSION, matches });
+    }
+
+    // ----- Part C: save one order's ink density (used by Part D's real-ink apportioning) -----
+    if (action === 'save-density') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const id = String(body.id || ''); const density = String(body.density || 'medium');
+      if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      if (['light', 'medium', 'intense'].indexOf(density) < 0) return res.status(400).json({ ok: false, error: 'bad_density' });
+      const next = await ghUpdate(DENSITY_FILE, m => { m = (m && typeof m === 'object') ? m : {}; m[id] = density; return m; }, `printer density ${id}=${density}`, {});
+      return res.status(200).json({ ok: true, version: VERSION, saved: true, id, density });
+    }
+
+    // ----- Part D: manual "Update ink from last month" — turn real cartridge spend into a per-print estimate -----
+    // Shares the month's real P7500 ink £ across every P7500 print by area x density x pieces, then writes
+    // each P7500 variant's inkEst (per print). Manual + safe: backs supplies up first, and does nothing if
+    // there is no real ink data yet (snapshots at 0%). Returns a before/after table.
+    if (action === 'update-ink') {
+      const month = q.month || londonDate().slice(0, 7);
+      const [snaps, settings0, orders, supplies0, densMap0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE)
+      ]);
+      const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
+      let supplies = migrateSupplies((supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies());
+      const densMap = densMap0 || {};
+      const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+      const pulled = await pullMonthOrders(month, variantByKey);
+      const allOrders = pulled.orders.concat((orders || []).filter(o => o && o.internal));
+      for (const o of allOrders) { if (o && densMap[o.id]) o.density = densMap[o.id]; }
+
+      // real P7500 ink £ spent this month (sum of nightly % drops x cartridge price)
+      const rep = computeMonthly(month, snaps, settings, allOrders, [], supplies);
+      const realInk = Number(rep.totals.inkConsumed) || 0;
+      const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
+
+      // total weight (area x density x pieces) over every P7500 piece, and per-variant weight-per-piece
+      let totalWeight = 0; const vWeightPerPiece = {}; const vPieces = {};
+      for (const o of allOrders.filter(o => String(o.date || '').slice(0, 7) === month)) {
+        const dens = densityOf(o.density || ((o.lines && o.lines[0] && o.lines[0].density) || 'medium'));
+        for (const ln of (o.lines || [])) {
+          const v = variantByKey[ln.variantKey]; if (!v || v.printer === '8500') continue;
+          const pieces = Math.max(1, Number(ln.copies) || 1) * Math.max(1, Number(ln.setSize || ln.set) || 1);
+          const wPiece = (Number(v.wIn) || 0) * (Number(v.hIn) || 0) * dens;
+          totalWeight += wPiece * pieces;
+          if (!(v.key in vWeightPerPiece)) { vWeightPerPiece[v.key] = wPiece; vPieces[v.key] = 0; }
+          vPieces[v.key] += pieces;
+        }
+      }
+      if (realInk <= 0 || totalWeight <= 0) {
+        return res.status(200).json({ ok: true, version: VERSION, updated: false, reason: realInk <= 0 ? 'no_real_ink' : 'no_p7500_orders', month, realInk: r2(realInk) });
+      }
+      const perWeight = realInk / totalWeight;   // £ per unit of (area x density)
+      const changes = [];
+      for (const v of supplies.variants) {
+        if (v.printer === '8500' || !(v.key in vWeightPerPiece)) continue;
+        const before = Number(v.inkEst) || 0;
+        const after = r2(vWeightPerPiece[v.key] * perWeight);   // £ per print for this variant
+        changes.push({ key: v.key, label: v.label, before: r2(before), after, pieces: vPieces[v.key] });
+        v.inkEst = after;
+      }
+      if (!changes.length) return res.status(200).json({ ok: true, version: VERSION, updated: false, reason: 'no_p7500_orders', month });
+      // back supplies up (dated) before writing, then save
+      try { const bk = `data/printer-supplies.ink-${month}.bak.json`; const cur = await ghGet(SUPPLIES_FILE); if (cur.json) await ghPutRaw(bk, cur.json, `printer supplies backup before ink update ${month}`, null); } catch (e) {}
+      await ghUpdate(SUPPLIES_FILE, () => supplies, `printer ink update from ${month}`, {});
+      return res.status(200).json({ ok: true, version: VERSION, updated: true, month, realInk: r2(realInk), changes });
     }
 
     return res.status(200).json({ ok: true, version: VERSION, help: 'see file header for actions' });
@@ -604,4 +2236,4 @@ module.exports = async (req, res) => {
 };
 
 // test-only handles (no effect on Vercel; used by local compute checks)
-module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings };
+module.exports.__t = { computeMonthly, defaultSupplies, defaultSettings, mapOrderLine, buildPulledOrder, migrateSupplies, sumShopifyFees, firstTracking, revenueUnits, revenueVariantText, parseRmInvoice };
