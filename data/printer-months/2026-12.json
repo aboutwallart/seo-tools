@@ -1,33 +1,48 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-14T12:37:11.670Z",
+  "frozenAt": "2026-12-16T13:56:36.396Z",
   "currency": "£",
   "totals": {
-    "paper": 46.17,
-    "inkEst": 26.4,
-    "inkFixed": 5.9,
-    "supplies": 322.21,
-    "printerFee": 27,
+    "paper": 49.52,
+    "inkEst": 31.68,
+    "inkFixed": 6.5,
+    "supplies": 323.6,
+    "printerFee": 32.4,
     "mounts": 0,
     "waste": 0,
-    "total": 427.68,
-    "inkConsumed": 4.87,
-    "realMetres": 0,
-    "calcMetres": 9.51,
+    "total": 443.7,
+    "inkConsumed": 23.89,
+    "realMetres": 4.1,
+    "calcMetres": 10.8,
     "wasteMetres": 0
   },
-  "orderCount": 16,
-  "clientCount": 16,
+  "orderCount": 18,
+  "clientCount": 18,
   "inkByColor": [
     {
+      "name": "Light Gray",
+      "dropPct": 2,
+      "cost": 4.4
+    },
+    {
       "name": "Photo Black",
-      "dropPct": 1,
-      "cost": 1.22
+      "dropPct": 3,
+      "cost": 3.65
     },
     {
       "name": "Light Cyan",
-      "dropPct": 1,
-      "cost": 1.22
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Gray",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Cyan",
+      "dropPct": 2,
+      "cost": 2.44
     },
     {
       "name": "Orange",
@@ -35,49 +50,34 @@
       "cost": 1.22
     },
     {
-      "name": "Gray",
+      "name": "Matte Black",
       "dropPct": 1,
       "cost": 1.22
     },
     {
-      "name": "Matte Black",
-      "dropPct": 0,
-      "cost": 0
-    },
-    {
-      "name": "Cyan",
-      "dropPct": 0,
-      "cost": 0
-    },
-    {
       "name": "Vivid Magenta",
-      "dropPct": 0,
-      "cost": 0
+      "dropPct": 1,
+      "cost": 1.22
     },
     {
       "name": "Yellow",
-      "dropPct": 0,
-      "cost": 0
+      "dropPct": 1,
+      "cost": 1.22
     },
     {
       "name": "Vivid Light Magenta",
-      "dropPct": 0,
-      "cost": 0
+      "dropPct": 1,
+      "cost": 1.22
     },
     {
       "name": "Violet",
-      "dropPct": 0,
-      "cost": 0
+      "dropPct": 1,
+      "cost": 1.22
     },
     {
       "name": "Green",
-      "dropPct": 0,
-      "cost": 0
-    },
-    {
-      "name": "Light Gray",
-      "dropPct": 0,
-      "cost": 0
+      "dropPct": 1,
+      "cost": 1.22
     }
   ],
   "orders": [
@@ -102,11 +102,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.33,
+      "supplies": 17.3,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.22
+      "total": 19.19
     },
     {
       "id": "shopify_#1695",
@@ -129,11 +129,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.33,
+      "supplies": 17.3,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.22
+      "total": 19.19
     },
     {
       "id": "shopify_#1696",
@@ -156,11 +156,11 @@
       "paper": 0.65,
       "inkEst": 0,
       "inkFixed": 0.3,
-      "supplies": 13.71,
+      "supplies": 13.68,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 14.66
+      "total": 14.63
     },
     {
       "id": "shopify_#1697",
@@ -183,11 +183,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.33,
+      "supplies": 17.3,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.22
+      "total": 19.19
     },
     {
       "id": "shopify_#1698",
@@ -210,11 +210,11 @@
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 34.34,
+      "supplies": 34.25,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 47.08
+      "total": 46.99
     },
     {
       "id": "shopify_#1699",
@@ -237,11 +237,11 @@
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 40.79,
+      "supplies": 40.6,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 64.3
+      "total": 64.11
     },
     {
       "id": "shopify_#1700",
@@ -264,11 +264,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.33,
+      "supplies": 17.3,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.22
+      "total": 19.19
     },
     {
       "id": "shopify_#1701",
@@ -291,11 +291,11 @@
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 34.34,
+      "supplies": 34.25,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 47.08
+      "total": 46.99
     },
     {
       "id": "shopify_#1702",
@@ -318,11 +318,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.33,
+      "supplies": 17.3,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.22
+      "total": 19.19
     },
     {
       "id": "shopify_#1704",
@@ -345,11 +345,11 @@
       "paper": 0.43,
       "inkEst": 0,
       "inkFixed": 0.2,
-      "supplies": 9.9,
+      "supplies": 9.88,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 10.53
+      "total": 10.51
     },
     {
       "id": "shopify_#1705",
@@ -372,11 +372,11 @@
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 40.79,
+      "supplies": 40.6,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 64.3
+      "total": 64.11
     },
     {
       "id": "shopify_#1707",
@@ -406,6 +406,60 @@
       "total": 3.08
     },
     {
+      "id": "etsy_#4284357786",
+      "orderNo": "#4284357786",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-15",
+      "customer": "Shelley Andreff",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVBOTHMOD01"
+      ],
+      "items": [
+        {
+          "sku": "LIVBOTHMOD01",
+          "variant": "Frame: Unframed, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.08
+    },
+    {
+      "id": "etsy_#4283805209",
+      "orderNo": "#4283805209",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-15",
+      "customer": "mark godwin",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVBOTHMOD01"
+      ],
+      "items": [
+        {
+          "sku": "LIVBOTHMOD01",
+          "variant": "Frame: Unframed, Size: A2 16.54 x 23.39 in / 42 x 59.4 cm"
+        }
+      ],
+      "paper": 2.06,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.18,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 13.92
+    },
+    {
       "id": "etsy_#4281874840",
       "orderNo": "#4281874840",
       "platform": "etsy",
@@ -426,11 +480,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.33,
+      "supplies": 17.3,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.22
+      "total": 19.19
     },
     {
       "id": "etsy_#4274874394",
@@ -453,11 +507,11 @@
       "paper": 3.7,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 40.79,
+      "supplies": 40.6,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 55.17
+      "total": 54.98
     },
     {
       "id": "etsy_#4267547750",
