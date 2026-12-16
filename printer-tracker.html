@@ -183,6 +183,23 @@
   .pill.supplier{background:#fef9c3;color:#854d0e}
   .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
   .banner.frozen{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
+  .gate-ov{position:fixed;inset:0;z-index:100;background:rgba(17,24,39,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+  .gate-card{width:100%;max-width:480px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.2)}
+  .gate-card h3{margin:0 0 4px;font-size:17px}
+  .gate-sub{font-size:13px;color:var(--muted);margin:0 0 14px}
+  .gate-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;margin-bottom:8px}
+  .gate-row .gi{font-size:15px;line-height:1.3;flex:0 0 auto}
+  .gate-row .gt{font-size:13.5px;font-weight:600;line-height:1.35}
+  .gate-row .gd{font-size:12px;font-weight:400;margin-top:2px}
+  .gate-ok{background:var(--accent-soft)} .gate-ok .gt,.gate-ok .gd,.gate-ok .gi{color:var(--accent)}
+  .gate-warn{background:var(--warn-soft)} .gate-warn .gt,.gate-warn .gd,.gate-warn .gi{color:var(--warn)}
+  .gate-block{background:var(--danger-soft)} .gate-block .gt,.gate-block .gd,.gate-block .gi{color:var(--danger)}
+  .gate-info{background:#f3f4f6} .gate-info .gt,.gate-info .gd,.gate-info .gi{color:#374151}
+  .gate-vinted{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:4px 0 2px}
+  .gate-vinted label{font-size:13.5px;font-weight:600;flex:1}
+  .gate-vinted input{width:90px;min-width:0}
+  .gate-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+  .gate-note{font-size:12px;color:var(--danger);text-align:center;margin-top:8px}
   .invgrid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
   .invfile{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
   .invfile input{min-width:0;font-weight:400}
@@ -195,7 +212,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.26</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.27</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -488,8 +505,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.25';
-const PAGE_VERSION = '2.26';
+const MIN_BACKEND = '2.26';
+const PAGE_VERSION = '2.27';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -901,17 +918,17 @@ async function runRevenue(){
     body.append(w);
   }
 
-  // ----- close / re-open this month -----
+  // ----- Close the month (unified gate) -----
   const fz=el('div',{style:'margin:8px 0'});
   if(frozen){
     const b=el('div',{className:'banner frozen'});
-    b.append(el('span',{textContent:'🔒 Month closed'+(rep.closedAt?' on '+String(rep.closedAt).slice(0,10):'')+' — figures are frozen. Only a new refund updates a row.'}));
+    b.append(el('span',{textContent:'🔒 Month closed'+(rep.closedAt?' on '+String(rep.closedAt).slice(0,10):'')+' — the cost is frozen. Everything else (postage, customs, refunds, Shopify, Vinted) stays live and keeps updating.'}));
     const rb=el('button',{className:'tiny',style:'margin-left:10px',textContent:'Re-open to edit'});
-    rb.onclick=async()=>{ if(!confirm('Re-open '+m+'? You will be able to edit again.')) return; rb.disabled=true; await api('reopen-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
+    rb.onclick=async()=>{ rb.disabled=true; await api('reopen-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
     b.append(rb); fz.append(b);
   } else {
-    const cb=el('button',{className:'tiny',textContent:'🔒 Close this month'});
-    cb.onclick=async()=>{ if(!confirm('Before closing '+m+': did you upload this month’s Royal Mail invoice + manifest (Upload invoices tab) and the Shopify invoice? They set the postage per order.\n\nClosing freezes every figure (only a new refund will still update). You can re-open later.')) return; cb.disabled=true; cb.textContent='Closing…'; await api('close-month',{body:{month:m}}).catch(()=>{}); runRevenue(); };
+    const cb=el('button',{className:'tiny',textContent:'🔒 Close the month'});
+    cb.onclick=()=>openCloseGate(m,()=>runRevenue());
     fz.append(cb);
   }
   body.append(fz);
@@ -1456,17 +1473,8 @@ function drawMoneyOut(){
   body.append(add);
   const closeWrap=el('div',{style:'margin-top:16px'});
   if(st.closedAt) closeWrap.append(el('span',{className:'pill frozen',textContent:'Closed '+String(st.closedAt).slice(0,10)}));
-  const cb=el('button',{className:'tiny',textContent:(st.closedAt?'🔒 Re-close (update Vinted)':'🔒 Close this month'),style:'margin-left:8px'});
-  cb.onclick=async()=>{
-    if(!confirm('Before closing '+st.month+':\n\n• Royal Mail — upload this month’s invoice + manifest in the "Upload invoices" tab.\n• Shopify — upload this month’s invoice.\n\nDone those? OK to close, or Cancel to go upload first.')) return;
-    const def=(st.vinted!=null?String(st.vinted):'');
-    const v=prompt('Close '+st.month+'.\n\nFirst — what was the TOTAL Vinted income this month? (£)\nIt adds a Vinted row to Money in. Type 0 if none.',def);
-    if(v===null) return;
-    const vinted=Number(v); if(isNaN(vinted)){ alert('Please type a number for Vinted (0 if none).'); return; }
-    cb.disabled=true; cb.textContent='Closing…';
-    try{ await api('moneyout-close-month',{body:{month:st.month,vinted,rows:st.rows}}); }catch(e){}
-    revLoaded=false; renderMoneyOut(st.month);
-  };
+  const cb=el('button',{className:'tiny',textContent:(st.closedAt?'🔒 Close again':'🔒 Close the month'),style:'margin-left:8px'});
+  cb.onclick=()=>openCloseGate(st.month,()=>{ revLoaded=false; renderMoneyOut(st.month); });
   closeWrap.append(cb);
   body.append(closeWrap);
   totals();
@@ -1822,6 +1830,62 @@ function renderSupplierPlan(res){
     else { out.innerHTML=''; out.append(el('span',{className:'neg',textContent:'Save failed.'})); btn.disabled=false; }
   };
   host.append(btn); host.append(out);
+}
+
+// ----- Close the month — one gate for Money in + Money out. Density is the only hard block. -----
+function gateRow(cls,icon,title,detail){
+  const r=el('div',{className:'gate-row '+cls});
+  r.append(el('span',{className:'gi',textContent:icon}));
+  const t=el('div'); t.append(el('div',{className:'gt',textContent:title})); if(detail) t.append(el('div',{className:'gd',textContent:detail}));
+  r.append(t); return r;
+}
+async function openCloseGate(month, onDone){
+  const ov=el('div',{className:'gate-ov'}); const card=el('div',{className:'gate-card'});
+  ov.append(card); document.body.append(ov);
+  const shut=()=>ov.remove();
+  ov.onclick=(e)=>{ if(e.target===ov) shut(); };
+  card.append(el('div',{style:'font-size:14px;color:var(--muted);padding:6px 0',textContent:'Checking the month…'}));
+  let check=null; try{ const r=await api('close-check',{qs:'&month='+month}); check=r&&r.check; }catch(e){}
+  if(!check){ card.innerHTML=''; card.append(el('h3',{textContent:'Could not check the month'})); const f=el('div',{className:'gate-foot'}); f.append(el('button',{className:'tiny',textContent:'Close',onclick:shut})); card.append(f); return; }
+  renderGate(card, month, check, onDone, shut);
+}
+function renderGate(card, month, check, onDone, shut){
+  card.innerHTML='';
+  card.append(el('h3',{textContent:'🔒 Close the month — '+month}));
+  card.append(el('p',{className:'gate-sub',textContent:"Cost gets frozen. Everything else stays live and keeps updating. You can't close until the density is done."}));
+  const dm=check.densityMissing||[];
+  if(dm.length){
+    card.append(gateRow('gate-block','⛔','Ink density missing on '+dm.length+' P7500 order'+(dm.length===1?'':'s'),'Set it on: '+dm.map(x=>x.orderNo).join(', ')+'. Do it in the orders list, then re-check.'));
+  } else {
+    card.append(gateRow('gate-ok','✓','Ink density done','All P7500 orders (A2 / 20x30 / canvas) have their density.'));
+  }
+  const np=check.noPostage||[], nu=check.noUnits||[], nf=check.noFee||[];
+  if(np.length) card.append(gateRow('gate-warn','!',np.length+' order'+(np.length===1?'':'s')+' without postage yet','Fills in when Royal Mail data arrives: '+np.slice(0,6).join(', ')+(np.length>6?'…':'')));
+  if(nu.length) card.append(gateRow('gate-warn','!',nu.length+' order'+(nu.length===1?'':'s')+' without units','Add the number of items: '+nu.slice(0,6).join(', ')+(nu.length>6?'…':'')));
+  if(nf.length) card.append(gateRow('gate-warn','!',nf.length+' PayPal order'+(nf.length===1?'':'s')+' without a fee','Type the fee when you have it: '+nf.slice(0,6).join(', ')+(nf.length>6?'…':'')));
+  if(!np.length&&!nu.length&&!nf.length) card.append(gateRow('gate-ok','✓','Orders complete','Every order has its postage, units and fee.'));
+  card.append(gateRow('gate-info','📅','Shopify invoice for '+month,"Comes 1–10 "+(check.shopifyInvoiceMonth||'')+". Apply it when it arrives — this month updates on its own."));
+  const vwrap=el('div',{className:'gate-vinted'});
+  vwrap.append(el('label',{textContent:'Vinted income this month'}));
+  vwrap.append(el('span',{style:'color:var(--muted)',textContent:'£'}));
+  const vin=el('input',{type:'text',value:(check.vinted!=null?String(check.vinted):''),placeholder:'0'});
+  vwrap.append(vin); card.append(vwrap);
+  const foot=el('div',{className:'gate-foot'});
+  const cancel=el('button',{className:'tiny',textContent:'Cancel',onclick:shut});
+  const go=el('button',{className:'tiny',textContent:'Close the month'});
+  if(dm.length){ go.disabled=true; go.style.opacity='.5'; }
+  go.onclick=async()=>{
+    const vinted=Number(vin.value||0); if(isNaN(vinted)){ vin.style.borderColor='var(--danger)'; return; }
+    go.disabled=true; go.textContent='Closing…';
+    const rows=(moState&&moState.month===month)?moState.rows:undefined;
+    let r; try{ r=await api('close-month',{body:{month,vinted,rows}}); }catch(e){ r=null; }
+    if(r&&r.ok){ shut(); if(onDone)onDone(); return; }
+    if(r&&r.error==='density_missing'&&r.check){ renderGate(card, month, r.check, onDone, shut); return; }
+    go.disabled=false; go.textContent='Close the month';
+    card.append(el('div',{className:'gate-note',textContent:'Could not close. Try again.'}));
+  };
+  foot.append(cancel); foot.append(go); card.append(foot);
+  if(dm.length) card.append(el('div',{className:'gate-note',textContent:'Set the missing ink density to unlock closing.'}));
 }
 </script>
 </body>
