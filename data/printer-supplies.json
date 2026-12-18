@@ -624,6 +624,11 @@
           "supplyId": "s22",
           "qty": 1,
           "perSet": true
+        },
+        {
+          "supplyId": "",
+          "qty": 1,
+          "perSet": false
         }
       ]
     },
