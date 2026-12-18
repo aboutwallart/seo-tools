@@ -1,5 +1,18 @@
 [
   {
+    "at": "2026-12-18T21:00:35.565Z",
+    "label": "2026-12-18 night",
+    "since": "2026-12-18T07:00:35.565Z",
+    "found": 4,
+    "isBurst": false,
+    "addedToWatch": 2,
+    "confirmedFromWatch": 0,
+    "released": 1,
+    "suppressed": 0,
+    "watchlist": 27,
+    "action": "watch-only"
+  },
+  {
     "at": "2026-12-18T09:00:18.135Z",
     "label": "2026-12-18 day",
     "since": "2026-12-17T19:00:18.135Z",
@@ -844,22 +857,6 @@
     "released": 0,
     "suppressed": 5,
     "watchlist": 45,
-    "action": "suppressed",
-    "errors": []
-  },
-  {
-    "at": "2026-11-18T21:00:35.322Z",
-    "label": "2026-11-18 night",
-    "segmentName": "Suspected bots 2026-11-18 night",
-    "segmentId": "Sf2SKq",
-    "since": "2026-11-18T07:00:35.322Z",
-    "found": 0,
-    "isBurst": false,
-    "addedToWatch": 0,
-    "confirmedFromWatch": 1,
-    "released": 1,
-    "suppressed": 1,
-    "watchlist": 49,
     "action": "suppressed",
     "errors": []
   }
