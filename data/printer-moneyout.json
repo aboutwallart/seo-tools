@@ -172,8 +172,7 @@
           "name": "Personal stuff",
           "amount": 85.99,
           "pb": "personal",
-          "type": "variable",
-          "variablePending": false,
+          "type": "oneoff",
           "highlight": true
         },
         {
