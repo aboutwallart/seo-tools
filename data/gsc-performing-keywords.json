@@ -1,37 +1,46 @@
 {
-  "updatedAt": "2026-12-18T08:00:45.862Z",
+  "updatedAt": "2026-12-19T08:00:45.798Z",
   "window": {
-    "start": "2026-11-20",
-    "end": "2026-12-18"
+    "start": "2026-11-21",
+    "end": "2026-12-19"
   },
-  "count": 112,
-  "productCount": 67,
-  "blogCount": 45,
+  "count": 116,
+  "productCount": 65,
+  "blogCount": 51,
   "keywords": [
     {
       "keyword": "20x30 a4",
-      "impressions": 56,
+      "impressions": 61,
       "clicks": 2,
-      "ctr": 0.03571428571428571,
-      "position": 1.6,
+      "ctr": 0.03278688524590164,
+      "position": 1.7,
       "rankingUrl": "https://aboutwallart.com/products/large-frames-for-pictures-in-sizes-a4-a3-a2-20x30-in",
       "intent": "product"
     },
     {
       "keyword": "studio room design simple",
-      "impressions": 47,
+      "impressions": 44,
       "clicks": 1,
-      "ctr": 0.02127659574468085,
-      "position": 1.9,
+      "ctr": 0.022727272727272728,
+      "position": 2,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/small-studio-apartment-decor-10-genius-tips-and-hacks",
       "intent": "blog"
     },
     {
-      "keyword": "wall art types",
-      "impressions": 41,
+      "keyword": "thehometrotters .com home decor ideas",
+      "impressions": 30,
       "clicks": 1,
-      "ctr": 0.024390243902439025,
-      "position": 2.4,
+      "ctr": 0.03333333333333333,
+      "position": 2.2,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/home-trotters-style-travel-inspired-decor-ideas-for-every-room",
+      "intent": "blog"
+    },
+    {
+      "keyword": "wall art types",
+      "impressions": 39,
+      "clicks": 1,
+      "ctr": 0.02564102564102564,
+      "position": 2.5,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/types-of-wall-art",
       "intent": "blog"
     },
@@ -46,47 +55,65 @@
     },
     {
       "keyword": "suggest five easy diy home decor projects for a complete beginner",
-      "impressions": 97,
+      "impressions": 99,
       "clicks": 2,
-      "ctr": 0.020618556701030927,
-      "position": 3.6,
+      "ctr": 0.020202020202020204,
+      "position": 3.5,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/5-easy-diy-home-decor-projects-for-beginners",
       "intent": "blog"
     },
     {
-      "keyword": "wall art size calculator",
-      "impressions": 217,
-      "clicks": 13,
-      "ctr": 0.059907834101382486,
-      "position": 3.9,
-      "rankingUrl": "https://aboutwallart.com/pages/wall-art-size-calculator",
-      "intent": "blog"
+      "keyword": "pictures for sitting room walls",
+      "impressions": 30,
+      "clicks": 1,
+      "ctr": 0.03333333333333333,
+      "position": 3.5,
+      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
+      "intent": "product"
     },
     {
       "keyword": "japanese black and white art",
-      "impressions": 41,
+      "impressions": 42,
       "clicks": 1,
-      "ctr": 0.024390243902439025,
+      "ctr": 0.023809523809523808,
       "position": 3.9,
       "rankingUrl": "https://aboutwallart.com/products/black-and-white-japanese-art-set-of-3-wall-art-prints",
       "intent": "product"
     },
     {
+      "keyword": "wall art size calculator",
+      "impressions": 213,
+      "clicks": 13,
+      "ctr": 0.06103286384976526,
+      "position": 4,
+      "rankingUrl": "https://aboutwallart.com/pages/wall-art-size-calculator",
+      "intent": "blog"
+    },
+    {
+      "keyword": "islamic wall art uk",
+      "impressions": 159,
+      "clicks": 5,
+      "ctr": 0.031446540880503145,
+      "position": 4.4,
+      "rankingUrl": "https://aboutwallart.com/collections/wall-islamic-art",
+      "intent": "product"
+    },
+    {
       "keyword": "picture living room",
-      "impressions": 79,
+      "impressions": 82,
       "clicks": 1,
-      "ctr": 0.012658227848101266,
+      "ctr": 0.012195121951219513,
       "position": 4.4,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
-      "keyword": "islamic wall art uk",
-      "impressions": 165,
-      "clicks": 5,
-      "ctr": 0.030303030303030304,
+      "keyword": "nordilight",
+      "impressions": 201,
+      "clicks": 1,
+      "ctr": 0.004975124378109453,
       "position": 4.5,
-      "rankingUrl": "https://aboutwallart.com/collections/wall-islamic-art",
+      "rankingUrl": "https://aboutwallart.com/products/nordi-light",
       "intent": "product"
     },
     {
@@ -99,163 +126,145 @@
       "intent": "blog"
     },
     {
-      "keyword": "nordilight",
-      "impressions": 214,
-      "clicks": 1,
-      "ctr": 0.004672897196261682,
-      "position": 4.6,
-      "rankingUrl": "https://aboutwallart.com/products/nordi-light",
-      "intent": "product"
-    },
-    {
       "keyword": "old money interior",
-      "impressions": 65,
+      "impressions": 64,
       "clicks": 1,
-      "ctr": 0.015384615384615385,
+      "ctr": 0.015625,
       "position": 4.7,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
       "intent": "blog"
     },
     {
       "keyword": "wall art meaning",
-      "impressions": 50,
+      "impressions": 51,
       "clicks": 1,
-      "ctr": 0.02,
-      "position": 4.8,
+      "ctr": 0.0196078431372549,
+      "position": 4.9,
       "rankingUrl": "https://aboutwallart.com/",
       "intent": "blog"
-    },
-    {
-      "keyword": "home decor ideas thehometrotters",
-      "impressions": 30,
-      "clicks": 1,
-      "ctr": 0.03333333333333333,
-      "position": 5,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/home-trotters-style-travel-inspired-decor-ideas-for-every-room",
-      "intent": "blog"
-    },
-    {
-      "keyword": "relax soak unwind wall art",
-      "impressions": 32,
-      "clicks": 1,
-      "ctr": 0.03125,
-      "position": 5,
-      "rankingUrl": "https://aboutwallart.com/products/relax-soak-unwind-wall-art-set-of-3-art-prints",
-      "intent": "product"
-    },
-    {
-      "keyword": "industrial boho",
-      "impressions": 41,
-      "clicks": 1,
-      "ctr": 0.024390243902439025,
-      "position": 5.1,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/can-i-combine-boho-and-industrial-textures",
-      "intent": "blog"
-    },
-    {
-      "keyword": "pictures for a living room",
-      "impressions": 80,
-      "clicks": 1,
-      "ctr": 0.0125,
-      "position": 5.1,
-      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
-      "intent": "product"
-    },
-    {
-      "keyword": "cheap decorating ideas for living room walls",
-      "impressions": 395,
-      "clicks": 4,
-      "ctr": 0.010126582278481013,
-      "position": 5.2,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/10-creative-ideas-for-decorating-your-living-room-wall",
-      "intent": "blog"
-    },
-    {
-      "keyword": "fireplace picture for wall",
-      "impressions": 153,
-      "clicks": 1,
-      "ctr": 0.006535947712418301,
-      "position": 5.2,
-      "rankingUrl": "https://aboutwallart.com/collections/above-fireplaces",
-      "intent": "product"
     },
     {
       "keyword": "images",
       "impressions": 49,
       "clicks": 1,
       "ctr": 0.02040816326530612,
-      "position": 5.2,
+      "position": 5,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/how-do-i-plan-a-gallery-wall-layout",
       "intent": "blog"
     },
     {
-      "keyword": "black and white bedroom prints",
-      "impressions": 32,
-      "clicks": 1,
-      "ctr": 0.03125,
-      "position": 5.3,
-      "rankingUrl": "https://aboutwallart.com/products/print-love-word-art-set-of-3-wall-art-prints-for-bedroom",
-      "intent": "product"
-    },
-    {
       "keyword": "what colour curtains go with grey walls in living room",
-      "impressions": 82,
+      "impressions": 79,
       "clicks": 1,
-      "ctr": 0.012195121951219513,
-      "position": 5.3,
+      "ctr": 0.012658227848101266,
+      "position": 5.1,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/master-what-color-curtains-for-grey-walls-like-a-professional-designer",
       "intent": "blog"
     },
     {
-      "keyword": "3 pictures for living room",
-      "impressions": 52,
+      "keyword": "cheap decorating ideas for living room walls",
+      "impressions": 382,
+      "clicks": 4,
+      "ctr": 0.010471204188481676,
+      "position": 5.2,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/10-creative-ideas-for-decorating-your-living-room-wall",
+      "intent": "blog"
+    },
+    {
+      "keyword": "fireplace picture for wall",
+      "impressions": 147,
       "clicks": 1,
-      "ctr": 0.019230769230769232,
+      "ctr": 0.006802721088435374,
+      "position": 5.2,
+      "rankingUrl": "https://aboutwallart.com/collections/above-fireplaces",
+      "intent": "product"
+    },
+    {
+      "keyword": "industrial boho",
+      "impressions": 40,
+      "clicks": 1,
+      "ctr": 0.025,
+      "position": 5.2,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/can-i-combine-boho-and-industrial-textures",
+      "intent": "blog"
+    },
+    {
+      "keyword": "pictures for a living room",
+      "impressions": 81,
+      "clicks": 1,
+      "ctr": 0.012345679012345678,
+      "position": 5.2,
+      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
+      "intent": "product"
+    },
+    {
+      "keyword": "3 pictures for living room",
+      "impressions": 50,
+      "clicks": 1,
+      "ctr": 0.02,
       "position": 5.4,
       "rankingUrl": "https://aboutwallart.com/products/large-paintings-for-living-room-wall-set-of-3-wall-art-prints",
       "intent": "product"
     },
     {
-      "keyword": "boho industrial",
-      "impressions": 30,
+      "keyword": "black and white bedroom prints",
+      "impressions": 31,
       "clicks": 1,
-      "ctr": 0.03333333333333333,
+      "ctr": 0.03225806451612903,
       "position": 5.4,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/can-i-combine-boho-and-industrial-textures",
+      "rankingUrl": "https://aboutwallart.com/products/print-love-word-art-set-of-3-wall-art-prints-for-bedroom",
       "intent": "product"
     },
     {
       "keyword": "picture for living room",
-      "impressions": 392,
+      "impressions": 390,
       "clicks": 1,
-      "ctr": 0.002551020408163265,
+      "ctr": 0.002564102564102564,
+      "position": 5.5,
+      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
+      "intent": "product"
+    },
+    {
+      "keyword": "pictures for lounges",
+      "impressions": 86,
+      "clicks": 1,
+      "ctr": 0.011627906976744186,
       "position": 5.5,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
       "keyword": "3 piece christian wall art",
-      "impressions": 58,
+      "impressions": 56,
       "clicks": 2,
-      "ctr": 0.034482758620689655,
+      "ctr": 0.03571428571428571,
       "position": 5.6,
       "rankingUrl": "https://aboutwallart.com/products/christian-artwork-set-of-3-wall-art-prints",
       "intent": "product"
     },
     {
-      "keyword": "pictures for lounges",
-      "impressions": 84,
+      "keyword": "pictures for walls in living room",
+      "impressions": 68,
       "clicks": 1,
-      "ctr": 0.011904761904761904,
+      "ctr": 0.014705882352941176,
       "position": 5.6,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
+      "keyword": "classy bathroom wall art",
+      "impressions": 595,
+      "clicks": 3,
+      "ctr": 0.005042016806722689,
+      "position": 5.7,
+      "rankingUrl": "https://aboutwallart.com/products/classy-bathroom-wall-art-uk-set-of-3-wall-art-prints",
+      "intent": "product"
+    },
+    {
       "keyword": "pictures for wall living room",
-      "impressions": 222,
+      "impressions": 223,
       "clicks": 1,
-      "ctr": 0.0045045045045045045,
+      "ctr": 0.004484304932735426,
       "position": 5.7,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
@@ -270,118 +279,91 @@
       "intent": "product"
     },
     {
-      "keyword": "classy bathroom wall art",
-      "impressions": 578,
-      "clicks": 2,
-      "ctr": 0.0034602076124567475,
-      "position": 5.8,
-      "rankingUrl": "https://aboutwallart.com/products/classy-bathroom-wall-art-uk-set-of-3-wall-art-prints",
-      "intent": "product"
-    },
-    {
-      "keyword": "pictures for walls in living room",
-      "impressions": 64,
-      "clicks": 1,
-      "ctr": 0.015625,
-      "position": 5.8,
-      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
-      "intent": "product"
-    },
-    {
       "keyword": "art for office wall",
-      "impressions": 55,
+      "impressions": 56,
       "clicks": 1,
-      "ctr": 0.01818181818181818,
-      "position": 5.9,
+      "ctr": 0.017857142857142856,
+      "position": 5.8,
       "rankingUrl": "https://aboutwallart.com/products/ideas-for-office-wall-decor-set-of-3-wall-art-prints",
       "intent": "product"
     },
     {
       "keyword": "living room pictures for wall",
-      "impressions": 598,
+      "impressions": 593,
       "clicks": 1,
-      "ctr": 0.0016722408026755853,
+      "ctr": 0.0016863406408094434,
       "position": 5.9,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
-      "keyword": "wall art for hallway",
-      "impressions": 575,
-      "clicks": 1,
-      "ctr": 0.0017391304347826088,
-      "position": 5.9,
-      "rankingUrl": "https://aboutwallart.com/collections/hallways",
-      "intent": "product"
-    },
-    {
       "keyword": "pictures for living room",
-      "impressions": 2743,
-      "clicks": 11,
-      "ctr": 0.004010207801676996,
+      "impressions": 2704,
+      "clicks": 10,
+      "ctr": 0.0036982248520710057,
       "position": 6,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/hanging-framed-pictures-in-living-room-a-design-guide",
       "intent": "product"
     },
     {
-      "keyword": "best wall pictures for living room",
-      "impressions": 546,
-      "clicks": 2,
-      "ctr": 0.003663003663003663,
-      "position": 6,
-      "rankingUrl": "https://aboutwallart.com/products/large-paintings-for-living-room-wall-set-of-3-wall-art-prints",
-      "intent": "blog"
-    },
-    {
-      "keyword": "3 piece wall art for living room",
-      "impressions": 677,
-      "clicks": 3,
-      "ctr": 0.004431314623338257,
-      "position": 6.1,
-      "rankingUrl": "https://aboutwallart.com/products/living-room-wall-art-decor-set-of-3-chinoiserie-wall-art-prints",
-      "intent": "product"
-    },
-    {
       "keyword": "bathroom pictures for wall",
-      "impressions": 394,
-      "clicks": 2,
-      "ctr": 0.005076142131979695,
-      "position": 6.1,
+      "impressions": 364,
+      "clicks": 1,
+      "ctr": 0.0027472527472527475,
+      "position": 6,
       "rankingUrl": "https://aboutwallart.com/products/wall-decor-for-a-bathroom-set-of-3-botanical-framed-wall-art",
       "intent": "product"
     },
     {
+      "keyword": "best wall pictures for living room",
+      "impressions": 528,
+      "clicks": 2,
+      "ctr": 0.003787878787878788,
+      "position": 6.1,
+      "rankingUrl": "https://aboutwallart.com/products/large-paintings-for-living-room-wall-set-of-3-wall-art-prints",
+      "intent": "blog"
+    },
+    {
       "keyword": "what is the 3-5-7 rule in decorating?",
-      "impressions": 45,
+      "impressions": 43,
       "clicks": 1,
-      "ctr": 0.022222222222222223,
+      "ctr": 0.023255813953488372,
       "position": 6.1,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/what-is-the-3-5-7-rule-in-decorating",
       "intent": "blog"
     },
     {
+      "keyword": "3 piece wall art for living room",
+      "impressions": 667,
+      "clicks": 3,
+      "ctr": 0.004497751124437781,
+      "position": 6.2,
+      "rankingUrl": "https://aboutwallart.com/products/living-room-wall-art-decor-set-of-3-chinoiserie-wall-art-prints",
+      "intent": "product"
+    },
+    {
       "keyword": "pictures for living room wall",
-      "impressions": 584,
-      "clicks": 4,
-      "ctr": 0.00684931506849315,
+      "impressions": 580,
+      "clicks": 5,
+      "ctr": 0.008620689655172414,
       "position": 6.4,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
       "keyword": "living room wall pictures",
-      "impressions": 265,
+      "impressions": 255,
       "clicks": 2,
-      "ctr": 0.007547169811320755,
+      "ctr": 0.00784313725490196,
       "position": 6.4,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
       "keyword": "bathroom prints set of 3",
-      "impressions": 60,
+      "impressions": 59,
       "clicks": 1,
-      "ctr": 0.016666666666666666,
+      "ctr": 0.01694915254237288,
       "position": 6.4,
       "rankingUrl": "https://aboutwallart.com/products/art-for-a-bathroom-wall-set-of-3-wall-art-prints",
       "intent": "product"
@@ -396,120 +378,147 @@
       "intent": "product"
     },
     {
-      "keyword": "paintings for living room walls",
-      "impressions": 37,
-      "clicks": 1,
-      "ctr": 0.02702702702702703,
-      "position": 6.6,
-      "rankingUrl": "https://aboutwallart.com/",
-      "intent": "product"
-    },
-    {
       "keyword": "prints for bathroom wall art",
-      "impressions": 36,
+      "impressions": 35,
       "clicks": 1,
-      "ctr": 0.027777777777777776,
+      "ctr": 0.02857142857142857,
       "position": 6.6,
       "rankingUrl": "https://aboutwallart.com/collections/bathroom-decor-for-walls",
       "intent": "product"
     },
     {
-      "keyword": "boho wall art for living room",
-      "impressions": 40,
+      "keyword": "what is canvas art",
+      "impressions": 59,
       "clicks": 1,
-      "ctr": 0.025,
+      "ctr": 0.01694915254237288,
+      "position": 6.6,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/what-is-canvas-art",
+      "intent": "blog"
+    },
+    {
+      "keyword": "warna cream dan abu-abu apakah cocok",
+      "impressions": 48,
+      "clicks": 1,
+      "ctr": 0.020833333333333332,
       "position": 6.7,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/boho-art-design-how-to-master-bohemian-wall-decor",
-      "intent": "product"
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/do-beige-and-grey-go-together-heres-how-to-make-it-work",
+      "intent": "blog"
     },
     {
       "keyword": "old money house interior",
-      "impressions": 116,
+      "impressions": 112,
       "clicks": 2,
-      "ctr": 0.017241379310344827,
+      "ctr": 0.017857142857142856,
       "position": 6.8,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
       "intent": "blog"
     },
     {
-      "keyword": "7 types of interior design",
-      "impressions": 118,
+      "keyword": "boho wall art for living room",
+      "impressions": 39,
       "clicks": 1,
-      "ctr": 0.00847457627118644,
+      "ctr": 0.02564102564102564,
       "position": 6.8,
-      "rankingUrl": "https://aboutwallart.com/pages/interior-design-styles-explained",
-      "intent": "blog"
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/boho-art-design-how-to-master-bohemian-wall-decor",
+      "intent": "product"
+    },
+    {
+      "keyword": "paintings for living room walls",
+      "impressions": 36,
+      "clicks": 1,
+      "ctr": 0.027777777777777776,
+      "position": 6.8,
+      "rankingUrl": "https://aboutwallart.com/",
+      "intent": "product"
     },
     {
       "keyword": "wall pictures for living room",
-      "impressions": 1582,
+      "impressions": 1607,
       "clicks": 8,
-      "ctr": 0.0050568900126422255,
-      "position": 7,
+      "ctr": 0.004978220286247666,
+      "position": 6.9,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
-      "keyword": "living room portraits",
-      "impressions": 80,
+      "keyword": "7 types of interior design",
+      "impressions": 117,
       "clicks": 1,
-      "ctr": 0.0125,
-      "position": 7,
+      "ctr": 0.008547008547008548,
+      "position": 6.9,
+      "rankingUrl": "https://aboutwallart.com/pages/interior-design-styles-explained",
+      "intent": "blog"
+    },
+    {
+      "keyword": "living room portraits",
+      "impressions": 81,
+      "clicks": 1,
+      "ctr": 0.012345679012345678,
+      "position": 6.9,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
     },
     {
       "keyword": "fireplace art",
-      "impressions": 92,
+      "impressions": 94,
       "clicks": 1,
-      "ctr": 0.010869565217391304,
-      "position": 7.2,
+      "ctr": 0.010638297872340425,
+      "position": 7.1,
       "rankingUrl": "https://aboutwallart.com/collections/above-fireplaces",
       "intent": "product"
     },
     {
       "keyword": "christian framed wall art",
-      "impressions": 149,
+      "impressions": 157,
       "clicks": 1,
-      "ctr": 0.006711409395973154,
-      "position": 7.3,
+      "ctr": 0.006369426751592357,
+      "position": 7.6,
       "rankingUrl": "https://aboutwallart.com/products/christian-artwork-set-of-3-wall-art-prints",
       "intent": "product"
     },
     {
       "keyword": "birthstone gifts not jewelry",
-      "impressions": 225,
-      "clicks": 7,
-      "ctr": 0.03111111111111111,
+      "impressions": 229,
+      "clicks": 6,
+      "ctr": 0.026200873362445413,
       "position": 7.8,
       "rankingUrl": "https://aboutwallart.com/collections/birthstone-gifts-that-arent-jewelry",
       "intent": "blog"
     },
     {
       "keyword": "living room pictures",
-      "impressions": 835,
+      "impressions": 849,
       "clicks": 10,
-      "ctr": 0.011976047904191617,
+      "ctr": 0.011778563015312132,
       "position": 7.9,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/small-farmhouse-living-room-cozy-rustic-design-ideas",
       "intent": "product"
     },
     {
       "keyword": "islamic modern wall art",
-      "impressions": 52,
+      "impressions": 53,
       "clicks": 1,
-      "ctr": 0.019230769230769232,
-      "position": 8,
+      "ctr": 0.018867924528301886,
+      "position": 7.9,
       "rankingUrl": "https://aboutwallart.com/collections/wall-islamic-art",
       "intent": "product"
     },
     {
-      "keyword": "grey walls",
-      "impressions": 262,
+      "keyword": "home decor write for us",
+      "impressions": 137,
+      "clicks": 3,
+      "ctr": 0.021897810218978103,
+      "position": 8,
+      "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
+      "intent": "blog"
+    },
+    {
+      "keyword": "professional office wall decor ideas",
+      "impressions": 162,
       "clicks": 1,
-      "ctr": 0.003816793893129771,
-      "position": 8.1,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/choosing-the-right-art-for-grey-walls",
+      "ctr": 0.006172839506172839,
+      "position": 8,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/smart-ways-to-decorate-a-professional-office-for-style-and-productivity",
       "intent": "blog"
     },
     {
@@ -522,28 +531,37 @@
       "intent": "blog"
     },
     {
-      "keyword": "home decor write for us",
-      "impressions": 139,
+      "keyword": "trendy wall art",
+      "impressions": 114,
       "clicks": 1,
-      "ctr": 0.007194244604316547,
-      "position": 8.3,
+      "ctr": 0.008771929824561403,
+      "position": 8.2,
+      "rankingUrl": "https://aboutwallart.com/collections/best-sellers",
+      "intent": "product"
+    },
+    {
+      "keyword": "write for us + furniture",
+      "impressions": 36,
+      "clicks": 1,
+      "ctr": 0.027777777777777776,
+      "position": 8.2,
       "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
       "intent": "blog"
     },
     {
-      "keyword": "professional office wall decor ideas",
-      "impressions": 167,
-      "clicks": 1,
-      "ctr": 0.005988023952095809,
-      "position": 8.3,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/smart-ways-to-decorate-a-professional-office-for-style-and-productivity",
+      "keyword": "old money interior design",
+      "impressions": 149,
+      "clicks": 2,
+      "ctr": 0.013422818791946308,
+      "position": 8.4,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
       "intent": "blog"
     },
     {
       "keyword": "pictures for lounge wall",
-      "impressions": 86,
-      "clicks": 2,
-      "ctr": 0.023255813953488372,
+      "impressions": 87,
+      "clicks": 1,
+      "ctr": 0.011494252873563218,
       "position": 8.4,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
       "intent": "product"
@@ -558,147 +576,111 @@
       "intent": "blog"
     },
     {
-      "keyword": "trendy wall art",
-      "impressions": 101,
-      "clicks": 1,
-      "ctr": 0.009900990099009901,
-      "position": 8.4,
-      "rankingUrl": "https://aboutwallart.com/collections/best-sellers",
-      "intent": "product"
-    },
-    {
-      "keyword": "old money interior design",
-      "impressions": 149,
-      "clicks": 2,
-      "ctr": 0.013422818791946308,
-      "position": 8.5,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
-      "intent": "blog"
-    },
-    {
       "keyword": "christian wall decor",
-      "impressions": 689,
+      "impressions": 664,
       "clicks": 1,
-      "ctr": 0.001451378809869376,
+      "ctr": 0.0015060240963855422,
       "position": 8.5,
       "rankingUrl": "https://aboutwallart.com/products/large-art-for-living-room-set-of-3-christian-wall-art-prints",
       "intent": "product"
     },
     {
-      "keyword": "office artwork ideas",
-      "impressions": 31,
+      "keyword": "yes",
+      "impressions": 150,
       "clicks": 1,
-      "ctr": 0.03225806451612903,
-      "position": 8.5,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/best-wall-art-for-offices-with-limited-wall-space",
-      "intent": "blog"
-    },
-    {
-      "keyword": "small bathroom wall decor ideas",
-      "impressions": 158,
-      "clicks": 1,
-      "ctr": 0.006329113924050633,
-      "position": 8.5,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/elevate-your-space-small-bathroom-wall-art-ideas",
+      "ctr": 0.006666666666666667,
+      "position": 8.6,
+      "rankingUrl": "https://aboutwallart.com/products/black-framed-picture-french-country-botanical-floral-wall-art-prints-set-of-3",
       "intent": "blog"
     },
     {
       "keyword": "old money decor",
-      "impressions": 119,
+      "impressions": 120,
       "clicks": 1,
-      "ctr": 0.008403361344537815,
+      "ctr": 0.008333333333333333,
       "position": 8.7,
       "rankingUrl": "https://aboutwallart.com/pages/old-money-home-decor",
       "intent": "blog"
     },
     {
-      "keyword": "above fireplace art",
-      "impressions": 37,
+      "keyword": "small bathroom wall decor ideas",
+      "impressions": 153,
       "clicks": 1,
-      "ctr": 0.02702702702702703,
+      "ctr": 0.006535947712418301,
       "position": 8.8,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/elevate-your-space-small-bathroom-wall-art-ideas",
+      "intent": "blog"
+    },
+    {
+      "keyword": "above fireplace art",
+      "impressions": 35,
+      "clicks": 1,
+      "ctr": 0.02857142857142857,
+      "position": 8.9,
       "rankingUrl": "https://aboutwallart.com/collections/above-fireplaces",
       "intent": "product"
     },
     {
-      "keyword": "christian wall art for living room",
-      "impressions": 395,
-      "clicks": 1,
-      "ctr": 0.002531645569620253,
-      "position": 8.8,
-      "rankingUrl": "https://aboutwallart.com/collections/christian-wall-art",
-      "intent": "product"
-    },
-    {
       "keyword": "breakfast room decor",
-      "impressions": 53,
+      "impressions": 54,
       "clicks": 1,
-      "ctr": 0.018867924528301886,
+      "ctr": 0.018518518518518517,
       "position": 8.9,
       "rankingUrl": "https://aboutwallart.com/collections/breakfast-nook-decor",
       "intent": "blog"
     },
     {
-      "keyword": "fireplace artwork",
-      "impressions": 38,
+      "keyword": "christian wall art for living room",
+      "impressions": 384,
       "clicks": 1,
-      "ctr": 0.02631578947368421,
+      "ctr": 0.0026041666666666665,
+      "position": 8.9,
+      "rankingUrl": "https://aboutwallart.com/collections/christian-wall-art",
+      "intent": "product"
+    },
+    {
+      "keyword": "fireplace artwork",
+      "impressions": 39,
+      "clicks": 1,
+      "ctr": 0.02564102564102564,
       "position": 8.9,
       "rankingUrl": "https://aboutwallart.com/collections/above-fireplaces",
       "intent": "product"
     },
     {
-      "keyword": "islamic wall art with frame",
-      "impressions": 140,
-      "clicks": 1,
-      "ctr": 0.007142857142857143,
-      "position": 9,
-      "rankingUrl": "https://aboutwallart.com/products/islamic-framed-wall-art-print",
-      "intent": "product"
-    },
-    {
-      "keyword": "yes",
-      "impressions": 157,
-      "clicks": 1,
-      "ctr": 0.006369426751592357,
-      "position": 9,
-      "rankingUrl": "https://aboutwallart.com/products/black-framed-picture-french-country-botanical-floral-wall-art-prints-set-of-3",
-      "intent": "blog"
-    },
-    {
       "keyword": "artwork bedroom",
-      "impressions": 57,
+      "impressions": 56,
       "clicks": 1,
-      "ctr": 0.017543859649122806,
-      "position": 9.1,
+      "ctr": 0.017857142857142856,
+      "position": 9,
       "rankingUrl": "https://aboutwallart.com/products/bedroom-art-prints-set-of-3-framed-wall-prints",
       "intent": "product"
     },
     {
       "keyword": "scandinavian wall art",
-      "impressions": 750,
+      "impressions": 755,
       "clicks": 1,
-      "ctr": 0.0013333333333333333,
+      "ctr": 0.0013245033112582781,
       "position": 9.1,
       "rankingUrl": "https://aboutwallart.com/collections/scandinavian-wall-art",
       "intent": "product"
     },
     {
-      "keyword": "artwork for home office",
-      "impressions": 83,
+      "keyword": "islamic wall art with frame",
+      "impressions": 134,
       "clicks": 1,
-      "ctr": 0.012048192771084338,
+      "ctr": 0.007462686567164179,
       "position": 9.2,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/office-wall-decor-ideas-trending-wall-art-ideas-for-every-room",
+      "rankingUrl": "https://aboutwallart.com/products/islamic-framed-wall-art-print",
       "intent": "product"
     },
     {
-      "keyword": "old money bedroom design",
-      "impressions": 36,
+      "keyword": "best photo frame size for wall",
+      "impressions": 32,
       "clicks": 1,
-      "ctr": 0.027777777777777776,
-      "position": 9.2,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
+      "ctr": 0.03125,
+      "position": 9.3,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/determining-what-frame-size-do-i-need-for-my-space",
       "intent": "blog"
     },
     {
@@ -706,133 +688,142 @@
       "impressions": 57,
       "clicks": 1,
       "ctr": 0.017543859649122806,
-      "position": 9.2,
+      "position": 9.3,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
+      "intent": "blog"
+    },
+    {
+      "keyword": "old money bedroom design",
+      "impressions": 32,
+      "clicks": 1,
+      "ctr": 0.03125,
+      "position": 9.4,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
       "intent": "blog"
     },
     {
       "keyword": "office art",
-      "impressions": 1314,
+      "impressions": 1295,
       "clicks": 2,
-      "ctr": 0.0015220700152207,
+      "ctr": 0.0015444015444015444,
       "position": 9.5,
       "rankingUrl": "https://aboutwallart.com/products/art-wall-office-set-of-3-framed-wall-art",
       "intent": "product"
     },
     {
-      "keyword": "best photo frame size for wall",
-      "impressions": 34,
+      "keyword": "artwork for home office",
+      "impressions": 84,
       "clicks": 1,
-      "ctr": 0.029411764705882353,
-      "position": 9.7,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/determining-what-frame-size-do-i-need-for-my-space",
-      "intent": "blog"
-    },
-    {
-      "keyword": "islamic pictures for wall",
-      "impressions": 90,
-      "clicks": 1,
-      "ctr": 0.011111111111111112,
-      "position": 9.9,
-      "rankingUrl": "https://aboutwallart.com/collections/wall-islamic-art",
-      "intent": "product"
-    },
-    {
-      "keyword": "large prints for walls",
-      "impressions": 693,
-      "clicks": 1,
-      "ctr": 0.001443001443001443,
-      "position": 10,
-      "rankingUrl": "https://aboutwallart.com/products/living-room-wall-art-decor-set-of-3-chinoiserie-wall-art-prints",
+      "ctr": 0.011904761904761904,
+      "position": 9.5,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/office-wall-decor-ideas-trending-wall-art-ideas-for-every-room",
       "intent": "product"
     },
     {
       "keyword": "write for us home decoration",
-      "impressions": 46,
+      "impressions": 51,
       "clicks": 2,
-      "ctr": 0.043478260869565216,
-      "position": 10.2,
+      "ctr": 0.0392156862745098,
+      "position": 9.7,
       "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
       "intent": "blog"
-    },
-    {
-      "keyword": "old money home decor",
-      "impressions": 73,
-      "clicks": 1,
-      "ctr": 0.0136986301369863,
-      "position": 10.2,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
-      "intent": "blog"
-    },
-    {
-      "keyword": "framed wall art for living room",
-      "impressions": 672,
-      "clicks": 1,
-      "ctr": 0.001488095238095238,
-      "position": 10.3,
-      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
-      "intent": "product"
-    },
-    {
-      "keyword": "bedroom wall art",
-      "impressions": 34,
-      "clicks": 1,
-      "ctr": 0.029411764705882353,
-      "position": 10.4,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/the-best-art-for-bedrooms-relaxing-pieces-and-placement-tips",
-      "intent": "product"
     },
     {
       "keyword": "beach wall art for living room",
       "impressions": 46,
       "clicks": 2,
       "ctr": 0.043478260869565216,
-      "position": 10.7,
+      "position": 10,
       "rankingUrl": "https://aboutwallart.com/collections/coastal-decor",
       "intent": "product"
     },
     {
-      "keyword": "waterproof art for bathroom",
-      "impressions": 54,
+      "keyword": "islamic pictures for wall",
+      "impressions": 91,
       "clicks": 1,
-      "ctr": 0.018518518518518517,
+      "ctr": 0.01098901098901099,
+      "position": 10,
+      "rankingUrl": "https://aboutwallart.com/collections/wall-islamic-art",
+      "intent": "product"
+    },
+    {
+      "keyword": "large prints for walls",
+      "impressions": 672,
+      "clicks": 1,
+      "ctr": 0.001488095238095238,
+      "position": 10.1,
+      "rankingUrl": "https://aboutwallart.com/products/living-room-wall-art-decor-set-of-3-chinoiserie-wall-art-prints",
+      "intent": "product"
+    },
+    {
+      "keyword": "framed wall art for living room",
+      "impressions": 616,
+      "clicks": 1,
+      "ctr": 0.0016233766233766235,
+      "position": 10.2,
+      "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
+      "intent": "product"
+    },
+    {
+      "keyword": "old money home decor",
+      "impressions": 74,
+      "clicks": 1,
+      "ctr": 0.013513513513513514,
+      "position": 10.2,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/old-money-style-interiors-classic-design-trends",
+      "intent": "blog"
+    },
+    {
+      "keyword": "bedroom wall art",
+      "impressions": 34,
+      "clicks": 1,
+      "ctr": 0.029411764705882353,
+      "position": 10.6,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/the-best-art-for-bedrooms-relaxing-pieces-and-placement-tips",
+      "intent": "product"
+    },
+    {
+      "keyword": "waterproof art for bathroom",
+      "impressions": 58,
+      "clicks": 1,
+      "ctr": 0.017241379310344827,
       "position": 10.7,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/moisture-resistant-restroom-wall-art-what-actually-works",
       "intent": "product"
     },
     {
-      "keyword": "3-5-7 rule interior design",
-      "impressions": 39,
-      "clicks": 1,
-      "ctr": 0.02564102564102564,
+      "keyword": "write for us furniture",
+      "impressions": 41,
+      "clicks": 2,
+      "ctr": 0.04878048780487805,
       "position": 11.1,
+      "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
+      "intent": "blog"
+    },
+    {
+      "keyword": "does grey and beige go together",
+      "impressions": 38,
+      "clicks": 1,
+      "ctr": 0.02631578947368421,
+      "position": 11.6,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/do-beige-and-grey-go-together-heres-how-to-make-it-work",
+      "intent": "blog"
+    },
+    {
+      "keyword": "3-5-7 rule interior design",
+      "impressions": 35,
+      "clicks": 1,
+      "ctr": 0.02857142857142857,
+      "position": 11.8,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/what-is-the-3-5-7-rule-in-decorating",
       "intent": "blog"
     },
     {
-      "keyword": "office wall decor",
-      "impressions": 568,
-      "clicks": 24,
-      "ctr": 0.04225352112676056,
-      "position": 12,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/office-wall-decor-ideas-trending-wall-art-ideas-for-every-room",
-      "intent": "product"
-    },
-    {
-      "keyword": "art for wall",
-      "impressions": 73,
-      "clicks": 1,
-      "ctr": 0.0136986301369863,
-      "position": 12.3,
-      "rankingUrl": "https://aboutwallart.com/products/wall-art-neutral-set-of-3-framed-wall-art-prints",
-      "intent": "product"
-    },
-    {
       "keyword": "furniture write for us",
-      "impressions": 53,
+      "impressions": 57,
       "clicks": 1,
-      "ctr": 0.018867924528301886,
-      "position": 12.3,
+      "ctr": 0.017543859649122806,
+      "position": 12.2,
       "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
       "intent": "blog"
     },
@@ -841,53 +832,98 @@
       "impressions": 35,
       "clicks": 1,
       "ctr": 0.02857142857142857,
-      "position": 12.3,
+      "position": 12.2,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/hanging-framed-pictures-in-living-room-a-design-guide",
       "intent": "product"
     },
     {
+      "keyword": "office wall decor",
+      "impressions": 573,
+      "clicks": 23,
+      "ctr": 0.04013961605584642,
+      "position": 12.3,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/office-wall-decor-ideas-trending-wall-art-ideas-for-every-room",
+      "intent": "product"
+    },
+    {
+      "keyword": "art for wall",
+      "impressions": 78,
+      "clicks": 1,
+      "ctr": 0.01282051282051282,
+      "position": 12.3,
+      "rankingUrl": "https://aboutwallart.com/products/wall-art-neutral-set-of-3-framed-wall-art-prints",
+      "intent": "product"
+    },
+    {
       "keyword": "wallart",
-      "impressions": 391,
+      "impressions": 401,
       "clicks": 2,
-      "ctr": 0.005115089514066497,
+      "ctr": 0.004987531172069825,
       "position": 12.9,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/what-is-wall-art-guide",
       "intent": "product"
     },
     {
       "keyword": "write for us home decor",
-      "impressions": 73,
+      "impressions": 76,
       "clicks": 11,
-      "ctr": 0.1506849315068493,
-      "position": 13.2,
+      "ctr": 0.14473684210526316,
+      "position": 13,
       "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
       "intent": "blog"
     },
     {
-      "keyword": "bathroom wall art ideas",
-      "impressions": 125,
+      "keyword": "gray and beige living room",
+      "impressions": 134,
       "clicks": 1,
-      "ctr": 0.008,
-      "position": 13.3,
-      "rankingUrl": "https://aboutwallart.com/collections/bathroom-decor-for-walls",
+      "ctr": 0.007462686567164179,
+      "position": 13.1,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/the-ultimate-guide-to-styling-grey-and-beige-living-room",
+      "intent": "blog"
+    },
+    {
+      "keyword": "dining room art ideas",
+      "impressions": 109,
+      "clicks": 1,
+      "ctr": 0.009174311926605505,
+      "position": 13.2,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/stylish-ideas-for-your-perfect-dine-in-room",
       "intent": "blog"
     },
     {
       "keyword": "wall art",
-      "impressions": 5883,
+      "impressions": 5914,
       "clicks": 26,
-      "ctr": 0.004419513853476118,
-      "position": 13.4,
+      "ctr": 0.00439634764964491,
+      "position": 13.3,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/best-budget-friendly-office-wall-art-options",
       "intent": "product"
     },
     {
-      "keyword": "living room picture ideas",
-      "impressions": 76,
+      "keyword": "bathroom wall art ideas",
+      "impressions": 122,
       "clicks": 1,
-      "ctr": 0.013157894736842105,
-      "position": 14,
+      "ctr": 0.00819672131147541,
+      "position": 13.4,
+      "rankingUrl": "https://aboutwallart.com/collections/bathroom-decor-for-walls",
+      "intent": "blog"
+    },
+    {
+      "keyword": "living room picture ideas",
+      "impressions": 77,
+      "clicks": 1,
+      "ctr": 0.012987012987012988,
+      "position": 13.8,
       "rankingUrl": "https://aboutwallart.com/collections/framed-wall-pictures-for-living-room",
+      "intent": "blog"
+    },
+    {
+      "keyword": "interior design write for us",
+      "impressions": 57,
+      "clicks": 4,
+      "ctr": 0.07017543859649122,
+      "position": 14.3,
+      "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
       "intent": "blog"
     },
     {
@@ -901,21 +937,21 @@
     },
     {
       "keyword": "home decor for men",
-      "impressions": 45,
+      "impressions": 42,
       "clicks": 1,
-      "ctr": 0.022222222222222223,
+      "ctr": 0.023809523809523808,
       "position": 14.4,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/masculine-home-decor-stylish-ideas-to-elevate-any-modern-space",
       "intent": "blog"
     },
     {
-      "keyword": "interior design write for us",
-      "impressions": 49,
-      "clicks": 2,
-      "ctr": 0.04081632653061224,
-      "position": 15,
-      "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
-      "intent": "blog"
+      "keyword": "master bedroom wall art above bed",
+      "impressions": 52,
+      "clicks": 1,
+      "ctr": 0.019230769230769232,
+      "position": 14.9,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/wall-art-above-bed-choosing-the-perfect-master-bedroom-piece",
+      "intent": "product"
     },
     {
       "keyword": "wall art styles",
@@ -927,31 +963,22 @@
       "intent": "blog"
     },
     {
-      "keyword": "master bedroom wall art above bed",
-      "impressions": 51,
-      "clicks": 1,
-      "ctr": 0.0196078431372549,
-      "position": 15.2,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/wall-art-above-bed-choosing-the-perfect-master-bedroom-piece",
-      "intent": "product"
-    },
-    {
-      "keyword": "bathroom art ideas",
-      "impressions": 102,
-      "clicks": 1,
-      "ctr": 0.00980392156862745,
-      "position": 15.6,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/bathroom-wall-decor-ideas-for-spa-like-spaces",
+      "keyword": "write for us interior design",
+      "impressions": 32,
+      "clicks": 2,
+      "ctr": 0.0625,
+      "position": 15.7,
+      "rankingUrl": "https://aboutwallart.com/pages/write-for-us",
       "intent": "blog"
     },
     {
-      "keyword": "christian wall art",
-      "impressions": 108,
-      "clicks": 2,
-      "ctr": 0.018518518518518517,
+      "keyword": "bathroom art ideas",
+      "impressions": 103,
+      "clicks": 1,
+      "ctr": 0.009708737864077669,
       "position": 15.7,
-      "rankingUrl": "https://aboutwallart.com/collections/christian-wall-art",
-      "intent": "product"
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/bathroom-wall-decor-ideas-for-spa-like-spaces",
+      "intent": "blog"
     },
     {
       "keyword": "wall decor for living room",
@@ -963,29 +990,38 @@
       "intent": "product"
     },
     {
-      "keyword": "kitchen wall art",
-      "impressions": 122,
-      "clicks": 1,
-      "ctr": 0.00819672131147541,
-      "position": 20.2,
-      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/kitchen-wall-art-expert-interior-design-tips-trends-2026",
+      "keyword": "christian wall art",
+      "impressions": 117,
+      "clicks": 2,
+      "ctr": 0.017094017094017096,
+      "position": 16.1,
+      "rankingUrl": "https://aboutwallart.com/collections/christian-wall-art",
       "intent": "product"
     },
     {
       "keyword": "modern wall art",
-      "impressions": 236,
+      "impressions": 269,
       "clicks": 1,
-      "ctr": 0.00423728813559322,
-      "position": 20.2,
+      "ctr": 0.0037174721189591076,
+      "position": 19.4,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/the-next-5-years-home-decor-design-trends",
       "intent": "product"
     },
     {
+      "keyword": "kitchen wall art",
+      "impressions": 119,
+      "clicks": 1,
+      "ctr": 0.008403361344537815,
+      "position": 20.5,
+      "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration/kitchen-wall-art-expert-interior-design-tips-trends-2026",
+      "intent": "product"
+    },
+    {
       "keyword": "wall art uk",
-      "impressions": 157,
+      "impressions": 161,
       "clicks": 2,
-      "ctr": 0.012738853503184714,
-      "position": 21.7,
+      "ctr": 0.012422360248447204,
+      "position": 21.6,
       "rankingUrl": "https://aboutwallart.com/blogs/news-articles-home-decor-inspiration",
       "intent": "product"
     },
@@ -1000,19 +1036,19 @@
     },
     {
       "keyword": "wall decor",
-      "impressions": 433,
+      "impressions": 427,
       "clicks": 2,
-      "ctr": 0.004618937644341801,
-      "position": 30,
+      "ctr": 0.00468384074941452,
+      "position": 29.8,
       "rankingUrl": "https://aboutwallart.com/",
       "intent": "product"
     },
     {
       "keyword": "home art",
-      "impressions": 43,
+      "impressions": 42,
       "clicks": 1,
-      "ctr": 0.023255813953488372,
-      "position": 36.8,
+      "ctr": 0.023809523809523808,
+      "position": 37.2,
       "rankingUrl": "https://aboutwallart.com/",
       "intent": "product"
     }
