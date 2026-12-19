@@ -199,6 +199,13 @@
           "pb": "personal",
           "type": "oneoff",
           "highlight": true
+        },
+        {
+          "id": "mo44hy0p",
+          "name": "New expense",
+          "amount": 0,
+          "pb": "business",
+          "type": "fixed"
         }
       ]
     }
