@@ -205,7 +205,8 @@
           "name": "Surreal",
           "amount": 26.88,
           "pb": "personal",
-          "type": "fixed",
+          "type": "variable",
+          "variablePending": false,
           "highlight": true
         }
       ]
