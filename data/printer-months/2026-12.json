@@ -1,23 +1,23 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-16T17:00:16.207Z",
+  "frozenAt": "2026-12-21T21:09:30.916Z",
   "currency": "£",
   "totals": {
-    "paper": 49.52,
-    "inkEst": 31.68,
-    "inkFixed": 6.5,
-    "supplies": 323.6,
-    "printerFee": 32.4,
+    "paper": 80.54,
+    "inkEst": 47.52,
+    "inkFixed": 8.3,
+    "supplies": 427.77,
+    "printerFee": 48.6,
     "mounts": 0,
     "waste": 0,
-    "total": 443.7,
+    "total": 612.73,
     "inkConsumed": 23.89,
     "realMetres": 4.1,
-    "calcMetres": 10.8,
+    "calcMetres": 15.69,
     "wasteMetres": 0
   },
-  "orderCount": 18,
-  "clientCount": 18,
+  "orderCount": 24,
+  "clientCount": 24,
   "inkByColor": [
     {
       "name": "Light Gray",
@@ -104,11 +104,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.3,
+      "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.19
+      "total": 20.76
     },
     {
       "id": "shopify_#1695",
@@ -133,11 +133,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.3,
+      "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.19
+      "total": 20.76
     },
     {
       "id": "shopify_#1696",
@@ -191,11 +191,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.3,
+      "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.19
+      "total": 20.76
     },
     {
       "id": "shopify_#1698",
@@ -278,11 +278,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.3,
+      "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.19
+      "total": 20.76
     },
     {
       "id": "shopify_#1701",
@@ -336,11 +336,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.3,
+      "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.19
+      "total": 20.76
     },
     {
       "id": "shopify_#1704",
@@ -430,6 +430,180 @@
       "total": 3.08
     },
     {
+      "id": "shopify_#1708",
+      "orderNo": "#1708",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-17",
+      "customer": "Phil Hodges",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICEMIDCEN5- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICEMIDCEN5- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.76
+    },
+    {
+      "id": "shopify_#1709",
+      "orderNo": "#1709",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-17",
+      "customer": "Phil Hodges",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVBOTBHGR2- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVBOTBHGR2- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.76
+    },
+    {
+      "id": "shopify_#1710",
+      "orderNo": "#1710",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-17",
+      "customer": "Terrence Canales",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "LIVLND13- A1UN MQ"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND13- A1UN MQ",
+          "variant": "Unframed / 20 x 30 in / 50 x 76 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 12.83,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 25.2
+    },
+    {
+      "id": "shopify_#1711",
+      "orderNo": "#1711",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-21",
+      "customer": "Reba Kersey",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "LIVLND8- A2FB MQ"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND8- A2FB MQ",
+          "variant": "Black Frame / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.16,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 52.09
+    },
+    {
+      "id": "shopify_#1712",
+      "orderNo": "#1712",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-21",
+      "customer": "Jan Piersol",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "TRLONDONPHOTO1- A2UN MQ"
+      ],
+      "items": [
+        {
+          "sku": "TRLONDONPHOTO1- A2UN MQ",
+          "variant": "Unframed / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.16,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 19.53
+    },
+    {
+      "id": "etsy_#4289129594",
+      "orderNo": "#4289129594",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-19",
+      "customer": "Victoria  Swan",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BATHBOT11"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT11",
+          "variant": "Frame: Oak Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.29,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.76
+    },
+    {
       "id": "etsy_#4284357786",
       "orderNo": "#4284357786",
       "platform": "etsy",
@@ -481,11 +655,11 @@
       "paper": 2.06,
       "inkEst": 5.28,
       "inkFixed": 0,
-      "supplies": 1.18,
+      "supplies": 1.69,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 13.92
+      "total": 14.43
     },
     {
       "id": "etsy_#4281874840",
@@ -510,11 +684,11 @@
       "paper": 1.29,
       "inkEst": 0,
       "inkFixed": 0.6,
-      "supplies": 17.3,
+      "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 19.19
+      "total": 20.76
     },
     {
       "id": "etsy_#4274874394",
