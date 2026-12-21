@@ -1,5 +1,21 @@
 [
   {
+    "at": "2026-12-21T09:00:18.164Z",
+    "label": "2026-12-21 day",
+    "segmentName": "Suspected bots 2026-12-21 day",
+    "segmentId": "SSZapN",
+    "since": "2026-12-20T19:00:18.164Z",
+    "found": 1,
+    "isBurst": false,
+    "addedToWatch": 1,
+    "confirmedFromWatch": 2,
+    "released": 1,
+    "suppressed": 2,
+    "watchlist": 24,
+    "action": "suppressed",
+    "errors": []
+  },
+  {
     "at": "2026-12-20T21:00:36.098Z",
     "label": "2026-12-20 night",
     "since": "2026-12-20T07:00:36.098Z",
@@ -837,18 +853,5 @@
     "watchlist": 35,
     "action": "suppressed",
     "errors": []
-  },
-  {
-    "at": "2026-11-21T09:00:18.497Z",
-    "label": "2026-11-21 day",
-    "since": "2026-11-20T19:00:18.497Z",
-    "found": 2,
-    "isBurst": false,
-    "addedToWatch": 0,
-    "confirmedFromWatch": 0,
-    "released": 0,
-    "suppressed": 0,
-    "watchlist": 37,
-    "action": "watch-only"
   }
 ]
