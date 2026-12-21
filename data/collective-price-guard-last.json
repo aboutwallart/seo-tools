@@ -1,22 +1,17 @@
 {
-  "version": "1.5",
-  "ranAt": "2026-12-14T10:01:35.910Z",
+  "version": "1.6",
+  "ranAt": "2026-12-21T10:01:47.614Z",
   "tz": "Europe/London",
-  "checked": 51,
-  "okCount": 44,
+  "checked": 55,
+  "okCount": 45,
   "shouldEmail": true,
   "below": [],
-  "unavailable": [
-    {
-      "store": "Avora Living",
-      "url": "https://avora-living.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints"
-    }
-  ],
+  "unavailable": [],
   "notChecked": [
     {
       "store": "Admira Home",
       "url": "https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints",
-      "reason": "producto no encontrado (404)"
+      "reason": "no pude abrir la página"
     },
     {
       "store": "Assavendo Digital",
@@ -24,12 +19,27 @@
       "reason": "no pude abrir la página (402)"
     },
     {
+      "store": "Augustelle",
+      "url": null,
+      "reason": "no hay URL de producto (no pude identificar el producto)"
+    },
+    {
       "store": "Brass Haven",
-      "url": "https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room",
-      "reason": "producto no encontrado (404)"
+      "url": null,
+      "reason": "no hay URL de producto (no pude identificar el producto)"
+    },
+    {
+      "store": "Everyday Finds",
+      "url": null,
+      "reason": "no hay URL de producto (no pude identificar el producto)"
     },
     {
       "store": "Joe's Haven",
+      "url": null,
+      "reason": "no hay URL de producto (no pude identificar el producto)"
+    },
+    {
+      "store": "Little Good Finds",
       "url": null,
       "reason": "no hay URL de producto (no pude identificar el producto)"
     },
@@ -39,10 +49,15 @@
       "reason": "producto no encontrado (404)"
     },
     {
-      "store": "The Village Standard",
-      "url": "https://thevillagestandard.com/products/framed-pictures-for-hallway-set-of-3-botanical-prints",
+      "store": "Ordinova Home",
+      "url": "https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor",
+      "reason": "no pude abrir la página (401)"
+    },
+    {
+      "store": "Peppervale",
+      "url": "https://peppervale.co.uk/products/family-wall-art-personalised",
       "reason": "producto no encontrado (404)"
     }
   ],
-  "kickstartPrompt": "You resell About Wall Art products. Check each store below. Open its link, find the products by\nvendor \"About Wall Art\", and report back in GBP (British pounds):\n - the price of each option (frame / size / paper)\n - whether it is in stock\n - whether any price is BELOW ours, and by how much.\n\nStores to check:\n1. Admira Home — https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints — issue: producto no encontrado (404)\n2. Assavendo Digital — https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home — issue: no pude abrir la página (402)\n3. Brass Haven — https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room — issue: producto no encontrado (404)\n4. Joe's Haven — https://joeshavenliving.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n5. NovaHome — https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints — issue: producto no encontrado (404)\n6. The Village Standard — https://thevillagestandard.com/products/framed-pictures-for-hallway-set-of-3-botanical-prints — issue: producto no encontrado (404)\n\nIf a link is a store homepage (not a product page), search that store for About Wall Art products\nand check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why)."
+  "kickstartPrompt": "You resell About Wall Art products. Check each store below. Open its link, find the products by\nvendor \"About Wall Art\", and report back in GBP (British pounds):\n - the price of each option (frame / size / paper)\n - whether it is in stock\n - whether any price is BELOW ours, and by how much.\n\nStores to check:\n1. Admira Home — https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints — issue: no pude abrir la página\n2. Assavendo Digital — https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home — issue: no pude abrir la página (402)\n3. Augustelle — https://augustelle.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n4. Brass Haven — https://brassandhaven.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n5. Everyday Finds — https://13yk3u-jd.myshopify.com/ — issue: no hay URL de producto (no pude identificar el producto)\n6. Joe's Haven — https://joeshavenliving.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n7. Little Good Finds — https://qp3czp-i1.myshopify.com/password — issue: no hay URL de producto (no pude identificar el producto)\n8. NovaHome — https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints — issue: producto no encontrado (404)\n9. Ordinova Home — https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor — issue: no pude abrir la página (401)\n10. Peppervale — https://peppervale.co.uk/products/family-wall-art-personalised — issue: producto no encontrado (404)\n\nIf a link is a store homepage (not a product page), search that store for About Wall Art products\nand check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why)."
 }
