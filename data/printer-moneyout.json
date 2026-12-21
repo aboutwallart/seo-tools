@@ -212,7 +212,8 @@
           "name": "Vinted Personal Purchase",
           "amount": 12.8,
           "pb": "personal",
-          "type": "oneoff"
+          "type": "oneoff",
+          "highlight": true
         }
       ]
     }
