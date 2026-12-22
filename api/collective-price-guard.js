@@ -1,4 +1,11 @@
-// collective-price-guard.js — v1.6 (14 Dec 2026)
+// collective-price-guard.js — v1.7 (22 Dec 2026)
+// v1.7: added 8 retailers (VIBEZARO, Nook & Neat, KOKE House, Mel Luxury, BINNIE, Bunting & Bloom,
+//       MAXORA, HomeReady Store); retired 4 that no longer exist (Admira Home, Assavendo Digital,
+//       NovaHome, Peppervale); renamed Brass Haven → Brass & Haven; Little Good Finds new domain;
+//       stores still "pending publication" (status:'pending') and Ordinova ('construction') are now
+//       scanned weekly — their public product list is read to detect About Wall Art products, and
+//       if none are live yet they report under a pending/construction label (not a technical error);
+//       below-price alerts now mark a variant that is out of stock.
 // v1.6: added 5 retailers (The Cozy Corner, Recipe Compass Pantry, Augustelle, Little Good Finds,
 //       Everyday Finds); updated Brass Haven domain + The Village Standard product URL; retired
 //       Avora Living (disconnected) → 55 stores checked.
@@ -33,7 +40,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.6';
+const VERSION = '1.7';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -71,15 +78,17 @@ const BUNDLE_PRICE = 665; // Full House Wall Art Bundle, single Default Title va
 
 // ---------------- Retailers (name + candidate URLs) ----------------
 const RETAILERS = [
-  { name: 'Admira Home', urls: ['https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints'] },
+  // RETIRED 22 Dec 2026 — Admira Home: store no longer exists (confirmed by the merchant). Kept for the record, not checked.
+  // { name: 'Admira Home', urls: ['https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints'] },
   { name: 'ASHKA', urls: ['https://ashkaraw.myshopify.com/products/artwork-mid-century-modern-set-of-3-wall-art-prints'] },
-  { name: 'Assavendo Digital', urls: ['https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home'] },
+  // RETIRED 22 Dec 2026 — Assavendo Digital: store no longer exists (confirmed by the merchant). Kept for the record, not checked.
+  // { name: 'Assavendo Digital', urls: ['https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home'] },
   // HISTORICAL — Avora Living: disconnected 14 Dec 2026 (confirmed by the merchant). Kept for the record, not checked.
   // { name: 'Avora Living', urls: ['https://avora-living.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints'] },
   { name: 'Baytana', urls: ['https://baytana.co.uk/products/office-home-decor-ideas-set-of-3-wall-art-prints'] },
   { name: 'Beare & Bracken', urls: ['https://bearebracken.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] },
-  // Brass Haven: old myshopify (historical) — https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room
-  { name: 'Brass Haven', urls: ['https://brassandhaven.co.uk/'] },
+  // Brass & Haven: old myshopify (historical) — https://vjpruy-zd.myshopify.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room
+  { name: 'Brass & Haven', status: 'pending', urls: ['https://brassandhaven.co.uk/'] },
   { name: 'Carousel Store', urls: ['https://www.carouselstore.co.uk/products/abstract-wall-art-painting-set-of-3-wall-art-prints'] },
   { name: 'Christmas gifts', urls: ['https://j22y-hr10d2-rg.myshopify.com/en-gb/products/custom-family-gifts-for-christmas-wall-art-print'] },
   { name: 'COVALIA ROOMFORM', urls: ['https://covalia-2.myshopify.com/products/oriental-wall-art-panels-japanese-moon-pampas-grass-beige-black-set-of-3'] },
@@ -93,7 +102,7 @@ const RETAILERS = [
   { name: 'Heulog Glow', urls: ['https://www.heulogglow.com/products/kitchen-wall-art-shabby-chic-set-of-3-prints-aboutwallart'] },
   { name: 'Hstrends', urls: ['https://hstrends.com/products/boho-style-wall-decor-set-of-3-boho-women-wall-art-prints'] },
   { name: 'Hush Little Baby', urls: ['https://www.hush-little-baby.co.uk/products/space-nursery-set-of-3-wall-art-prints'] },
-  { name: "Joe's Haven", urls: ['https://joeshavenliving.co.uk/'] },
+  { name: "Joe's Haven", status: 'pending', urls: ['https://joeshavenliving.co.uk/'] },
   { name: 'K15 Vault', urls: ['https://k15-vault.myshopify.com/products/scandi-wall-art-set-of-3-prints-minimalist-nordic-decor'] },
   { name: 'KEENORA', urls: ['https://keenora.myshopify.com/products/bathroom-wall-accessories-ideas-set-of-3-art-prints'] },
   { name: 'Lifestyle Boutique', urls: ['https://lifestyle-boutique.store/products/coffee-artwork-irish-coffee-flat-coffee-watercolour-illustration-wall-art-prints-set-of-3'] },
@@ -101,9 +110,12 @@ const RETAILERS = [
   { name: 'Mallow & Moss', urls: ['https://mallowandmoss.co.uk/products/home-office-wall-accessories-set-of-3-wall-art-prints'] },
   { name: 'MDL Inspired Living', urls: ['https://mdl-inspiredliving.myshopify.com/products/christmas-decorations-wall-art-print'] },
   { name: 'MOOAZAA', urls: ['https://www.mooazaa.co.uk/products/scandinavian-wall-decor-set-of-3-framed-wall-art'] },
-  { name: 'NovaHome', urls: ['https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints'] },
-  { name: 'Ordinova Home', urls: ['https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
-  { name: 'Peppervale', urls: ['https://peppervale.co.uk/products/family-wall-art-personalised'] },
+  // RETIRED 22 Dec 2026 — NovaHome: store no longer exists (confirmed by the merchant). Kept for the record, not checked.
+  // { name: 'NovaHome', urls: ['https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints'] },
+  // Ordinova Home: old Christmas product (historical, site under construction) — https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor
+  { name: 'Ordinova Home', status: 'construction', urls: ['https://ordinovahome.com/'] },
+  // RETIRED 22 Dec 2026 — Peppervale: disconnected from Collective (confirmed by the merchant). Kept for the record, not checked.
+  // { name: 'Peppervale', urls: ['https://peppervale.co.uk/products/family-wall-art-personalised'] },
   { name: 'PersonalizedTasbihs4u', urls: ['https://personalizedtasbihs4u.com/products/islamic-wall-art-with-frame-for-living-room-set-of-3-wall-art-prints'] },
   { name: 'Richesz', urls: ['https://richesz.com/products/canvas-for-living-room-corinthians-13-4-5-peter-4-8-ephesians-4-2-botanical-bible-verse-wall-art-prints-set-of-3'] },
   { name: 'Rizmark', urls: ['https://rizmark.co.uk/products/set-of-3-floral-wall-art-prints-botanical-home-decor'] },
@@ -127,9 +139,19 @@ const RETAILERS = [
   // Added 14 Dec 2026:
   { name: 'The Cozy Corner', urls: ['https://woody87.myshopify.com/products/contemporary-art-prints-blue-beige-abstract-marble-fluid-swirl-wall-art-set-of-3?_pos=1&_sid=60a11ec34&_ss=r&variant=59944257290504'] }, // SKU base OFFICELIVLND93
   { name: 'Recipe Compass Pantry', urls: ['https://recipecompasspantry.myshopify.com/products/japandi-wall-art-set-of-3-framed-prints?_pos=3&_sid=bd0b0aabe&_ss=r&variant=68407174758732'] }, // SKU base LIVLND21
-  { name: 'Augustelle', urls: ['https://augustelle.co.uk/'] }, // not verified — homepage only; look for About Wall Art products on future runs
-  { name: 'Little Good Finds', urls: ['https://qp3czp-i1.myshopify.com/password'] }, // password store ("Opening soon"); check weekly if it opens
-  { name: 'Everyday Finds', urls: ['https://13yk3u-jd.myshopify.com/'] } // not published yet; check weekly for About Wall Art products
+  { name: 'Augustelle', status: 'pending', urls: ['https://augustelle.co.uk/'] },
+  // Little Good Finds: old password store (historical) — https://qp3czp-i1.myshopify.com/password
+  { name: 'Little Good Finds', status: 'pending', urls: ['https://littlegoodfinds.co.uk/'] },
+  { name: 'Everyday Finds', status: 'pending', urls: ['https://13yk3u-jd.myshopify.com/'] },
+  // Added 22 Dec 2026:
+  { name: 'VIBEZARO', urls: ['https://gjivkx-u8.myshopify.com/products/cherry-blossom-wall-art-japanese-set-of-3-framed-prints?variant=68591637233996&_pos=1&_sid=6ff799ef2&_ss=r'] }, // SKU base LIVJPN3
+  { name: 'Nook & Neat', urls: ['https://nookandneat-store.myshopify.com/products/pictures-for-living-room-neutral-set-of-3-wall-art?_pos=1&_psq=wall&_psid=4a6f4afef&_ss=e'] }, // SKU base LIVMIDCEN1 — all 27 variants were sold out; keep monitoring
+  { name: 'KOKE House', urls: ['https://kokehouse.co.uk/products/chinoiserie-wall-art-botanical-birds-blossoms-teal-beige-set-of-3?_pos=7&_psq=wall+art&_psid=891753304&_ss=e&variant=54410324476170'] }, // SKU base OFFICELIVLND86
+  { name: 'Mel Luxury', urls: ['https://melluxury.co.uk/products/japanese-decor-art-prints-set-of-3-framed-wall-art?_pos=3&_psq=wall&_psid=b21ff06db&_ss=e'] }, // SKU base LIVLND29
+  { name: 'BINNIE Home & Heritage', urls: ['https://binniehome.co.uk/products/botanical-artwork-set-of-3-wall-art-prints?_pos=2&_sid=e83a903e6&_ss=r&variant=56638760845691'] }, // SKU base BOTBLUE1B
+  { name: 'Bunting & Bloom', urls: ['https://buntingandbloom.myshopify.com/products/personalised-valentines-wall-art-set-of-3?_pos=1&_psq=wall+a&_psid=052167383&_ss=e'] }, // SKU base LOVE2 — all £1.99 above ours (above = no alert)
+  { name: 'MAXORA', urls: ['https://maxoraco.com/products/boho-style-home-decoration-fashion-wall-art-print?_pos=1&_psq=wall+art&_psid=eda4ac89f&_ss=e&variant=55411164447048'] }, // SKU base FASHPRNT3
+  { name: 'HomeReady Store', urls: ['https://520kus-pi.myshopify.com/products/best-wall-art-for-living-room-set-of-3-beach-decor-wall-art-prints?_pos=1&_psq=wall+art&_psid=351dcdf81&_ss=e&variant=60354897936732'] } // SKU base TRAVSEASIDE03 — Collective "HomeReady Studio" = same store, one entry only
 ];
 
 // ---------------- GitHub ----------------
@@ -167,6 +189,13 @@ async function fetchText(url, tries) {
 function productUrl(urls) {
   for (const u of (urls || [])) { if (u && u.indexOf('/products/') !== -1) return u.split('?')[0].replace(/\/$/, ''); }
   return null;
+}
+
+// Store origin (scheme + host) from the first URL. Used to scan a store that has no product URL yet.
+function storeRoot(urls) {
+  const u = (urls && urls[0]) || '';
+  const m = u.match(/^https?:\/\/[^/]+/);
+  return m ? m[0] : null;
 }
 
 // Set count from the product title/handle.
@@ -215,8 +244,38 @@ function variantLabel(v) {
   return vals.join(' / ') || (v.title || '').trim() || 'variant';
 }
 
+// A store that hasn't published yet (status 'pending') or whose site is being rebuilt
+// (status 'construction'). We scan its public product list weekly and look for About Wall Art
+// products. If one is live, we compare it like any other store; if not, we report it under a
+// pending / under-construction label (never as a technical error). We never sign in or open a
+// password-protected page: a closed store simply reads as "still pending".
+async function checkPending(ret) {
+  const construction = ret.status === 'construction';
+  const label = (construction ? '🚧 web en construcción' : '⏳ pendiente de publicación');
+  const root = storeRoot(ret.urls);
+  const out = { store: ret.name, url: root, bucket: 'notChecked', reason: label + ' — todavía sin productos About Wall Art', items: [] };
+  if (!root) { out.reason = label; return out; }
+
+  const r = await fetchText(root + '/products.json?limit=250');
+  if (!r.ok || !r.text) { out.reason = label + ' (todavía no pude ver sus productos)'; return out; }
+  let data; try { data = JSON.parse(r.text); } catch (e) { out.reason = label + ' (tienda cerrada o con contraseña)'; return out; }
+  const products = Array.isArray(data.products) ? data.products : [];
+  const awa = products.filter(p => /about\s*wall\s*art/i.test(String(p.vendor || '')));
+  if (!awa.length) { return out; } // still pending — reason already set
+
+  // Published! Compare the first About Wall Art product using the normal, proven path.
+  const handle = awa[0].handle;
+  const sub = await checkStore({ name: ret.name, urls: [root + '/products/' + handle] });
+  if (sub.bucket === 'ok' || sub.bucket === 'notChecked') {
+    sub.reason = '✅ ' + ret.name + ' ya publicó (' + handle + ') — revisá y agregá su link de producto a la lista';
+    sub.bucket = 'notChecked'; // surface it so Mae sees it went live, even when the price is fine
+  }
+  return sub;
+}
+
 // ---------------- One store ----------------
 async function checkStore(ret) {
+  if (ret.status === 'pending' || ret.status === 'construction') return await checkPending(ret);
   const out = { store: ret.name, url: null, bucket: 'notChecked', reason: '', items: [] };
   const pUrl = productUrl(ret.urls);
   if (!pUrl) { out.reason = 'no hay URL de producto (no pude identificar el producto)'; return out; }
@@ -267,7 +326,12 @@ async function checkStore(ret) {
     const price = parseFloat(v.price);
     if (!isFinite(price)) continue;
     const ref = grid[key];
-    if (price < ref) below.push({ variant: variantLabel(v), price: r2(price), ref, diff: r2(ref - price) });
+    if (price < ref) {
+      // Mark a below-price variant that is out of stock, so the alert says so (rule: indicarlo expresamente).
+      let vlabel = variantLabel(v);
+      if (haveAvail && !availById[v.id]) vlabel += ' (AGOTADA)';
+      below.push({ variant: vlabel, price: r2(price), ref, diff: r2(ref - price) });
+    }
   }
 
   if (currency && currency !== 'GBP') { out.reason = 'precios en ' + currency + ', no comparo (no es GBP)'; return out; }
