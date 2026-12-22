@@ -1,4 +1,10 @@
-// printer.js — v2.40 (22 Dec 2026)
+// printer.js — v2.41 (22 Dec 2026)
+// v2.41: (#4) Supplier invoice shipping — the supplies-invoice reader now returns shippingTotal (delivery/carriage,
+//        VAT-inclusive); the page spreads it across the products by £ value and folds each share into the £/unit.
+//        (#5) Refund per order — a hand-typed external refund (Royal Mail/supplier) stored in fields[id].refundManual,
+//        ADDS on top of the auto Collective refund; counts in profit live and on closed months; totals include it.
+//        (#3) Shared parcel — orders sharing one tracking now count shipping & customs ONCE (the highest value in the
+//        group = the real parcel cost) and split it across those orders by £ paid, instead of double-counting.
 // v2.40: Paper cost by ROLL — data/printer-roll-log.json tracks each physical roll (per paper MQ/SP/CW). While a roll
 //        runs, paper is costed at an estimate rate (price ÷ metres you enter for the first roll, then the previous
 //        roll's real rate). When you mark "New roll", the roll just finished is costed REAL = its price ÷ the metres
@@ -80,7 +86,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.40';
+const VERSION = '2.41';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1082,6 +1088,7 @@ async function computeRevenueMonth(month, frozenCosts) {
     gateway: '', paypal: false,
     cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
     shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
+    refundManual: r2(Number(m.refundManual) || 0),
     dispatch: m.dispatch || '', retailer: '', supplier: '', unitsManual: false
   });
   const mrows = (manualRows[month] || []).map(normM);
@@ -1106,6 +1113,8 @@ async function computeRevenueMonth(month, frozenCosts) {
     // Supplier refund credited to us (Shopify Collective email) — adds back to this order's profit.
     const _rr = (r.platform === 'shopify') ? refMap[refNorm(r.orderNo)] : null;
     r.supplierRefund = _rr ? r2(Number(_rr.amount) || 0) : 0;
+    // #5: a hand-typed refund (Royal Mail / supplier credit from outside Shopify/Etsy) — EXTRA, adds on top of the auto one.
+    r.refundManual = r.manual ? r2(Number(r.refundManual) || 0) : r2(Number((fields[r.id] || {}).refundManual) || 0);
     // Auto-estimate: when there's no real customs/shipping yet, fill from the last RM charge for this basket + country.
     // Shown in red on the page; counts in profit; replaced the moment the real RM invoice is saved.
     r.sig = r.manual ? null : orderSig(r.country, linesById[r.id]);
@@ -1114,9 +1123,34 @@ async function computeRevenueMonth(month, frozenCosts) {
       if (!(Number(r.shipping) > 0) && estS[r.sig] && Number(estS[r.sig].amount) > 0) { r.shipping = r2(Number(estS[r.sig].amount)); r.shippingEst = true; }
     }
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
-    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund);
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund + r.refundManual);
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
     r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
+  }
+  // #3: orders sharing ONE tracking number went in ONE parcel. Count shipping & customs once (the real label / the
+  //     highest value in the group — estimates for each sub-basket are partial) and split it across the orders by £ paid.
+  const trackGroups = {};
+  for (const r of all) { if (r.tracking && sharedAll[r.tracking] > 1) (trackGroups[r.tracking] = trackGroups[r.tracking] || []).push(r); }
+  for (const key in trackGroups) {
+    const grp = trackGroups[key];
+    const parcelOf = fld => { let mx = 0, est = false; for (const r of grp) { const v = Number(r[fld]) || 0; if (v > mx) { mx = v; est = !!r[fld + 'Est']; } } return { total: r2(mx), est }; };
+    const sumInv = grp.reduce((a, r) => a + (Number(r.invoiced) || 0), 0);
+    const nG = grp.length;
+    const splitTo = (fld, info) => {
+      let used = 0, bigR = null, bigShare = -1;
+      grp.forEach(r => {
+        const share = (info.total > 0) ? (sumInv > 0 ? info.total * ((Number(r.invoiced) || 0) / sumInv) : info.total / nG) : 0;
+        r[fld] = r2(share); r[fld + 'Est'] = !!(info.est && share > 0);
+        used = r2(used + r[fld]); if (share > bigShare) { bigShare = share; bigR = r; }
+      });
+      if (bigR && info.total > 0) { const drift = r2(info.total - used); if (Math.abs(drift) >= 0.01) bigR[fld] = r2(bigR[fld] + drift); }   // penny drift onto the biggest share
+    };
+    splitTo('shipping', parcelOf('shipping'));
+    splitTo('customs', parcelOf('customs'));
+    for (const r of grp) {
+      r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund + r.refundManual);
+      r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
+    }
   }
   // Vinted income — entered on the Money-out "Close the month" step, stored in the Money-out file. It's income, so it
   // lands here (not a Money-out row): a single row with the Vinted wordmark. Included in Total Money in + Total profit.
@@ -1136,7 +1170,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   const sum = k => r2(all.reduce((a, r) => a + (Number(r[k]) || 0), 0));
   const totInvoiced = sum('invoiced'), totFees = sum('fee'), totCost = sum('cost');
   const totShipping = sum('shipping'), totCollection = sum('collection'), totCustoms = sum('customs'), totProfit = sum('profit');
-  const totRefund = sum('supplierRefund');
+  const totRefund = r2(sum('supplierRefund') + sum('refundManual'));   // #5: auto (Collective) + hand-typed
   const feesPctAvg = n ? r2(all.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0;
 
   return {
@@ -1161,6 +1195,7 @@ async function frozenRevenueMonth(month, snap) {
   const nowById = {}; for (const o of shopNow) nowById['shopify_' + o.name] = o;
   const base = (snap.rows || []).map(r => Object.assign({}, r));
   const sharedAll = {}; for (const r of base) { if (r.tracking) sharedAll[r.tracking] = (sharedAll[r.tracking] || 0) + 1; }
+  const rev0 = await ghReadObj(REVENUE_FILE) || {}; const fields = rev0.fields || {};   // #5: refunds stay live on a closed month
   const outRows = [];
   for (const r of base) {
     r.frozen = true; r.refundChanged = false;
@@ -1176,8 +1211,9 @@ async function frozenRevenueMonth(month, snap) {
         }
       }
     }
+    r.refundManual = r.manual ? r2(Number(r.refundManual) || 0) : r2(Number((fields[r.id] || {}).refundManual) || 0);
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
-    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs);
+    r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.refundManual);
     outRows.push(r);
   }
   const n = outRows.length;
@@ -1187,7 +1223,8 @@ async function frozenRevenueMonth(month, snap) {
     month, currency: snap.currency || '£', rows: outRows,
     totals: {
       orders: n, invoiced: totInvoiced, fees: sum('fee'), cost: sum('cost'),
-      shipping: sum('shipping'), collection: sum('collection'), customs: sum('customs'), profit: totProfit,
+      shipping: sum('shipping'), collection: sum('collection'), customs: sum('customs'),
+      supplierRefund: r2(sum('supplierRefund') + sum('refundManual')), profit: totProfit,
       profitPct: totInvoiced > 0 ? r2(totProfit / totInvoiced * 100) : 0,
       profitPerOrder: n ? r2(totProfit / n) : 0,
       feesPctAvg: n ? r2(outRows.reduce((a, r) => a + (Number(r.feePct) || 0), 0) / n) : 0
@@ -2199,8 +2236,9 @@ module.exports = async (req, res) => {
       const text = String(body.text || '').slice(0, 24000);
       if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing' });
       const prompt = 'You are reading the plain text of ONE supplier invoice for a shop. Return ONLY JSON, no prose:\n'
-        + '{"supplier":"<company name>","pricesIncludeVat":<true if the per-line prices already include VAT, false if VAT is added on top at the end>,"totalNet":<invoice net total GBP or 0>,"totalVat":<invoice VAT total GBP or 0>,"totalGross":<invoice gross/grand total GBP or 0>,"items":[{"code":"<item/SKU code or empty>","description":"<item description>","qty":<number billed>,"lineTotal":<line total in GBP as a number, no symbol>,"totalUnits":<best estimate of the TOTAL base units this line covers>,"unitLabel":"<m or each>"}]}\n'
-        + 'Rules: one entry per product line (ignore subtotals, VAT, delivery/carriage, page totals). qty = the quantity billed on that line. lineTotal = the money printed for that line in GBP (if the invoice shows ex-VAT and VAT is added separately at the end, use the ex-VAT line value and set pricesIncludeVat false; if the line prices already include VAT, use them and set pricesIncludeVat true).\n'
+        + '{"supplier":"<company name>","pricesIncludeVat":<true if the per-line prices already include VAT, false if VAT is added on top at the end>,"totalNet":<invoice net total GBP or 0>,"totalVat":<invoice VAT total GBP or 0>,"totalGross":<invoice gross/grand total GBP or 0>,"shippingTotal":<the delivery/carriage/postage/freight charge on this invoice in GBP as a number, 0 if there is none>,"items":[{"code":"<item/SKU code or empty>","description":"<item description>","qty":<number billed>,"lineTotal":<line total in GBP as a number, no symbol>,"totalUnits":<best estimate of the TOTAL base units this line covers>,"unitLabel":"<m or each>"}]}\n'
+        + 'Rules: one entry per product line (ignore subtotals, VAT, page totals). qty = the quantity billed on that line. lineTotal = the money printed for that line in GBP (if the invoice shows ex-VAT and VAT is added separately at the end, use the ex-VAT line value and set pricesIncludeVat false; if the line prices already include VAT, use them and set pricesIncludeVat true).\n'
+        + 'shippingTotal = any delivery / carriage / postage / freight / shipping charge billed on this invoice (same ex-VAT or inc-VAT basis as the lines; 0 if none). Do NOT put it in items — it goes only in shippingTotal.\n'
         + 'pricesIncludeVat / totalNet / totalVat / totalGross: read them from the invoice so VAT can be added back when needed. If the invoice clearly adds VAT at the end, pricesIncludeVat = false. If there is no VAT at all (zero-rated), pricesIncludeVat = true and totalVat = 0.\n'
         + 'totalUnits = how many base units the whole line represents, for matching to a stock list measured per metre or per each. If the description shows a size and a pack count (e.g. "48mm x 66m [36 rolls]"), multiply them (66 x 36 = 2376) and set unitLabel "m". If it is a simple count of pieces, totalUnits = the number of pieces and unitLabel "each". If unsure, set totalUnits = qty and unitLabel "each".\n'
         + 'If you cannot read it at all, return {"supplier":"","items":[]}.';
@@ -2223,6 +2261,7 @@ module.exports = async (req, res) => {
       let vatMult = 1;
       if (!pricesIncludeVat) vatMult = (tNet > 0 && tGross > tNet) ? (tGross / tNet) : ((tNet > 0 && tVat > 0) ? (1 + tVat / tNet) : 1.20);
       const vat = { pricesIncludeVat, mult: Math.round(vatMult * 10000) / 10000, totalNet: tNet, totalVat: tVat, totalGross: tGross };
+      const shippingTotal = r2(toNum(parsed.shippingTotal) * vatMult);   // #4: delivery/carriage, VAT-inclusive, spread across products on the page
       const items = (Array.isArray(parsed.items) ? parsed.items : []).map(it => ({
         code: String(it.code || '').trim(),
         description: String(it.description || '').trim(),
@@ -2258,7 +2297,7 @@ module.exports = async (req, res) => {
             totalUnits: it.totalUnits, unitLabel: it.unitLabel, suggestPrice: r2(it.lineTotal / Math.max(1, it.totalUnits)) });
         }
       });
-      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog, papers, vat });
+      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog, papers, vat, shippingTotal });
     }
 
     // POST ?action=supplies-apply-invoice  { supplierKey, updates:[{supplyId,newPrice}], maps:[{itemKey,supplyId,unitsPerQty,supplyName}] }
@@ -2373,10 +2412,10 @@ module.exports = async (req, res) => {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
       const id = String(body.id || ''); const field = String(body.field || '');
-      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual', 'units'];
+      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual', 'units', 'refundManual'];
       if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
       if (allowed.indexOf(field) < 0) return res.status(400).json({ ok: false, error: 'bad_field' });
-      const numFields = ['shipping', 'collection', 'customs', 'feeManual', 'units'];
+      const numFields = ['shipping', 'collection', 'customs', 'feeManual', 'units', 'refundManual'];
       const value = numFields.indexOf(field) >= 0 ? (body.value === '' || body.value == null ? '' : Number(body.value) || 0) : String(body.value || '');
       const next = await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
