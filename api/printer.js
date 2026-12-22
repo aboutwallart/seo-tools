@@ -1,4 +1,8 @@
-// printer.js — v2.29 (22 Dec 2026)
+// printer.js — v2.30 (22 Dec 2026)
+// v2.30: Royal Mail customs — each official charge is stored per order in fields[id].customsLines keyed by
+//        tracking+amount; Cust = sum of those. So official charges SUM (incl. postdated, separate invoices),
+//        a re-uploaded invoice does NOT double, and the official total REPLACES a manual estimate. Match returns
+//        officialTotal / thisApplied / hadManual so the page can tag each row new / adds / replaces estimate / saved.
 // v2.29: Royal Mail customs per order — rm-customs-match reads the E-Customs_Supp_Debit CSVs (01=sender ref+amount,
 //        02=tracking), matches tracking -> order across months, and rm-customs-save writes each order's customs into
 //        REVENUE_FILE.fields[id].customs (shows in the Cust column). Customs no longer lumped into Money out.
@@ -65,7 +69,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.29';
+const VERSION = '2.30';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1284,6 +1288,10 @@ function parseRmCustomsCsv(text) {
   return out;
 }
 
+// Stable key for one official customs charge (so the same charge never counts twice, but two different charges
+// on the same parcel — e.g. a later top-up in a separate invoice — each count). tracking + amount.
+function rmCustomsKey(ref, tracking, amount) { return String(ref || '') + '|' + String(tracking || '') + '|' + r2(amount).toFixed(2); }
+
 const RM_MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
 // "9 Dec 2026" -> "2026-12"
 function rmDateToMonth(s) {
@@ -2187,12 +2195,18 @@ module.exports = async (req, res) => {
           if (!trackMap[k]) trackMap[k] = { id: r.id, orderNo: r.orderNo, month: mo, customer: r.customer || '', country: r.country || '', existingCustoms: r2(Number(r.customs) || 0) };
         }
       }
-      // 4) match
+      // 4) match — annotate with the per-order customs ledger so the page can tag each row (new / adds / replaces estimate / saved)
+      const rev = await ghReadObj(REVENUE_FILE) || {}; const revFields = rev.fields || {};
       const matches = [], unmatched = [];
       for (const s of supplements) {
         const hit = s.tracking ? trackMap[norm(s.tracking)] : null;
-        if (hit) matches.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, id: hit.id, orderNo: hit.orderNo, month: hit.month, customer: hit.customer, country: hit.country, existingCustoms: hit.existingCustoms });
-        else unmatched.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, shipDate: s.shipDate });
+        if (!hit) { unmatched.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, shipDate: s.shipDate }); continue; }
+        const lines = (revFields[hit.id] && revFields[hit.id].customsLines) || {};
+        const officialTotal = r2(Object.keys(lines).reduce((a, k) => a + (Number(lines[k]) || 0), 0));
+        const key = rmCustomsKey(s.ref, s.tracking, s.amount);
+        const thisApplied = Object.prototype.hasOwnProperty.call(lines, key) ? r2(Number(lines[key]) || 0) : null;
+        const hadManual = officialTotal === 0 && hit.existingCustoms > 0;
+        matches.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, id: hit.id, orderNo: hit.orderNo, month: hit.month, customer: hit.customer, country: hit.country, existingCustoms: hit.existingCustoms, officialTotal, thisApplied, hadManual });
       }
       const total = r2(supplements.reduce((a, x) => a + (Number(x.amount) || 0), 0));
       return res.status(200).json({ ok: true, version: VERSION, matches, unmatched, total, count: supplements.length });
@@ -2203,15 +2217,22 @@ module.exports = async (req, res) => {
     if (action === 'rm-customs-save') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
-      const items = Array.isArray(body.items) ? body.items : [];
-      const byId = {};
-      for (const it of items) { const id = String(it.id || ''); if (!id) continue; byId[id] = r2((byId[id] || 0) + (Number(it.amount) || 0)); }
-      const ids = Object.keys(byId);
-      if (!ids.length) return res.status(400).json({ ok: false, error: 'no_items' });
+      const items = (Array.isArray(body.items) ? body.items : []).filter(it => it && it.id);
+      if (!items.length) return res.status(400).json({ ok: false, error: 'no_items' });
+      const ids = Array.from(new Set(items.map(it => String(it.id))));
       await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
         cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
-        for (const id of ids) { cur.fields[id] = cur.fields[id] || {}; cur.fields[id].customs = byId[id]; }
+        for (const it of items) {
+          const id = String(it.id);
+          const f = cur.fields[id] = cur.fields[id] || {};
+          const lines = f.customsLines = (f.customsLines && typeof f.customsLines === 'object') ? f.customsLines : {};
+          // merge this official charge by its stable key: re-uploading the same invoice overwrites the same key
+          // (never doubles); a genuinely different charge (even on the same parcel) gets its own key and adds.
+          lines[rmCustomsKey(it.ref, it.tracking, it.amount)] = r2(Number(it.amount) || 0);
+          // Cust = sum of the official charges -> replaces any manual estimate, and sums every official charge.
+          f.customs = r2(Object.keys(lines).reduce((a, k) => a + (Number(lines[k]) || 0), 0));
+        }
         return cur;
       }, `printer customs save ${ids.length} order(s)`, { fields: {}, manualRows: {} });
       return res.status(200).json({ ok: true, version: VERSION, saved: ids.length });
