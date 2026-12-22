@@ -1,4 +1,8 @@
-// printer.js — v2.30 (22 Dec 2026)
+// printer.js — v2.31 (22 Dec 2026)
+// v2.31: Auto-estimate customs & shipping — a registry (data/printer-estimate-registry.json) keyed by country +
+//        basket signature (size + set + frame/unframed/canvas; frame colour ignored) records the last RM charge.
+//        A new order with no real charge yet shows that last value as an estimate (red on the page, counts in profit);
+//        the real RM invoice replaces it and updates the registry with the latest value. New combos stay empty.
 // v2.30: Royal Mail customs — each official charge is stored per order in fields[id].customsLines keyed by
 //        tracking+amount; Cust = sum of those. So official charges SUM (incl. postdated, separate invoices),
 //        a re-uploaded invoice does NOT double, and the official total REPLACES a manual estimate. Match returns
@@ -69,7 +73,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.30';
+const VERSION = '2.31';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -89,6 +93,7 @@ const REVENUE_FILE  = 'data/printer-revenue.json';        // Money in: { fields:
 const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months:{ "<YYYY-MM>":{ rows:[...], closedAt } }, vinted:{ "<YYYY-MM>": number } }
 const RM_INVOICES_FILE = 'data/printer-rm-invoices.json'; // Royal Mail invoices read from Gmail: { invoices:{ "<invoiceNumber>":{ invoiceNumber, invoiceDate, month, totalDue, dockets, parsed, storedAt } } }
 const SUPPLIER_MAP_FILE = 'data/printer-supplier-map.json'; // learned supplier-invoice map: { maps:{ "<supplierKey>::<itemKey>":{ supplyId, unitsPerQty, supplyName, lastSeen } } }
+const ESTIMATE_FILE = 'data/printer-estimate-registry.json'; // auto-built from RM invoices: { customs:{ "<sig>":{amount,at} }, shipping:{ "<sig>":{amount,at} } } keyed by country + basket (size+set+frame/unframed/canvas)
 const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
@@ -886,9 +891,25 @@ async function pullEtsyRevenue(monthKey) { return (await etsyRevenueAndFees(mont
 // Build the full Money-in report for a month (live): rows + 10 totals. Used by revenue-month and close-month.
 // frozenCosts (optional) = { "<orderId>": cost } from a closed month: each matching order's cost is overridden
 // with the frozen value so a closed month keeps its cost even if supply/ink prices change later.
+// Basket signature for a parcel: country + each line's variant (size + frame/unframed/canvas) × set × copies, sorted.
+// Two identical orders -> identical signature. Frame colour is not in the variantKey, so all frames count the same.
+// Any line we can't map (no variantKey) -> null, so that order gets NO estimate (we never guess a wrong number).
+function orderSig(country, lines) {
+  if (!Array.isArray(lines) || !lines.length) return null;
+  const parts = [];
+  for (const l of lines) {
+    if (!l || !l.variantKey) return null;
+    const set = Math.max(1, Number(l.setSize) || 1);
+    const cop = Math.max(1, Number(l.copies) || 1);
+    parts.push(l.variantKey + '*s' + set + '*' + cop);
+  }
+  parts.sort();
+  const ctry = String(country || '').toUpperCase().replace(/[^A-Z0-9]/g, '') || '??';
+  return ctry + '|' + parts.join('+');
+}
 async function computeRevenueMonth(month, frozenCosts) {
-  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0, refObj0] = await Promise.all([
-    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE), ghReadObj(SUPPLIER_REFUND_FILE)
+  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0, refObj0, estObj0] = await Promise.all([
+    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE), ghReadObj(SUPPLIER_REFUND_FILE), ghReadObj(ESTIMATE_FILE)
   ]);
   const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
   const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
@@ -897,6 +918,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   const refNorm = s => String(s || '').replace(/[^0-9]/g, '');
   const rev = rev0 || {}; const fields = rev.fields || {}; const manualRows = rev.manualRows || {};
   const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
+  const estObj = estObj0 || {}; const estC = estObj.customs || {}; const estS = estObj.shipping || {};  // auto-estimate registry
 
   const notes = [];
   // cost side (H per order). computeMonthly drops Collective/dropship, so those simply get H = 0 here.
@@ -906,6 +928,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   for (const o of allCostOrders) { if (o && densMap[o.id]) { o.density = densMap[o.id]; o._densSet = true; } }
   const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
   const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
+  const linesById = {}; for (const po of allCostOrders) if (po && po.id) linesById[po.id] = po.lines || [];  // per-order lines for the basket signature
 
   // revenue side — own pull, keeps Collective
   let shopOk = false, etsyOk = false, shopRev = [], etsyRev = [];
@@ -982,6 +1005,13 @@ async function computeRevenueMonth(month, frozenCosts) {
     // Supplier refund credited to us (Shopify Collective email) — adds back to this order's profit.
     const _rr = (r.platform === 'shopify') ? refMap[refNorm(r.orderNo)] : null;
     r.supplierRefund = _rr ? r2(Number(_rr.amount) || 0) : 0;
+    // Auto-estimate: when there's no real customs/shipping yet, fill from the last RM charge for this basket + country.
+    // Shown in red on the page; counts in profit; replaced the moment the real RM invoice is saved.
+    r.sig = r.manual ? null : orderSig(r.country, linesById[r.id]);
+    if (r.sig) {
+      if (!(Number(r.customs) > 0) && estC[r.sig] && Number(estC[r.sig].amount) > 0) { r.customs = r2(Number(estC[r.sig].amount)); r.customsEst = true; }
+      if (!(Number(r.shipping) > 0) && estS[r.sig] && Number(estS[r.sig].amount) > 0) { r.shipping = r2(Number(estS[r.sig].amount)); r.shippingEst = true; }
+    }
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund);
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
@@ -1843,7 +1873,7 @@ module.exports = async (req, res) => {
       const rep = await computeRevenueMonth(month, fcIng ? fcIng.costs : null);
       const normKey = (plat, ref) => plat + ':' + String(ref || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
       const orderByKey = {};
-      for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0 };
+      for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0, sig: r.sig || null };
 
       // 4) split each invoice docket across its xls order-rows by weight; match to a real order
       const assignments = [], unmatchedDockets = [], unmatchedOrders = [];
@@ -1857,7 +1887,7 @@ module.exports = async (req, res) => {
           const share = totalW > 0 ? cost * ((x.weight > 0 ? x.weight : 0) / totalW) : cost / n;
           const hit = orderByKey[normKey(x.platform, x.channelRef)];
           const base = { docket, channelRef: x.channelRef, platform: x.platform, weight: x.weight, country: x.country, service: x.service, shipping: r2(share) };
-          if (hit) assignments.push(Object.assign(base, { id: hit.id, orderNo: hit.orderNo, existingShip: hit.existingShip }));
+          if (hit) assignments.push(Object.assign(base, { id: hit.id, orderNo: hit.orderNo, existingShip: hit.existingShip, sig: hit.sig || null }));
           else unmatchedOrders.push(base);
         });
         // rounding: push any penny drift onto the largest matched share for this docket
@@ -2163,6 +2193,16 @@ module.exports = async (req, res) => {
         cur.fields[id][field] = value;
         return cur;
       }, `printer revenue field ${id}.${field}`, { fields: {}, manualRows: {} });
+      // Postage-apply passes sig -> record the shipping estimate for this basket + country (last value wins).
+      const sig = String(body.sig || '');
+      if (field === 'shipping' && sig && typeof value === 'number' && value > 0) {
+        await ghUpdate(ESTIMATE_FILE, cur => {
+          cur = (cur && typeof cur === 'object') ? cur : {};
+          cur.customs = cur.customs || {}; cur.shipping = cur.shipping || {};
+          cur.shipping[sig] = { amount: r2(value), at: new Date().toISOString() };
+          return cur;
+        }, `printer estimate registry shipping`, { customs: {}, shipping: {} });
+      }
       return res.status(200).json({ ok: true, version: VERSION, saved: true, id, field, value });
     }
 
@@ -2192,7 +2232,7 @@ module.exports = async (req, res) => {
         let rep; try { rep = await computeRevenueMonth(mo, null); } catch (e) { continue; }
         for (const r of (rep.rows || [])) {
           if (!r.tracking) continue; const k = norm(r.tracking);
-          if (!trackMap[k]) trackMap[k] = { id: r.id, orderNo: r.orderNo, month: mo, customer: r.customer || '', country: r.country || '', existingCustoms: r2(Number(r.customs) || 0) };
+          if (!trackMap[k]) trackMap[k] = { id: r.id, orderNo: r.orderNo, month: mo, customer: r.customer || '', country: r.country || '', existingCustoms: r2(Number(r.customs) || 0), sig: r.sig || null };
         }
       }
       // 4) match — annotate with the per-order customs ledger so the page can tag each row (new / adds / replaces estimate / saved)
@@ -2206,7 +2246,7 @@ module.exports = async (req, res) => {
         const key = rmCustomsKey(s.ref, s.tracking, s.amount);
         const thisApplied = Object.prototype.hasOwnProperty.call(lines, key) ? r2(Number(lines[key]) || 0) : null;
         const hadManual = officialTotal === 0 && hit.existingCustoms > 0;
-        matches.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, id: hit.id, orderNo: hit.orderNo, month: hit.month, customer: hit.customer, country: hit.country, existingCustoms: hit.existingCustoms, officialTotal, thisApplied, hadManual });
+        matches.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, id: hit.id, orderNo: hit.orderNo, month: hit.month, customer: hit.customer, country: hit.country, existingCustoms: hit.existingCustoms, officialTotal, thisApplied, hadManual, sig: hit.sig || null });
       }
       const total = r2(supplements.reduce((a, x) => a + (Number(x.amount) || 0), 0));
       return res.status(200).json({ ok: true, version: VERSION, matches, unmatched, total, count: supplements.length });
@@ -2220,7 +2260,7 @@ module.exports = async (req, res) => {
       const items = (Array.isArray(body.items) ? body.items : []).filter(it => it && it.id);
       if (!items.length) return res.status(400).json({ ok: false, error: 'no_items' });
       const ids = Array.from(new Set(items.map(it => String(it.id))));
-      await ghUpdate(REVENUE_FILE, cur => {
+      const nextRev = await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
         cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
         for (const it of items) {
@@ -2235,6 +2275,19 @@ module.exports = async (req, res) => {
         }
         return cur;
       }, `printer customs save ${ids.length} order(s)`, { fields: {}, manualRows: {} });
+      // Feed the estimate registry: this basket + country now costs (sum of official charges). Last value always wins.
+      const estUp = {};
+      for (const it of items) { if (it && it.sig) estUp[String(it.sig)] = r2(Number(((nextRev.fields || {})[String(it.id)] || {}).customs) || 0); }
+      const estSigs = Object.keys(estUp);
+      if (estSigs.length) {
+        const nowIso = new Date().toISOString();
+        await ghUpdate(ESTIMATE_FILE, cur => {
+          cur = (cur && typeof cur === 'object') ? cur : {};
+          cur.customs = cur.customs || {}; cur.shipping = cur.shipping || {};
+          for (const s of estSigs) cur.customs[s] = { amount: estUp[s], at: nowIso };
+          return cur;
+        }, `printer estimate registry customs ${estSigs.length}`, { customs: {}, shipping: {} });
+      }
       return res.status(200).json({ ok: true, version: VERSION, saved: ids.length });
     }
 
