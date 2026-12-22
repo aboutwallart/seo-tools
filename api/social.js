@@ -1,4 +1,8 @@
-// Social Content Tool — tick-state persistence on GitHub.  · v9.91 (backend v3)
+// Social Content Tool — tick-state persistence on GitHub.  · v9.92 (backend v4)
+// 2026-12-22 (c): thumbnails now ALWAYS show the LIVE product featured image. 'featured-by-handle' resolves
+//   many handles in one batched GraphQL query (was one-by-one), so the page can upgrade every card thumbnail
+//   to its current Shopify image on load — a frozen URL that changed in the product can no longer break it.
+//   Needs page v9.92+. VERSION = 4.
 // 2026-12-22: Video cards — stop the saved-cards file bloating (it hit 42MB and broke every save, prompts too).
 //   Frames are kept only while a card is IN PROGRESS; when it's sent to Metricool its start/end frames are
 //   dropped (the product featured image is enough for a sent card). New: 'social-version' (page gate) and
@@ -40,7 +44,7 @@ module.exports = async (req, res) => {
   const SCHEDULE_FILE = 'data/social-schedule.json';
   // Bump when the video/schedule backend changes something the page depends on. The page (v9.90+)
   // checks this via action 'social-version' and shows a banner if api/social.js wasn't uploaded.
-  const SOCIAL_BACKEND_VERSION = 3;
+  const SOCIAL_BACKEND_VERSION = 4;
 
   async function ghGet(filePath) {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${filePath}`, {
@@ -111,19 +115,32 @@ module.exports = async (req, res) => {
     // thumbnail whose stored image URL has gone stale (404). Returns { handle: url }.
     if (action === 'featured-by-handle') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-      const handles = Array.isArray(body.handles) ? body.handles.filter(Boolean).slice(0, 50) : [];
+      const raw = Array.isArray(body.handles) ? body.handles.filter(Boolean).map(function (h) { return String(h); }).slice(0, 250) : [];
       const domain = process.env.SHOPIFY_STORE_DOMAIN, stoken = process.env.SHOPIFY_ACCESS_TOKEN;
-      if (!domain || !stoken || !handles.length) return res.status(200).json({ ok: true, images: {} });
+      if (!domain || !stoken || !raw.length) return res.status(200).json({ ok: true, images: {} });
+      // de-dupe
+      const seen = {}, uniq = [];
+      raw.forEach(function (h) { if (!seen[h]) { seen[h] = 1; uniq.push(h); } });
       const images = {};
-      for (let hi = 0; hi < handles.length; hi++) {
-        const h = handles[hi];
+      // one GraphQL query resolves a whole chunk of handles at once (fast for many cards).
+      for (let i = 0; i < uniq.length; i += 40) {
+        const chunk = uniq.slice(i, i + 40);
+        const q = chunk.map(function (h) { return 'handle:' + h; }).join(' OR ');
         try {
-          const gq = 'query($q:String!){ products(first:1, query:$q){ edges{ node{ featuredImage{ url } } } } }';
+          const gq = 'query($q:String!,$n:Int!){ products(first:$n, query:$q){ edges{ node{ handle featuredImage{ url } } } } }';
           const r = await fetch('https://' + domain + '/admin/api/2025-01/graphql.json', {
             method: 'POST', headers: { 'X-Shopify-Access-Token': stoken, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: gq, variables: { q: 'handle:' + h } })
+            body: JSON.stringify({ query: gq, variables: { q: q, n: chunk.length } })
           });
-          if (r.ok) { const d = await r.json(); const e = (d && d.data && d.data.products && d.data.products.edges) || []; const u = (e[0] && e[0].node && e[0].node.featuredImage && e[0].node.featuredImage.url) || ''; if (u) images[h] = u; }
+          if (r.ok) {
+            const d = await r.json();
+            const edges = (d && d.data && d.data.products && d.data.products.edges) || [];
+            edges.forEach(function (e) {
+              const n = e && e.node; if (!n) return;
+              const u = (n.featuredImage && n.featuredImage.url) || '';
+              if (n.handle && u) images[n.handle] = u;
+            });
+          }
         } catch (e) {}
       }
       return res.status(200).json({ ok: true, images: images });
