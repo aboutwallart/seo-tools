@@ -217,7 +217,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.40</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.41</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -500,8 +500,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.40';
-const PAGE_VERSION = '2.40';
+const MIN_BACKEND = '2.41';
+const PAGE_VERSION = '2.41';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -930,14 +930,14 @@ async function runRevenue(){
 
   // ----- recompute + totals -----
   function recompute(o){
-    o.profit=(Number(o.invoiced)||0)-(Number(o.fee)||0)-(Number(o.cost)||0)-(Number(o.shipping)||0)-(Number(o.collection)||0)-(Number(o.customs)||0)+(Number(o.supplierRefund)||0);
+    o.profit=(Number(o.invoiced)||0)-(Number(o.fee)||0)-(Number(o.cost)||0)-(Number(o.shipping)||0)-(Number(o.collection)||0)-(Number(o.customs)||0)+(Number(o.supplierRefund)||0)+(Number(o.refundManual)||0);
     o.feePct=(Number(o.invoiced)>0)?((Number(o.fee)||0)/Number(o.invoiced)*100):0;
   }
   rows.forEach(recompute);
   function recalcTotals(){
     const sum=k=>rows.reduce((a,o)=>a+(Number(o[k])||0),0);
     const n=rows.length;
-    const invoiced=sum('invoiced'), fees=sum('fee'), cost=sum('cost'), shipping=sum('shipping'), customs=sum('customs'), refund=sum('supplierRefund'), profit=sum('profit');
+    const invoiced=sum('invoiced'), fees=sum('fee'), cost=sum('cost'), shipping=sum('shipping'), customs=sum('customs'), refund=sum('supplierRefund')+sum('refundManual'), profit=sum('profit');
     const feesPctAvg=n?rows.reduce((a,o)=>a+(Number(o.feePct)||0),0)/n:0;
     const profitPct=invoiced>0?profit/invoiced*100:0;
     const profitPerOrder=n?profit/n:0;
@@ -951,14 +951,14 @@ async function runRevenue(){
     tot.append(statv(fmt(cost),'Total product cost'));
     tot.append(statv(fmt(shipping),'Total shipping'));
     tot.append(statv(fmt(customs),'Total customs'));
-    if(refund>0) tot.append(statv(fmt(refund),'Supplier refunds'));
+    if(refund>0) tot.append(statv(fmt(refund),'Refunds'));
     tot.append(statv(pct(profitPct),'Avg profit %',profitPct<=0));
     tot.append(statv(fmt(profitPerOrder),'Avg profit / order',profitPerOrder<=0));
   }
 
   // ----- save helpers -----
   const saveField=(o,field,value)=>api('save-revenue-field',{body:{id:o.id,field,value}}).catch(()=>{});
-  const manualPayload=o=>({ id:o.id, orderNo:o.orderNo||'', platform:'manual', date:o.date||'', customer:o.customer||'', country:o.country||'', variant:o.variant||'', units:Number(o.units)||0, carrier:o.carrier||'', tracking:o.tracking||'', invoiced:Number(o.invoiced)||0, fee:Number(o.fee)||0, cost:Number(o.cost)||0, shipping:Number(o.shipping)||0, collection:Number(o.collection)||0, customs:Number(o.customs)||0, dispatch:o.dispatch||'', soldBy:o.soldBy||'', refunded:!!o.refunded });
+  const manualPayload=o=>({ id:o.id, orderNo:o.orderNo||'', platform:'manual', date:o.date||'', customer:o.customer||'', country:o.country||'', variant:o.variant||'', units:Number(o.units)||0, carrier:o.carrier||'', tracking:o.tracking||'', invoiced:Number(o.invoiced)||0, fee:Number(o.fee)||0, cost:Number(o.cost)||0, shipping:Number(o.shipping)||0, collection:Number(o.collection)||0, customs:Number(o.customs)||0, refundManual:Number(o.refundManual)||0, dispatch:o.dispatch||'', soldBy:o.soldBy||'', refunded:!!o.refunded });
   const mtimer={};
   const saveManual=o=>{ clearTimeout(mtimer[o.id]); mtimer[o.id]=setTimeout(()=>api('save-revenue-row',{body:{month:m,row:manualPayload(o)}}).catch(()=>{}),600); };
 
@@ -1098,7 +1098,7 @@ async function runRevenue(){
     tr.append(textCell(o,'carrier','txt',man&&ed));
     // Tracking (+ shared marker)
     { let td; if(man&&ed) td=textCell(o,'tracking','txt',true); else td=el('td',{className:'small trk',textContent:o.tracking||''});
-      if(o.trackingShared) td.append(el('span',{className:'shared',title:'Shared label — shipping counted once',textContent:'🔗'}));
+      if(o.trackingShared) td.append(el('span',{className:'shared',title:'Shared parcel — shipping & customs counted once and split by £ across these orders',textContent:'🔗'}));
       tr.append(td); }
     // Invoiced
     tr.append(numCell(o,'invoiced',man&&ed));
@@ -1116,9 +1116,17 @@ async function runRevenue(){
     tr.append(numCell(o,'customs',ed));
     // Dispatch date (compact like Date; click to edit)
     tr.append(dispatchCell(o,ed));
-    // Supplier refund — blue cell (like PayPal), amount + "refunded by supplier" below; empty when none
+    // Refund — editable in EVERY order: type an extra refund from outside Shopify/Etsy (Royal Mail, supplier, etc.).
+    // It ADDS on top of any auto supplier refund, which still shows below in blue.
     { const rTd=el('td',{className:'num'});
-      if(Number(o.supplierRefund)>0){ rTd.classList.add('suprefund'); rTd.append(el('div',{className:'srbox',textContent:fmt(o.supplierRefund)})); rTd.append(el('div',{className:'srflag',textContent:'refunded by supplier'})); }
+      if(ed){
+        const inp=el('input',{className:'rin',type:'number',step:'0.01',title:'Extra refund from outside Shopify/Etsy (Royal Mail, supplier, etc.) — adds on top of any auto refund'});
+        inp.value=(o.refundManual!=null&&o.refundManual!=='')?o.refundManual:'';
+        inp.oninput=()=>{ o.refundManual=inp.value===''?0:Number(inp.value)||0; recompute(o); o._profit.textContent=fmt(o.profit); o._profit.classList.toggle('neg',(Number(o.profit)||0)<=0); recalcTotals(); };
+        inp.onchange=()=>{ o.refundManual=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else saveField(o,'refundManual',o.refundManual); };
+        rTd.append(inp);
+      } else if(Number(o.refundManual)>0){ rTd.append(el('div',{textContent:fmt(o.refundManual)})); }
+      if(Number(o.supplierRefund)>0){ rTd.classList.add('suprefund'); rTd.append(el('div',{className:'srbox',style:'margin-top:4px',textContent:fmt(o.supplierRefund)})); rTd.append(el('div',{className:'srflag',textContent:'refunded by supplier'})); }
       tr.append(rTd); }
     // Profit
     o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
@@ -1133,10 +1141,10 @@ async function runRevenue(){
     rows.forEach(o=>tb.append(rowTR(o)));
   }
 
-  addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', code:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, paypal:false, gateway:'', cost:0, shipping:0, collection:0, customs:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
+  addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', code:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, paypal:false, gateway:'', cost:0, shipping:0, collection:0, customs:0, refundManual:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
 
   drawTable(); recalcTotals(); renderShipBanner();
-  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = Paid − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red. A red shipping or customs figure is an estimate from the last Royal Mail charge for the same order — it is replaced when the real invoice is read. Hover a code to see the full option.'}));
+  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = Paid − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared parcel (shipping & customs counted once, split by £). Refund = extra refund you type in (adds on top of any auto supplier refund). Any 0 or negative figure is shown in red. A red shipping or customs figure is an estimate from the last Royal Mail charge for the same order — it is replaced when the real invoice is read. Hover a code to see the full option.'}));
   if((rep.notes||[]).length){ const nn=el('div',{className:'banner info',style:'margin-top:14px'}); nn.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>nn.append(el('div',{className:'small',textContent:'• '+x}))); body.append(nn); }
   revLoaded=true; revLoadedMonth=m;
 }
@@ -1934,6 +1942,12 @@ function renderSupplierPlan(res){
   const papers=res.papers||[];   // Piece B: paper rolls are pickable targets (updates the Roll price in Settings)
   const nameOf=id=>((catalog.find(c=>c.id===id)||papers.find(c=>c.id===id)||{}).name)||'';
   const rowsState=[];
+  // #4: spread the invoice's shipping across the products by £ value, added into each line's £/unit
+  const allItems=(res.matched||[]).concat(res.unmatched||[]);
+  const totalLineValue=allItems.reduce((a,x)=>a+(Number(x.lineTotal)||0),0);
+  let shipAmt=Number(res.shippingTotal)||0;
+  const recalcs=[];
+  const shareOf=lt=>(shipAmt>0&&totalLineValue>0)?(shipAmt*((Number(lt)||0)/totalLineValue)):0;
   function supplySelect(selId){
     const sel=el('select',{style:'min-width:180px'});
     sel.append(el('option',{value:'',textContent:'— pick a supply —'}));
@@ -1954,7 +1968,8 @@ function renderSupplierPlan(res){
     const perCell=el('td',{className:'num'});
     const cb=el('input',{type:'checkbox'}); cb.checked=!!knownSupplyId;
     const cbTd=el('td',{style:'text-align:center'}); cbTd.append(cb);
-    function recalc(){ const u=Math.max(0.000001,Number(units.value)||0); const per=(Number(it.lineTotal)||0)/u; perCell.textContent='£'+per.toFixed(3); perCell.dataset.per=per; }
+    function recalc(){ const u=Math.max(0.000001,Number(units.value)||0); const share=shareOf(it.lineTotal); const per=((Number(it.lineTotal)||0)+share)/u; perCell.textContent='£'+per.toFixed(3); perCell.dataset.per=per; perCell.title=share>0?('incl. £'+share.toFixed(2)+' shipping share'):''; }
+    recalcs.push(recalc);
     units.oninput=recalc; sel.onchange=()=>{ if(sel.value&&!cb.checked) cb.checked=true; };
     recalc();
     tr.append(perCell); tr.append(cbTd);
@@ -1963,6 +1978,14 @@ function renderSupplierPlan(res){
   }
   (res.matched||[]).forEach(m=>lineRow(m, m.supplyId, m.totalUnits));
   (res.unmatched||[]).forEach(m=>lineRow(m, '', m.totalUnits));
+  // #4: shipping on this invoice — editable; spread across the products by £ and folded into each £/unit
+  const shipBox=el('div',{className:'small',style:'margin:4px 0 10px;padding:8px 10px;background:var(--accent-soft);border-radius:8px'});
+  shipBox.append(el('span',{textContent:'Shipping on this invoice: £'}));
+  const shipIn=el('input',{type:'number',step:'0.01',value:(Number(shipAmt)||0).toFixed(2),style:'width:90px;text-align:right'});
+  shipBox.append(shipIn);
+  shipBox.append(el('span',{className:'muted',style:'margin-left:8px',textContent:'— spread across the products by £ and added to each £/unit. 0 if none.'}));
+  shipIn.oninput=()=>{ shipAmt=Number(shipIn.value)||0; recalcs.forEach(f=>f()); };
+  host.append(shipBox);
   tbl.append(bd); host.append(tbl);
   host.append(el('p',{className:'small muted',style:'margin-top:6px',textContent:'“Units covered” = how many metres / pieces the money on that line buys — I pre-fill it; fix it if it’s wrong. New £/unit = £ line ÷ units. Pick the supply, then Apply. I remember each item so next time it’s automatic.'}));
   const out=el('div',{className:'small',style:'margin-top:6px'});
