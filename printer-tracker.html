@@ -104,6 +104,8 @@
   #revenueTotals .stat b{font-size:15px;white-space:nowrap}
   #revenueTotals .stat span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .neg{color:#dc2626;font-weight:700}
+  .est{color:#b91c1c;font-weight:700}
+  .rin.est{color:#b91c1c;border-color:#f08995;background:#fff5f5;font-weight:700}
   .rin{width:72px;text-align:right;padding:3px 5px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums}
   .rin.txt{width:110px;text-align:left}
   .rin.dt{width:120px}
@@ -215,7 +217,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.34</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.35</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -477,8 +479,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.30';
-const PAGE_VERSION = '2.34';
+const MIN_BACKEND = '2.31';
+const PAGE_VERSION = '2.35';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1000,11 +1002,12 @@ async function runRevenue(){
   // editable numeric cell
   function numCell(o,key,editable){
     const td=el('td',{className:'num'});
-    if(!editable){ td.textContent=fmt(o[key]); if((Number(o[key])||0)<=0) td.classList.add('neg'); return td; }
+    if(!editable){ td.textContent=fmt(o[key]); if(o[key+'Est']) td.classList.add('est'); else if((Number(o[key])||0)<=0) td.classList.add('neg'); return td; }
     const inp=el('input',{className:'rin',type:'number',step:'0.01'}); inp.value=(o[key]!=null&&o[key]!=='')?o[key]:'';
     const mark=()=>{ if((Number(inp.value)||0)<=0) inp.classList.add('neg'); else inp.classList.remove('neg'); };
     mark();
-    inp.oninput=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; mark(); recompute(o); o._profit.textContent=fmt(o.profit); o._profit.classList.toggle('neg',(Number(o.profit)||0)<=0); o._feePct.textContent=pct(o.feePct); recalcTotals(); };
+    if(o[key+'Est']){ inp.classList.add('est'); inp.title='Estimate — replaced when the Royal Mail invoice arrives'; }
+    inp.oninput=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; mark(); inp.classList.remove('est'); recompute(o); o._profit.textContent=fmt(o.profit); o._profit.classList.toggle('neg',(Number(o.profit)||0)<=0); o._feePct.textContent=pct(o.feePct); recalcTotals(); };
     inp.onchange=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else saveField(o,(key==='fee'?'feeManual':key),o[key]); };
     td.append(inp); return td;
   }
@@ -1111,7 +1114,7 @@ async function runRevenue(){
   addBtn.onclick=()=>{ const o={ id:'mrow_'+Date.now().toString(36), manual:true, orderNo:'', platform:'manual', date:todayStr(), customer:'', country:'', variant:'', code:'', units:0, carrier:'', tracking:'', invoiced:0, fee:0, feeAuto:false, paypal:false, gateway:'', cost:0, shipping:0, collection:0, customs:0, dispatch:'', soldBy:'', refunded:false, collective:false, needsShip:false }; recompute(o); rows.push(o); drawTable(); recalcTotals(); saveManual(o); };
 
   drawTable(); recalcTotals(); renderShipBanner();
-  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = Paid − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red. Hover a code to see the full option.'}));
+  body.append(el('p',{className:'small muted',style:'margin-top:8px',textContent:'Profit = Paid − fees − product cost − shipping − cost of collection − customs. 🔗 = a shared label (shipping charged once). Any 0 or negative figure is shown in red. A red shipping or customs figure is an estimate from the last Royal Mail charge for the same order — it is replaced when the real invoice is read. Hover a code to see the full option.'}));
   if((rep.notes||[]).length){ const nn=el('div',{className:'banner info',style:'margin-top:14px'}); nn.append(el('div',{textContent:'Notes:'})); rep.notes.forEach(x=>nn.append(el('div',{className:'small',textContent:'• '+x}))); body.append(nn); }
   revLoaded=true; revLoadedMonth=m;
 }
@@ -1697,7 +1700,7 @@ function renderInvPlan(month,res){
   btn.onclick=async()=>{
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let okN=0, failN=0;
-    for(const x of a){ try{ const rr=await api('save-revenue-field',{body:{id:x.id,field:'shipping',value:x.shipping}}); if(rr&&rr.ok) okN++; else failN++; }catch(e){ failN++; } }
+    for(const x of a){ try{ const rr=await api('save-revenue-field',{body:{id:x.id,field:'shipping',value:x.shipping,sig:x.sig||''}}); if(rr&&rr.ok) okN++; else failN++; }catch(e){ failN++; } }
     out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — postage saved on '+okN+' order(s)'+(failN?(', '+failN+' failed'):'')+'.'}));
     if(typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined' && revLoadedMonth===month){ try{ runRevenue(); }catch(e){} }
   };
