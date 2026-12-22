@@ -1,6 +1,6 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-21T21:09:30.916Z",
+  "frozenAt": "2026-12-22T21:14:17.430Z",
   "currency": "£",
   "totals": {
     "paper": 80.54,
@@ -11,8 +11,8 @@
     "mounts": 0,
     "waste": 0,
     "total": 612.73,
-    "inkConsumed": 23.89,
-    "realMetres": 4.1,
+    "inkConsumed": 30.97,
+    "realMetres": 12.6,
     "calcMetres": 15.69,
     "wasteMetres": 0
   },
@@ -21,8 +21,8 @@
   "inkByColor": [
     {
       "name": "Light Gray",
-      "dropPct": 2,
-      "cost": 4.4
+      "dropPct": 3,
+      "cost": 6.61
     },
     {
       "name": "Photo Black",
@@ -35,7 +35,17 @@
       "cost": 2.44
     },
     {
+      "name": "Orange",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
       "name": "Gray",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Matte Black",
       "dropPct": 2,
       "cost": 2.44
     },
@@ -45,27 +55,17 @@
       "cost": 2.44
     },
     {
-      "name": "Orange",
-      "dropPct": 1,
-      "cost": 1.22
-    },
-    {
-      "name": "Matte Black",
-      "dropPct": 1,
-      "cost": 1.22
-    },
-    {
-      "name": "Vivid Magenta",
-      "dropPct": 1,
-      "cost": 1.22
-    },
-    {
       "name": "Yellow",
-      "dropPct": 1,
-      "cost": 1.22
+      "dropPct": 2,
+      "cost": 2.44
     },
     {
       "name": "Vivid Light Magenta",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Vivid Magenta",
       "dropPct": 1,
       "cost": 1.22
     },
@@ -506,7 +506,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 12.83,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -524,7 +524,7 @@
       "date": "2026-12-21",
       "customer": "Reba Kersey",
       "country": "US",
-      "density": "medium",
+      "density": "light",
       "skus": [
         "LIVLND8- A2FB MQ"
       ],
@@ -535,7 +535,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 7.16,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -564,7 +564,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 7.16,
       "inkEst": 5.28,
       "inkFixed": 0,
