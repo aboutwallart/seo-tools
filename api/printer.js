@@ -1,4 +1,11 @@
-// printer.js — v2.31 (22 Dec 2026)
+// printer.js — v2.40 (22 Dec 2026)
+// v2.40: Paper cost by ROLL — data/printer-roll-log.json tracks each physical roll (per paper MQ/SP/CW). While a roll
+//        runs, paper is costed at an estimate rate (price ÷ metres you enter for the first roll, then the previous
+//        roll's real rate). When you mark "New roll", the roll just finished is costed REAL = its price ÷ the metres
+//        of all prints made on it, and those orders are trued-up — even a closed previous month is re-frozen. This
+//        replaces the reading-based waste for any month at/after tracking start; older months keep the old method.
+//        New actions: rolls-log / roll-new / roll-undo. PIECE B: a paper invoice (Upload invoices → Supplies) can now
+//        target a paper roll (id 'paper:MQ/SP/CW') and update its Roll price in Settings automatically.
 // v2.31: Auto-estimate customs & shipping — a registry (data/printer-estimate-registry.json) keyed by country +
 //        basket signature (size + set + frame/unframed/canvas; frame colour ignored) records the last RM charge.
 //        A new order with no real charge yet shows that last value as an estimate (red on the page, counts in profit);
@@ -73,7 +80,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.31';
+const VERSION = '2.40';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -94,7 +101,71 @@ const MONEYOUT_FILE = 'data/printer-moneyout.json';       // Money out: { months
 const RM_INVOICES_FILE = 'data/printer-rm-invoices.json'; // Royal Mail invoices read from Gmail: { invoices:{ "<invoiceNumber>":{ invoiceNumber, invoiceDate, month, totalDue, dockets, parsed, storedAt } } }
 const SUPPLIER_MAP_FILE = 'data/printer-supplier-map.json'; // learned supplier-invoice map: { maps:{ "<supplierKey>::<itemKey>":{ supplyId, unitsPerQty, supplyName, lastSeen } } }
 const ESTIMATE_FILE = 'data/printer-estimate-registry.json'; // auto-built from RM invoices: { customs:{ "<sig>":{amount,at} }, shipping:{ "<sig>":{amount,at} } } keyed by country + basket (size+set+frame/unframed/canvas)
+const ROLL_LOG_FILE = 'data/printer-roll-log.json'; // paper rolls: { trackingStart:'YYYY-MM-DD', rolls:[ { id, paper:'MQ|SP|CW', startDate, startTs, price, estRate(£/m while running), status:'open|closed', closeDate, closeTs, realRate(£/m), realMetres, seedMetres } ] }
 const monthFilePath = mk => `data/printer-months/${mk}.json`; // frozen snapshot of each month (totals + per-order detail)
+// inclusive list of YYYY-MM months spanning two dates (used to scan a roll's life across month boundaries)
+function monthsBetween(fromDate, toDate) {
+  const out = []; const f = String(fromDate || '').slice(0, 7), t = String(toDate || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(f) || !/^\d{4}-\d{2}$/.test(t)) return out;
+  let [y, m] = f.split('-').map(Number); const [ty, tm] = t.split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) { out.push(String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } if (out.length > 60) break; }
+  return out;
+}
+// Total roll metres printed on one paper (MQ/SP/CW) between two dates (inclusive) — client + internal orders.
+// Used at roll close to turn the roll's price into a real £/metre (price ÷ these metres).
+async function rollPrintMetres(paperCode, fromDate, toDate, settings, supplies) {
+  const paperByCode = {}; for (const p of (settings.papers || [])) if (p.code) paperByCode[p.code] = p;
+  const variantByKey = {}; for (const v of ((supplies && supplies.variants) || [])) variantByKey[v.key] = v;
+  const internal = (await ghReadArr(ORDERS_FILE)).filter(o => o && o.internal);
+  const months = monthsBetween(fromDate, toDate);
+  const seen = {}; let total = 0;
+  for (const mk of months) {
+    let pulled; try { pulled = await pullMonthOrders(mk, variantByKey); } catch (e) { pulled = { orders: [] }; }
+    const all = (pulled.orders || []).concat(internal.filter(o => String(o.date || '').slice(0, 7) === mk));
+    for (const o of all) {
+      const d = String(o.date || ''); if (d < String(fromDate) || d > String(toDate)) continue;
+      if (seen[o.id]) continue; seen[o.id] = 1;
+      for (const ln of (o.lines || [])) {
+        const v = variantByKey[ln.variantKey]; if (!v) continue;
+        let p = null; if (v.canvas) p = paperByCode['CW']; else if (v.paper === 'sheet') p = paperByCode[v.paperCode]; else p = paperByCode[ln.paperCode] || paperByCode['SP'];
+        if (!p || p.kind === 'sheet' || (p.code || '') !== paperCode) continue;
+        const copies = Math.max(1, Number(ln.copies) || 1); const set = Math.max(1, Number(ln.setSize || ln.set) || 1); const pieces = copies * set;
+        let lm; if (ln.f && ln.f.rollMetres != null) lm = Number(ln.f.rollMetres) || 0;
+        else { const lpp = (Number(v.rollCmPerPrint) > 0) ? (Number(v.rollCmPerPrint) / 100) : inToM(alongInches(v.wIn, v.hIn, p.widthIn || 24)); lm = lpp * pieces; }
+        total += lm;
+      }
+    }
+  }
+  return total;
+}
+// After a roll closes, re-freeze any CLOSED month it touched so the true-up reaches it (even next month).
+async function refreezeMonthIfClosed(month) {
+  const rev0 = await ghReadObj(REVENUE_FILE) || {};
+  if (!(rev0.costFrozen && rev0.costFrozen[month])) return false;   // only closed months
+  const snap = await computeRevenueMonth(month);                    // fresh — roll rates (incl. the just-closed real rate) applied
+  const costs = {}; for (const r of (snap.rows || [])) if (r && r.id) costs[r.id] = r2(Number(r.cost) || 0);
+  const closedAt = rev0.costFrozen[month].closedAt || new Date().toISOString();
+  await ghUpdate(REVENUE_FILE, cur => {
+    cur = (cur && typeof cur === 'object') ? cur : {}; cur.costFrozen = cur.costFrozen || {};
+    cur.costFrozen[month] = { closedAt, costs }; return cur;
+  }, `printer refreeze ${month} (roll true-up)`, { fields: {}, manualRows: {}, costFrozen: {} });
+  // refresh the Net snapshot (year view) with the new cost
+  try {
+    let moneyIn = 0; try { moneyIn = await moneyInProfitFor(month); } catch (e) {}
+    const mo0 = await ghReadObj(MONEYOUT_FILE) || {};
+    const savedRows = (mo0.months && mo0.months[month] && Array.isArray(mo0.months[month].rows)) ? mo0.months[month].rows : moneyoutRowsForMonth(mo0, month).rows;
+    let etsyListing = 0; try { const x = await etsyRevenueAndFees(month); etsyListing = Number(x.breakdown.listingFeesGBP) || 0; } catch (e) {}
+    const moneyOut = r2(moneyoutSum(savedRows) + etsyListing);
+    const vinted = (mo0.vinted && mo0.vinted[month] != null) ? Number(mo0.vinted[month]) : 0;
+    const net = r2(moneyIn - moneyOut);
+    await ghUpdate(MONEYOUT_FILE, cur => {
+      cur = (cur && typeof cur === 'object') ? cur : {}; cur.snapshots = cur.snapshots || {};
+      cur.snapshots[month] = Object.assign({}, cur.snapshots[month] || {}, { moneyIn, moneyOut, net, etsyListing: r2(etsyListing), vinted });
+      return cur;
+    }, `printer refreeze net ${month}`, { months: {}, vinted: {}, snapshots: {} });
+  } catch (e) {}
+  return true;
+}
 
 const inToM = inches => (Number(inches) || 0) * 2.54 / 100;   // inches -> metres
 // A2 (and anything that fits) prints sideways, so the shorter side runs along the roll.
@@ -452,7 +523,7 @@ async function pullMonthOrders(monthKey, variantByKey) {
 
 // ---------- month report ----------
 const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
-function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
+function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies, rollLog) {
   const cur = settings.currency || '£';
   const densityOf = d => { const map = settings.density || {}; return (d && map[d] != null) ? Number(map[d]) : 1; };
   const paperByCode = {}; const paperById = {};
@@ -466,6 +537,23 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
   const avgRollPpm = rollPpms.length ? rollPpms.reduce((a, b) => a + b, 0) / rollPpms.length : 0;
   const inkPriceByName = {};
   for (const i of (settings.inks || [])) inkPriceByName[i.name] = Number(i.price) || 0;
+
+  // ---- paper roll tracking: each roll's £/metre = its price ÷ its own prints (est while running, real once closed) ----
+  const _rl = (rollLog && Array.isArray(rollLog.rolls)) ? rollLog.rolls : [];
+  const trackingStart = (rollLog && rollLog.trackingStart) ? String(rollLog.trackingStart) : null;
+  const trackingActive = !!(trackingStart && monthKey >= trackingStart.slice(0, 7));   // from tracking start, roll rate replaces the reading-based waste
+  const rollsByPaper = {};
+  for (const rr of _rl) { if (!rr || !rr.paper) continue; (rollsByPaper[rr.paper] = rollsByPaper[rr.paper] || []).push(rr); }
+  for (const k in rollsByPaper) rollsByPaper[k].sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
+  function rollRateFor(code, dateStr) {
+    const arr = rollsByPaper[code]; if (!arr || !arr.length) return null;
+    let found = null;
+    for (const r of arr) { if (String(dateStr || '') >= String(r.startDate || '')) found = r; else break; }
+    if (!found) return null;
+    if (found.status === 'closed' && found.closeDate && String(dateStr) > String(found.closeDate)) return null;   // after last roll closed, no active roll
+    const rate = (found.status === 'closed') ? Number(found.realRate) : Number(found.estRate);
+    return (rate > 0) ? rate : null;
+  }
 
   // ---- window of readings: the month, plus the night before so day 1 counts ----
   const sorted = snaps.slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
@@ -517,53 +605,65 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
     let inkEstCost = 0, paper = 0, inkFixed = 0, supCost = 0, fee = 0, mount = 0, rollMetres = 0;
     let hasP7500 = false;   // density only applies when a line is P7500 AND a roll size (a2 / 20x30 / canvas)
     for (const ln of (o.lines || [])) {
+      const v = variantByKey[ln.variantKey];
       // density gate: printer = P7500 AND the variant's size is a roll size (a1 SKUs map to 20x30)
-      const _dv = variantByKey[ln.variantKey];
-      if (_dv && _dv.printer === 'p7500' && /^(a2_|20x30_|canvas_)/.test(String(_dv.key || ''))) hasP7500 = true;
-      // Frozen line: the deterministic prices were captured on the order's day. Use them as-is.
-      if (ln.f && typeof ln.f === 'object') {
-        paper += Number(ln.f.paper) || 0;
-        inkFixed += Number(ln.f.inkFixed) || 0;
-        supCost += Number(ln.f.supplies) || 0;
-        fee += Number(ln.f.printerFee) || 0;
-        mount += Number(ln.f.mounts) || 0;
-        inkEstCost += Number(ln.f.inkEst) || 0;   // P7500 ink estimate frozen at save
-        rollMetres += Number(ln.f.rollMetres) || 0;
-        continue;
-      }
+      if (v && v.printer === 'p7500' && /^(a2_|20x30_|canvas_)/.test(String(v.key || ''))) hasP7500 = true;
+      const frozen = (ln.f && typeof ln.f === 'object') ? ln.f : null;   // frozen line: prices captured on the order's day
+      if (!v && !frozen) { notes.push(`Order ${o.orderNo || o.id}: unknown variant "${ln.variantKey || ''}".`); continue; }
       const copies = Math.max(1, Number(ln.copies) || 1);
       const set = Math.max(1, Number(ln.setSize || ln.set) || 1);
       const pieces = copies * set;
-      const v = variantByKey[ln.variantKey];
-      if (!v) { notes.push(`Order ${o.orderNo || o.id}: unknown variant "${ln.variantKey || ''}".`); continue; }
-      // paper
+      // paper target for this line (MQ/SP/CW roll, or A4/A3 sheet)
       let p = null;
-      if (v.canvas) p = paperByCode['CW'];
-      else if (v.paper === 'sheet') p = paperByCode[v.paperCode];
-      else p = paperByCode[ln.paperCode] || paperByCode['SP'];
-      if (!p) notes.push(`Order ${o.orderNo || o.id}: no paper for "${v.label}".`);
-      if (p && p.kind === 'sheet') {
+      if (v) {
+        if (v.canvas) p = paperByCode['CW'];
+        else if (v.paper === 'sheet') p = paperByCode[v.paperCode];
+        else p = paperByCode[ln.paperCode] || paperByCode['SP'];
+      }
+      // roll metres this line uses (geometry; a frozen line carries its own)
+      let lineRollM = 0, isRollPaper = false, paperCodeLine = '';
+      if (p && p.kind !== 'sheet') {
+        isRollPaper = true; paperCodeLine = p.code || '';
+        if (frozen && frozen.rollMetres != null) lineRollM = Number(frozen.rollMetres) || 0;
+        else if (v) { const lenPerPrint = (Number(v.rollCmPerPrint) > 0) ? (Number(v.rollCmPerPrint) / 100) : inToM(alongInches(v.wIn, v.hIn, p.widthIn || 24)); lineRollM = lenPerPrint * pieces; }
+      }
+      // paper cost: roll rate (est/real) wins when tracking is on; else the frozen value; else nominal
+      const rr = (trackingActive && isRollPaper && paperCodeLine) ? rollRateFor(paperCodeLine, o.date) : null;
+      if (rr != null) {
+        paper += lineRollM * rr;
+      } else if (frozen) {
+        paper += Number(frozen.paper) || 0;
+      } else if (p && p.kind === 'sheet') {
         paper += (Number(p.sheetPrice) || 0) * pieces;
-        if (p.sheetPrice ? false : true) notes.push(`"${p.name}" has no price — counted as £0.`);
+        if (!p.sheetPrice) notes.push(`"${p.name}" has no price — counted as £0.`);
       } else if (p) {
-        const lenPerPrint = (Number(v.rollCmPerPrint) > 0) ? (Number(v.rollCmPerPrint) / 100) : inToM(alongInches(v.wIn, v.hIn, p.widthIn || 24));
-        const lenM = lenPerPrint * pieces;
-        rollMetres += lenM;
-        paper += lenM * pricePerMeter(p);
+        paper += lineRollM * pricePerMeter(p);
         if (pricePerMeter(p) === 0) notes.push(`"${p.name}" has no roll price/metres — paper counted as £0.`);
+      } else if (!frozen) {
+        notes.push(`Order ${o.orderNo || o.id}: no paper for "${(v && v.label) || ln.variantKey}".`);
       }
-      // ink — 8500 fixed per page; P7500 = per-print estimate (real comes from the printer at month close, Batch 3)
-      if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
-      else inkEstCost += (Number(v.inkEst) || 0) * pieces;
-      // supplies (price comes from the central catalog; old rows carried their own price)
-      for (const row of (v.rows || [])) {
-        const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
-        const price = row.supplyId ? ((catalogById[row.supplyId] || {}).price || 0) : (Number(row.price) || 0);
-        supCost += eff * (Number(price) || 0);
+      rollMetres += lineRollM;
+      // ink / supplies / fee / mount — frozen uses the captured values; otherwise compute them live
+      if (frozen) {
+        inkFixed += Number(frozen.inkFixed) || 0;
+        supCost += Number(frozen.supplies) || 0;
+        fee += Number(frozen.printerFee) || 0;
+        mount += Number(frozen.mounts) || 0;
+        inkEstCost += Number(frozen.inkEst) || 0;
+      } else {
+        // ink — 8500 fixed per page; P7500 = per-print estimate (real comes from the printer at month close)
+        if (v.printer === '8500') inkFixed += (Number(v.inkPerPage) || 0) * pieces;
+        else inkEstCost += (Number(v.inkEst) || 0) * pieces;
+        // supplies (price comes from the central catalog; old rows carried their own price)
+        for (const row of (v.rows || [])) {
+          const eff = (row.perSet ? row.qty * pieces : row.qty * copies);
+          const price = row.supplyId ? ((catalogById[row.supplyId] || {}).price || 0) : (Number(row.price) || 0);
+          supCost += eff * (Number(price) || 0);
+        }
+        // printer fee (only P7500 variants) and mounts (A2/20x30 framed, from the order)
+        if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * pieces;
+        if (v.mounts) mount += (Number(ln.mounts) || 0) * (Number(v.mountPrice) || 0);
       }
-      // printer fee (only P7500 variants) and mounts (A2/20x30 framed, from the order)
-      if (v.printerFee) fee += (Number(v.printerFeeAmt) || 0) * pieces;
-      if (v.mounts) mount += (Number(ln.mounts) || 0) * (Number(v.mountPrice) || 0);
     }
     calcRollMetres += rollMetres;
     if (!o.internal) clientRollMetres += rollMetres;
@@ -581,14 +681,15 @@ function computeMonthly(monthKey, snaps, settings, orders, rolls, supplies) {
     });
   }
 
-  // ---- auto roll waste = real metres (printer) − metres the orders used ----
-  const wasteMetres = Math.max(0, realMetres - calcRollMetres);
-  const wasteCost = wasteMetres * avgRollPpm;
+  // ---- auto roll waste = real metres (printer) − metres the orders used. OFF once roll tracking is on:
+  //      the short roll / unusable tail is already baked into each roll's real £/metre, so counting it again doubles. ----
+  const wasteMetres = trackingActive ? 0 : Math.max(0, realMetres - calcRollMetres);
+  const wasteCost = trackingActive ? 0 : wasteMetres * avgRollPpm;
 
   // ---- apportion P7500 ink (by weight) and waste (by roll metres, client orders) ----
   let bPaper = 0, bInkEst = 0, bInkFixed = 0, bSup = 0, bFee = 0, bMount = 0, bWaste = 0;
   for (const po of perOrder) {
-    po.waste = (!po.internal && clientRollMetres > 0 && wasteCost > 0) ? r2(wasteCost * (po.rollMetres / clientRollMetres)) : 0;
+    po.waste = (!trackingActive && !po.internal && clientRollMetres > 0 && wasteCost > 0) ? r2(wasteCost * (po.rollMetres / clientRollMetres)) : 0;
     po.total = r2(po.paper + po.inkFixed + po.inkEst + po.supplies + po.printerFee + po.mounts + po.waste);
     if (!po.internal) { bPaper += po.paper; bInkEst += po.inkEst; bInkFixed += po.inkFixed; bSup += po.supplies; bFee += po.printerFee; bMount += po.mounts; bWaste += po.waste; }
     delete po.rollMetres;
@@ -908,8 +1009,8 @@ function orderSig(country, lines) {
   return ctry + '|' + parts.join('+');
 }
 async function computeRevenueMonth(month, frozenCosts) {
-  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0, refObj0, estObj0] = await Promise.all([
-    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE), ghReadObj(SUPPLIER_REFUND_FILE), ghReadObj(ESTIMATE_FILE)
+  const [snaps, settings0, orders, rolls, supplies0, densMap0, rev0, refObj0, estObj0, rollLog0] = await Promise.all([
+    ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(REVENUE_FILE), ghReadObj(SUPPLIER_REFUND_FILE), ghReadObj(ESTIMATE_FILE), ghReadObj(ROLL_LOG_FILE)
   ]);
   const settings = settings0 || defaultSettings(snaps[snaps.length - 1] || null);
   const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
@@ -926,7 +1027,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   const internalSaved = (orders || []).filter(o => o && o.internal);
   const allCostOrders = pulledCost.orders.concat(internalSaved);
   for (const o of allCostOrders) { if (o && densMap[o.id]) { o.density = densMap[o.id]; o._densSet = true; } }
-  const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies);
+  const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies, rollLog0 || {});
   const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
   const linesById = {}; for (const po of allCostOrders) if (po && po.id) linesById[po.id] = po.lines || [];  // per-order lines for the basket signature
 
@@ -1592,10 +1693,87 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, version: VERSION, roll: r });
     }
 
+    // ----- Paper roll log: list all rolls + the current open roll per paper (for the Settings "Paper rolls" card) -----
+    if (action === 'rolls-log') {
+      const log = await ghReadObj(ROLL_LOG_FILE) || { rolls: [], trackingStart: null };
+      log.rolls = Array.isArray(log.rolls) ? log.rolls : [];
+      return res.status(200).json({ ok: true, version: VERSION, log });
+    }
+
+    // ----- Mark a NEW roll of a paper (MQ/SP/CW). Closes the current open roll (real £/m = its price ÷ its prints,
+    //        trues up its orders incl. a closed previous month), then opens a new roll whose estimate = that real rate.
+    //        First roll of a paper (no prior): seeds the estimate from the price + metres you pass. -----
+    if (action === 'roll-new') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const paper = String(body.paper || '').toUpperCase();
+      if (!['MQ', 'SP', 'CW'].includes(paper)) return res.status(400).json({ ok: false, error: 'bad_paper' });
+      const today = londonDate();
+      const [settings0, supplies0, log0] = await Promise.all([ghReadObj(SETTINGS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(ROLL_LOG_FILE)]);
+      const settings = settings0 || defaultSettings(null);
+      const supplies = (supplies0 && Array.isArray(supplies0.variants) && supplies0.variants.length) ? supplies0 : defaultSupplies();
+      const paperRec = (settings.papers || []).find(p => p.code === paper) || {};
+      const settingsPrice = Number(paperRec.rollPrice) || 0;
+      const settingsMetres = Number(paperRec.rollMeters) || 0;
+      const rolls = Array.isArray(log0 && log0.rolls) ? log0.rolls : [];
+      const byStart = (a, b) => String(a.startDate).localeCompare(String(b.startDate));
+      const open = rolls.filter(r => r.paper === paper && r.status === 'open').sort(byStart).pop() || null;
+      const lastClosed = rolls.filter(r => r.paper === paper && r.status === 'closed').sort(byStart).pop() || null;
+      const seedPrice = (body.price != null && body.price !== '') ? Number(body.price) : settingsPrice;
+      const seedMetres = (body.metres != null && body.metres !== '') ? Number(body.metres) : settingsMetres;
+
+      let closeInfo = null, newEstRate = 0, newPrice = settingsPrice;
+      if (open) {
+        const realM = await rollPrintMetres(paper, open.startDate, today, settings, supplies);
+        const realRate = (realM > 0 && Number(open.price) > 0) ? (Number(open.price) / realM) : (Number(open.estRate) || 0);
+        closeInfo = { id: open.id, realRate: r2(realRate), realMetres: r2(realM), span: monthsBetween(open.startDate, today) };
+        newEstRate = realRate;                                  // the new roll runs at the previous roll's real rate
+        newPrice = settingsPrice > 0 ? settingsPrice : Number(open.price) || 0;
+      } else if (lastClosed && Number(lastClosed.realRate) > 0) {
+        newEstRate = Number(lastClosed.realRate);
+        newPrice = settingsPrice > 0 ? settingsPrice : Number(lastClosed.price) || 0;
+      } else {
+        newEstRate = (seedPrice > 0 && seedMetres > 0) ? (seedPrice / seedMetres) : 0;   // very first roll of this paper
+        newPrice = seedPrice > 0 ? seedPrice : settingsPrice;
+      }
+      const newRoll = {
+        id: uid('rl'), paper, startDate: today, startTs: new Date().toISOString(),
+        price: r2(newPrice), estRate: r2(newEstRate), status: 'open',
+        seedMetres: (!open && !lastClosed) ? r2(seedMetres) : null
+      };
+      await ghUpdate(ROLL_LOG_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {}; cur.rolls = Array.isArray(cur.rolls) ? cur.rolls : [];
+        if (!cur.trackingStart) cur.trackingStart = today;
+        if (closeInfo) { const o = cur.rolls.find(r => r.id === closeInfo.id); if (o) { o.status = 'closed'; o.closeDate = today; o.closeTs = new Date().toISOString(); o.realRate = closeInfo.realRate; o.realMetres = closeInfo.realMetres; } }
+        cur.rolls.push(newRoll);
+        return cur;
+      }, `printer roll-new ${paper}`, { rolls: [], trackingStart: today });
+      // true-up any closed month the just-finished roll touched
+      const refrozen = [];
+      if (closeInfo) { for (const mk of closeInfo.span) { try { if (await refreezeMonthIfClosed(mk)) refrozen.push(mk); } catch (e) {} } }
+      return res.status(200).json({ ok: true, version: VERSION, paper, newRoll, closed: closeInfo ? { realRate: closeInfo.realRate, realMetres: closeInfo.realMetres } : null, refrozen });
+    }
+
+    // ----- Undo a roll entry (misclick). Removes it and re-opens the roll it had closed, if any. -----
+    if (action === 'roll-undo') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req); const id = String(body.id || '');
+      const next = await ghUpdate(ROLL_LOG_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : { rolls: [] }; cur.rolls = Array.isArray(cur.rolls) ? cur.rolls : [];
+        const idx = cur.rolls.findIndex(r => r.id === id); if (idx < 0) return cur;
+        const removed = cur.rolls[idx];
+        const pred = cur.rolls.find(r => r.paper === removed.paper && r.status === 'closed' && r.closeDate === removed.startDate);
+        if (pred) { pred.status = 'open'; delete pred.closeDate; delete pred.closeTs; delete pred.realRate; delete pred.realMetres; }
+        cur.rolls.splice(idx, 1);
+        return cur;
+      }, `printer roll-undo ${id}`, { rolls: [], trackingStart: null });
+      return res.status(200).json({ ok: true, version: VERSION, log: next });
+    }
+
     if (action === 'monthly' || action === 'monthly-run') {
       const month = action === 'monthly-run' ? prevMonthKey() : (q.month || londonDate().slice(0, 7));
-      const [snaps, settings0, orders, rolls, supplies0, densMap0] = await Promise.all([
-        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE)
+      const [snaps, settings0, orders, rolls, supplies0, densMap0, rollLog0] = await Promise.all([
+        ghReadArr(SNAP_FILE), ghReadObj(SETTINGS_FILE), ghReadArr(ORDERS_FILE), ghReadArr(ROLLS_FILE), ghReadObj(SUPPLIES_FILE), ghReadObj(DENSITY_FILE), ghReadObj(ROLL_LOG_FILE)
       ]);
       let settings = settings0;
       if (!settings) { settings = defaultSettings(snaps[snaps.length - 1] || null); }
@@ -1607,7 +1785,7 @@ module.exports = async (req, res) => {
       const internalSaved = (orders || []).filter(o => o && o.internal);
       const allOrders = pulled.orders.concat(internalSaved);
       for (const o of allOrders) { if (o && densMap[o.id]) { o.density = densMap[o.id]; o._densSet = true; } }   // apply Mae's saved per-order density
-      const report = computeMonthly(month, snaps, settings, allOrders, rolls, supplies);
+      const report = computeMonthly(month, snaps, settings, allOrders, rolls, supplies, rollLog0 || {});
       report.pull = { shopOk: pulled.shopOk, etsyOk: pulled.etsyOk };
       report.notes = Array.from(new Set((report.notes || []).concat(pulled.notes)));
 
@@ -2053,29 +2231,34 @@ module.exports = async (req, res) => {
         totalUnits: toNum(it.totalUnits) || (toNum(it.qty) || 1),
         unitLabel: (String(it.unitLabel || '').toLowerCase() === 'm') ? 'm' : 'each'
       })).filter(it => it.description || it.code);
-      const [mapObj, supObj] = await Promise.all([ghReadObj(SUPPLIER_MAP_FILE), ghGet(SUPPLIES_FILE)]);
+      const [mapObj, supObj, settingsObj] = await Promise.all([ghReadObj(SUPPLIER_MAP_FILE), ghGet(SUPPLIES_FILE), ghReadObj(SETTINGS_FILE)]);
       const maps = (mapObj && mapObj.maps) || {};
       const sup = (supObj.json && supObj.json.schema === 2 && Array.isArray(supObj.json.catalog)) ? supObj.json
         : migrateSupplies((supObj.json && Array.isArray(supObj.json.variants) && supObj.json.variants.length) ? supObj.json : defaultSupplies());
       const catalog = (sup.catalog || []).map(c => ({ id: c.id, name: c.name, unit: c.unit || 'each', price: Number(c.price) || 0 }));
-      const catById = {}; catalog.forEach(c => { catById[c.id] = c; });
+      // paper rolls as pickable targets (id 'paper:MQ/SP/CW') so a paper invoice updates the Roll price in Settings
+      const settingsP = settingsObj || defaultSettings(null);
+      const papers = (settingsP.papers || []).filter(p => p.kind === 'roll' && p.code).map(p => ({ id: 'paper:' + p.code, name: p.name + ' (roll — updates Roll price)', unit: 'roll', price: Number(p.rollPrice) || 0 }));
+      const targetById = {}; catalog.forEach(c => { targetById[c.id] = c; }); papers.forEach(p => { targetById[p.id] = p; });
       const sKey = supplier.toLowerCase().replace(/[^a-z0-9]/g, '');
       const itemKey = it => (it.code ? ('c:' + it.code.toLowerCase()) : ('d:' + it.description.toLowerCase())).replace(/\s+/g, ' ').trim();
       const matched = [], unmatched = [];
       items.forEach(it => {
         const ik = itemKey(it);
         const m = maps[sKey + '::' + ik];
-        if (m && catById[m.supplyId]) {
-          const units = (Number(m.unitsPerQty) > 0) ? (m.unitsPerQty * it.qty) : it.totalUnits;
+        if (m && targetById[m.supplyId]) {
+          const tgt = targetById[m.supplyId];
+          const isPaper = String(m.supplyId).startsWith('paper:');   // paper is priced per ROLL (units = qty), supplies per unit
+          const units = isPaper ? it.qty : ((Number(m.unitsPerQty) > 0) ? (m.unitsPerQty * it.qty) : it.totalUnits);
           matched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
-            supplyId: m.supplyId, supplyName: catById[m.supplyId].name, unit: catById[m.supplyId].unit,
-            totalUnits: r2(units), oldPrice: catById[m.supplyId].price, newPrice: r2(it.lineTotal / Math.max(1, units)) });
+            supplyId: m.supplyId, supplyName: tgt.name, unit: tgt.unit || 'each',
+            totalUnits: r2(units), oldPrice: Number(tgt.price) || 0, newPrice: r2(it.lineTotal / Math.max(1, units)) });
         } else {
           unmatched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
             totalUnits: it.totalUnits, unitLabel: it.unitLabel, suggestPrice: r2(it.lineTotal / Math.max(1, it.totalUnits)) });
         }
       });
-      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog, vat });
+      return res.status(200).json({ ok: true, version: VERSION, supplier, supplierKey: sKey, matched, unmatched, catalog, papers, vat });
     }
 
     // POST ?action=supplies-apply-invoice  { supplierKey, updates:[{supplyId,newPrice}], maps:[{itemKey,supplyId,unitsPerQty,supplyName}] }
@@ -2088,14 +2271,23 @@ module.exports = async (req, res) => {
       const updates = Array.isArray(body.updates) ? body.updates : [];
       const maps = Array.isArray(body.maps) ? body.maps : [];
       let priced = 0;
-      if (updates.length) {
+      const paperUpdates = updates.filter(u => String(u.supplyId || '').startsWith('paper:'));   // Piece B: target a paper roll
+      const supplyUpdates = updates.filter(u => !String(u.supplyId || '').startsWith('paper:'));
+      if (supplyUpdates.length) {
         await ghUpdate(SUPPLIES_FILE, cur => {
           const hasData = cur && ((Array.isArray(cur.variants) && cur.variants.length) || cur.schema === 2);
           const s = migrateSupplies(hasData ? cur : defaultSupplies());
           s.catalog = s.catalog || [];
-          updates.forEach(u => { const c = s.catalog.find(x => x.id === u.supplyId); if (c) { c.price = r2(Number(u.newPrice) || 0); priced++; } });
+          supplyUpdates.forEach(u => { const c = s.catalog.find(x => x.id === u.supplyId); if (c) { c.price = r2(Number(u.newPrice) || 0); priced++; } });
           return s;
         }, 'printer supplies price from supplier invoice', defaultSupplies());
+      }
+      if (paperUpdates.length) {
+        await ghUpdate(SETTINGS_FILE, cur => {
+          cur = (cur && typeof cur === 'object') ? cur : defaultSettings(null); cur.papers = cur.papers || [];
+          paperUpdates.forEach(u => { const code = String(u.supplyId).slice(6); const p = cur.papers.find(x => x.code === code); if (p) { p.rollPrice = r2(Number(u.newPrice) || 0); priced++; } });
+          return cur;
+        }, 'printer paper roll price from supplier invoice', defaultSettings(null));
       }
       if (maps.length && supplierKey) {
         await ghUpdate(SUPPLIER_MAP_FILE, cur => {
