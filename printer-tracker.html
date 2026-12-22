@@ -215,7 +215,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.32</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.33</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -410,17 +410,20 @@
     <!-- Royal Mail -->
     <div class="ipane show" id="isub-rm">
       <div class="card">
-        <h2>Royal Mail invoice</h2>
-        <p class="small muted" style="margin:4px 0 12px">The weekly invoices come in from the email on their own. At month-end just add the <b>ManifestedOrdersReport</b> (.xls) from Click &amp; Drop and press <b>Read &amp; match</b> — I split the postage by weight across each order and add the customs to Money out. (You can still add an invoice PDF by hand below.)</p>
+        <h2>Royal Mail</h2>
+        <p class="small muted" style="margin:4px 0 12px">The weekly invoices come in from the email on their own. At month-end, drop your files below and press <b>Read &amp; match</b>. <b>*</b> = required.</p>
         <div id="invMail" style="margin:0 0 12px"></div>
         <div class="invgrid">
-          <label class="invfile">Manifest .xls<input id="invXls" type="file" accept=".xls,.xlsx"></label>
+          <label class="invfile">Manifest .xls <span class="small muted">(Click &amp; Drop) *</span><input id="invXls" type="file" accept=".xls,.xlsx"></label>
+          <label class="invfile">Customs CSVs <span class="small muted">(Invoicing portal) *</span><input id="invCust" type="file" accept=".csv,text/csv" multiple></label>
           <label class="invfile">Invoice PDF <span class="small muted">(optional)</span><input id="invPdf" type="file" accept="application/pdf"></label>
           <label class="invfile">Month<input id="invMonth" type="month"></label>
         </div>
+        <p class="small muted" style="margin:10px 0 0"><b>Postage</b> (Manifest .xls) — split by weight across each order into the <b>Ship</b> column. <b>Customs</b> (CSVs) — download your <b>E-Customs_Supp_Debit</b> rows from the Invoicing portal; I add each charge to its order's <b>Cust</b> column, matched by tracking.</p>
         <button id="invRead" class="btn" style="margin-top:12px">Read &amp; match</button>
         <div id="invMsg" class="small" style="margin-top:8px"></div>
         <div id="invPlan" style="margin-top:12px"></div>
+        <div id="invCustPlan" style="margin-top:12px"></div>
       </div>
     </div>
 
@@ -474,8 +477,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.28';
-const PAGE_VERSION = '2.32';
+const MIN_BACKEND = '2.29';
+const PAGE_VERSION = '2.33';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1505,7 +1508,7 @@ function wireEvents(){
 }
 
 // ===================== UPLOAD INVOICES (Royal Mail / Shopify / Supplies) =====================
-let invWired=false, invPdfText='', invXlsRows=null, invMailCount=0;
+let invWired=false, invPdfText='', invXlsRows=null, invMailCount=0, invCustTexts=[];
 let shopCsvRows=null, supInvText='';
 function switchInvSub(name){
   document.querySelectorAll('.isubtabs button').forEach(b=>b.classList.toggle('active', b.dataset.isub===name));
@@ -1517,8 +1520,9 @@ function drawInvoices(){
   if(!invWired){ invWired=true;
     $('#invPdf').onchange=async()=>{ invPdfText=''; const f=$('#invPdf').files&&$('#invPdf').files[0]; if(!f) return; invSay('Reading the PDF…'); try{ invPdfText=await readPdfText(f); invSay('PDF read.'); }catch(e){ invSay('Could not read the PDF — '+(e&&e.message||e),true); } };
     $('#invXls').onchange=async()=>{ invXlsRows=null; const f=$('#invXls').files&&$('#invXls').files[0]; if(!f) return; invSay('Reading the manifest…'); try{ invXlsRows=await readManifestRows(f); invSay('Manifest read — '+invXlsRows.length+' order(s).'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } };
+    $('#invCust').onchange=async()=>{ invCustTexts=[]; const fs=$('#invCust').files; if(!fs||!fs.length) return; invSay('Reading customs CSVs…'); try{ for(const f of fs){ invCustTexts.push(await readTextFile(f)); } invSay('Customs CSVs read — '+invCustTexts.length+' file(s).'); }catch(e){ invSay('Could not read a CSV — '+(e&&e.message||e),true); } };
     $('#invRead').onclick=runInvoice;
-    $('#invMonth').onchange=()=>{ $('#invPlan').innerHTML=''; invSay(''); loadMailInvoices(); };
+    $('#invMonth').onchange=()=>{ $('#invPlan').innerHTML=''; const cp=$('#invCustPlan'); if(cp) cp.innerHTML=''; invSay(''); loadMailInvoices(); };
     // Shopify charges CSV
     $('#shopCsv').onchange=async()=>{ shopCsvRows=null; const f=$('#shopCsv').files&&$('#shopCsv').files[0]; if(!f) return; shopSay('Reading the CSV…'); try{ shopCsvRows=await readCsvFile(f); shopSay('CSV read — '+shopCsvRows.length+' line(s).'); }catch(e){ shopSay('Could not read the CSV — '+(e&&e.message||e),true); } };
     $('#shopRead').onclick=runShopify;
@@ -1604,6 +1608,7 @@ function readPdfText(file){
     rd.onerror=()=>reject(new Error('file read error')); rd.readAsArrayBuffer(file);
   });
 }
+function readTextFile(file){ return new Promise((res,rej)=>{ const rd=new FileReader(); rd.onload=()=>res(String(rd.result||'')); rd.onerror=()=>rej(new Error('file read error')); rd.readAsText(file); }); }
 function readManifestRows(file){
   return new Promise((resolve,reject)=>{
     if(!window.XLSX) return reject(new Error('.xls reader not loaded (no internet?)'));
@@ -1629,16 +1634,24 @@ function readManifestRows(file){
 }
 async function runInvoice(){
   const month=$('#invMonth').value||thisMonth();
-  if(!invXlsRows){ invSay('Add the manifest .xls first.',true); return; }
-  if(!invPdfText&&!invMailCount){ invSay('No invoice yet — add the invoice PDF, or wait for the weekly email.',true); return; }
+  const hasShip=!!invXlsRows, hasCust=!!(invCustTexts&&invCustTexts.length);
+  if(!hasShip&&!hasCust){ invSay('Add the manifest .xls and/or the customs CSVs first.',true); return; }
+  $('#invPlan').innerHTML=''; $('#invCustPlan').innerHTML='';
   invSay('Matching…');
-  const body=invPdfText?{month,invoiceText:invPdfText,rows:invXlsRows}:{month,rows:invXlsRows};
-  let res; try{ res=await api('rm-ingest',{body}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
-  if(!res||!res.ok){ invSay('Could not match — '+((res&&res.error)||'error'),true); return; }
-  if(res.noInvoices){ invSay('No invoice found for '+month+' — add the PDF, or wait for the weekly email.',true); return; }
-  const src=invPdfText?'':(res.invoiceCount>1?(res.invoiceCount+' invoices from the email · '):'From the email · ');
-  invSay(src+(res.invoiceNumber?('Invoice '+res.invoiceNumber+' · '):'')+'total '+(res.totalDue!=null?('£'+res.totalDue.toFixed(2)):'—'));
-  renderInvPlan(month,res);
+  const parts=[];
+  // ---- Postage (manifest + invoice) ----
+  if(hasShip){
+    if(!invPdfText&&!invMailCount){ parts.push('postage: no invoice yet (add the PDF or wait for the email)'); }
+    else{
+      const body=invPdfText?{month,invoiceText:invPdfText,rows:invXlsRows}:{month,rows:invXlsRows};
+      let res; try{ res=await api('rm-ingest',{body}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
+      if(res&&res.ok&&!res.noInvoices){ renderInvPlan(month,res); const src=invPdfText?'':(res.invoiceCount>1?(res.invoiceCount+' invoices · '):'email · '); parts.push('postage '+src+(res.invoiceNumber?('inv '+res.invoiceNumber+' · '):'')+(res.totalDue!=null?('£'+res.totalDue.toFixed(2)):'—')); }
+      else parts.push('postage: '+((res&&res.noInvoices)?('no invoice for '+month):((res&&res.error)||'error')));
+    }
+  }
+  // ---- Customs (supplement CSVs) ----
+  if(hasCust){ try{ parts.push(await runCustoms(month)); }catch(e){ parts.push('customs: '+(e&&e.message||e)); } }
+  invSay(parts.join('   ·   '));
 }
 function renderInvPlan(month,res){
   const money=x=>'£'+(Number(x)||0).toFixed(2);
@@ -1679,21 +1692,58 @@ function renderInvPlan(month,res){
     });
     host.append(t);
   }
-  const cust=res.customs||{total:0,lines:[]};
-  const cleanDesc=s=>String(s||'').replace(/\s+/g,' ').replace(/[^\x20-\x7E£]/g,'').replace(/\s+/g,' ').trim().slice(0,40)||'customs';
-  host.append(el('div',{className:'small',style:'margin-top:10px',textContent:'Customs → Money out: '+money(cust.total)+(cust.lines&&cust.lines.length?(' ('+cust.lines.map(l=>cleanDesc(l.desc)+' '+money(l.net)).join(', ')+')'):'')}));
   const out=el('div',{className:'small',style:'margin-top:6px'});
-  const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply to Money in + Money out'});
+  const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply postage to Money in'});
   btn.onclick=async()=>{
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let okN=0, failN=0;
     for(const x of a){ try{ const rr=await api('save-revenue-field',{body:{id:x.id,field:'shipping',value:x.shipping}}); if(rr&&rr.ok) okN++; else failN++; }catch(e){ failN++; } }
-    if(cust.total>0){ try{ await api('moneyout-add-row',{body:{month,row:{id:'rmcust-'+month,name:'Royal Mail customs',amount:cust.total,pb:'business',info:'Royal Mail '+month+(res.invoiceNumber?(' · inv '+res.invoiceNumber):'')}}}); }catch(e){} }
-    out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — postage saved on '+okN+' order(s)'+(failN?(', '+failN+' failed'):'')+(cust.total>0?(', customs '+money(cust.total)+' added to Money out'):'')+'.'}));
+    out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — postage saved on '+okN+' order(s)'+(failN?(', '+failN+' failed'):'')+'.'}));
     if(typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined' && revLoadedMonth===month){ try{ runRevenue(); }catch(e){} }
   };
-  if(a.length||cust.total>0) host.append(btn);
+  if(a.length) host.append(btn);
   host.append(out);
+}
+// ---------- Royal Mail customs (supplement CSVs -> each order's Cust column) ----------
+async function runCustoms(month){
+  const money=x=>'£'+(Number(x)||0).toFixed(2);
+  const host=$('#invCustPlan'); host.innerHTML='';
+  let res; try{ res=await api('rm-customs-match',{body:{csvs:invCustTexts,month}}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
+  if(!res||!res.ok){ host.append(el('div',{className:'banner warn',textContent:'Customs — could not read the CSVs: '+((res&&res.error)||'error')})); return 'customs: error'; }
+  const matches=res.matches||[], un=res.unmatched||[];
+  host.append(el('div',{style:'font-weight:600;margin:4px 0',textContent:'Customs — '+res.count+' charge(s), '+money(res.total)+' total'}));
+  if(un.length){
+    const b=el('div',{className:'banner warn',style:'margin:8px 0'});
+    b.append(el('div',{textContent:'⚠ '+un.length+' couldn’t match to an order (add the CSV from the week each parcel shipped, or set the Cust by hand):'}));
+    un.forEach(u=>b.append(el('div',{className:'small',style:'font-weight:400;margin-top:4px',textContent:'• '+u.ref+' · '+(u.tracking||'no tracking')+' · '+money(u.amount)+(u.shipDate?(' · '+u.shipDate):'')})));
+    host.append(b);
+  }
+  if(matches.length){
+    host.append(el('div',{style:'font-weight:600;margin:10px 0 4px',textContent:'Customs per order — '+matches.length}));
+    const t=el('table',{className:'invtbl'});
+    t.append(el('tr',{},[el('th',{textContent:'Order'}),el('th',{textContent:'Tracking'}),el('th',{className:'num',textContent:'Customs'}),el('th',{textContent:''})]));
+    matches.forEach(x=>{
+      const changed=(Number(x.existingCustoms)>0 && Math.abs(Number(x.existingCustoms)-Number(x.amount))>0.005);
+      const warn=changed?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingCustoms)}):el('span',{});
+      t.append(el('tr',{},[
+        el('td',{textContent:(x.orderNo||x.id)+(x.country?(' · '+x.country):'')}),
+        el('td',{textContent:x.tracking||'—'}),
+        el('td',{className:'num',textContent:money(x.amount)}),
+        el('td',{},[warn])
+      ]));
+    });
+    host.append(t);
+    const out=el('div',{className:'small',style:'margin-top:6px'});
+    const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Save customs to orders'});
+    btn.onclick=async()=>{
+      btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
+      let rr; try{ rr=await api('rm-customs-save',{body:{items:matches.map(x=>({id:x.id,amount:x.amount}))}}); }catch(e){ rr={ok:false,error:String(e&&e.message||e)}; }
+      out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:(rr&&rr.ok)?('Done — customs saved on '+rr.saved+' order(s).'):('Could not save — '+((rr&&rr.error)||'error'))}));
+      if(rr&&rr.ok&&typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined'){ try{ runRevenue(); }catch(e){} }
+    };
+    host.append(btn); host.append(out);
+  }
+  return 'customs '+matches.length+'/'+res.count+' matched';
 }
 
 // ---------- Shopify charges CSV ----------
