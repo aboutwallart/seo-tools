@@ -1,4 +1,7 @@
-// printer.js — v2.28 (16 Dec 2026)
+// printer.js — v2.29 (22 Dec 2026)
+// v2.29: Royal Mail customs per order — rm-customs-match reads the E-Customs_Supp_Debit CSVs (01=sender ref+amount,
+//        02=tracking), matches tracking -> order across months, and rm-customs-save writes each order's customs into
+//        REVENUE_FILE.fields[id].customs (shows in the Cust column). Customs no longer lumped into Money out.
 // v2.28: Supplier refunds — paste the Shopify Collective "supplier refunded order" email (Upload → Supplier
 //        refunds); Haiku reads supplier/order/Total and it credits that order's profit in Money in. New actions
 //        supplier-refund-read / -save / -list / -delete / -confirm + data/printer-supplier-refunds.json. Also the
@@ -62,7 +65,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.28';
+const VERSION = '2.29';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1253,7 +1256,48 @@ function parseRmInvoice(text) {
   return out;
 }
 
+// ---- Royal Mail "customs supplement" CSV (E-Customs_Supp_Debit), comma- OR pipe-delimited ----
+// Each parcel is a 01-line (sender ref + duty/handling amounts) followed by a 02-line (tracking + ship date).
+//   01,US20261213PR,United States,1,0.00,9.84,0.00,0.50,MARIELA OSZLAK,0.00,0.00
+//   02,LA634775960GB,9 Dec 2026,United States,0.00,9.84,0.00,0.50,0.00,0.00
+// Amount = sum of the money fields on the 01 line (duty + handling); zeros (VAT) add nothing.
+// Returns [{ ref, tracking, amount, shipDate }].
+function parseRmCustomsCsv(text) {
+  const out = [];
+  const lines = String(text || '').split(/\r?\n/);
+  const cells = ln => (ln.indexOf('|') >= 0 ? ln.split('|') : ln.split(',')).map(s => s.trim());
+  const REF = /^[A-Z]{2}\d{6,}[A-Z0-9]*$/;
+  for (let i = 0; i < lines.length; i++) {
+    const a = cells(lines[i]);
+    if (a[0] !== '01' || !REF.test(a[1] || '')) continue;
+    const ref = a[1];
+    const amount = r2(a.reduce((s, f) => s + (/^\d+\.\d{2}$/.test(f) ? Number(f) : 0), 0));
+    let tracking = '', shipDate = '';
+    for (let j = i + 1; j < lines.length; j++) {
+      if (!lines[j].trim()) continue;
+      const b = cells(lines[j]);
+      if (b[0] === '02') { tracking = String(b[1] || '').toUpperCase(); shipDate = b[2] || ''; }
+      break;
+    }
+    out.push({ ref, tracking, amount, shipDate });
+  }
+  return out;
+}
+
 const RM_MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+// "9 Dec 2026" -> "2026-12"
+function rmDateToMonth(s) {
+  const m = String(s || '').match(/(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})/);
+  if (!m) return null;
+  const mm = RM_MONTHS[m[2].slice(0, 3).toLowerCase()];
+  return mm ? (m[3] + '-' + mm) : null;
+}
+// previous "YYYY-MM"
+function prevMonthYm(ym) {
+  const m = String(ym || '').match(/^(\d{4})-(\d{2})$/); if (!m) return null;
+  let y = Number(m[1]), mo = Number(m[2]) - 1; if (mo < 1) { mo = 12; y -= 1; }
+  return y + '-' + String(mo).padStart(2, '0');
+}
 // Which month (YYYY-MM) does an invoice belong to? From its invoice date, else its first dated docket line.
 function rmInvoiceMonth(parsed) {
   const d = String((parsed && parsed.invoiceDate) || '');
@@ -2112,6 +2156,65 @@ module.exports = async (req, res) => {
         return cur;
       }, `printer revenue field ${id}.${field}`, { fields: {}, manualRows: {} });
       return res.status(200).json({ ok: true, version: VERSION, saved: true, id, field, value });
+    }
+
+    // ----- Royal Mail customs: read the supplement CSVs, match each parcel's tracking to its order -----
+    // POST ?action=rm-customs-match  { csvs:[text...], month }
+    //   csvs  = text of each E-Customs_Supp_Debit CSV (01=sender ref+amount, 02=tracking+ship date)
+    //   month = the month being closed (fallback when a supplement carries no ship date)
+    // Returns { matches:[{ref,tracking,amount,id,orderNo,month,customer,country,existingCustoms}], unmatched:[...], total }
+    if (action === 'rm-customs-match') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const csvs = Array.isArray(body.csvs) ? body.csvs : [];
+      const fallbackMonth = String(body.month || '').slice(0, 7);
+      const norm = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      // 1) parse all supplements, de-dupe (same parcel can appear in more than one CSV)
+      let sup = [];
+      for (const t of csvs) sup = sup.concat(parseRmCustomsCsv(t));
+      const seen = {}; const supplements = [];
+      for (const s of sup) { const k = norm(s.tracking) + '|' + s.ref; if (seen[k]) continue; seen[k] = 1; supplements.push(s); }
+      // 2) candidate months — each supplement's ship month and the month before (sale may be the prior month)
+      const months = new Set();
+      for (const s of supplements) { const mm = rmDateToMonth(s.shipDate); if (mm) { months.add(mm); const p = prevMonthYm(mm); if (p) months.add(p); } }
+      if (/^\d{4}-\d{2}$/.test(fallbackMonth)) { months.add(fallbackMonth); const p = prevMonthYm(fallbackMonth); if (p) months.add(p); }
+      // 3) build tracking -> order map across those months
+      const trackMap = {};
+      for (const mo of months) {
+        let rep; try { rep = await computeRevenueMonth(mo, null); } catch (e) { continue; }
+        for (const r of (rep.rows || [])) {
+          if (!r.tracking) continue; const k = norm(r.tracking);
+          if (!trackMap[k]) trackMap[k] = { id: r.id, orderNo: r.orderNo, month: mo, customer: r.customer || '', country: r.country || '', existingCustoms: r2(Number(r.customs) || 0) };
+        }
+      }
+      // 4) match
+      const matches = [], unmatched = [];
+      for (const s of supplements) {
+        const hit = s.tracking ? trackMap[norm(s.tracking)] : null;
+        if (hit) matches.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, id: hit.id, orderNo: hit.orderNo, month: hit.month, customer: hit.customer, country: hit.country, existingCustoms: hit.existingCustoms });
+        else unmatched.push({ ref: s.ref, tracking: s.tracking, amount: s.amount, shipDate: s.shipDate });
+      }
+      const total = r2(supplements.reduce((a, x) => a + (Number(x.amount) || 0), 0));
+      return res.status(200).json({ ok: true, version: VERSION, matches, unmatched, total, count: supplements.length });
+    }
+
+    // ----- Royal Mail customs: save the confirmed matches into each order's Cust column -----
+    // POST ?action=rm-customs-save  { items:[{id,amount}] }  (two parcels on one order are summed)
+    if (action === 'rm-customs-save') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const items = Array.isArray(body.items) ? body.items : [];
+      const byId = {};
+      for (const it of items) { const id = String(it.id || ''); if (!id) continue; byId[id] = r2((byId[id] || 0) + (Number(it.amount) || 0)); }
+      const ids = Object.keys(byId);
+      if (!ids.length) return res.status(400).json({ ok: false, error: 'no_items' });
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
+        for (const id of ids) { cur.fields[id] = cur.fields[id] || {}; cur.fields[id].customs = byId[id]; }
+        return cur;
+      }, `printer customs save ${ids.length} order(s)`, { fields: {}, manualRows: {} });
+      return res.status(200).json({ ok: true, version: VERSION, saved: ids.length });
     }
 
     // ----- Money in: add / replace a fully-manual row for a month (a sale on a platform we can't read) -----
