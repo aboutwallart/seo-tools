@@ -217,7 +217,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.35</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.40</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -384,6 +384,27 @@
     </div>
 
     <div class="card">
+      <h2>Paper rolls (P7500)</h2>
+      <p class="small muted">Paper cost per roll = the roll price ÷ the prints that actually came off it. While a roll runs it uses an estimate; when you mark a new roll, the one that just finished is costed for real and its orders are corrected. Press "New roll" only for a brand-new roll — not when you re-insert a part-used one.</p>
+      <div id="rollsBox" class="small muted">Loading…</div>
+      <div class="row" style="margin-top:10px;align-items:flex-end;flex-wrap:wrap">
+        <label class="small">Paper<br>
+          <select id="rollPaperPick">
+            <option value="MQ">Fine art matte (MQ)</option>
+            <option value="SP">Satin / luster (SP)</option>
+            <option value="CW">Canvas (CW)</option>
+          </select>
+        </label>
+        <label class="small">Metres on it now<br>
+          <input id="rollMetresIn" type="number" step="0.1" min="0" placeholder="first roll only" style="width:150px">
+        </label>
+        <button id="rollNewBtn" class="primary">New roll</button>
+      </div>
+      <p class="small muted" style="margin:6px 0 0">"Metres on it now" is only needed the very first time you log a paper — after that each new roll is costed from the one before it, so you can leave it blank.</p>
+      <div id="rollsMsg" class="small" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
       <div class="row" style="align-items:center">
         <button id="saveSettings" class="primary">Save settings</button>
         <span id="settingsMsg" class="small"></span>
@@ -479,8 +500,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.31';
-const PAGE_VERSION = '2.35';
+const MIN_BACKEND = '2.40';
+const PAGE_VERSION = '2.40';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -586,6 +607,7 @@ function switchTab(name){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('show', t.id==='tab-'+name));
   if(name==='revenue') maybeAutoRevenue();
   if(name==='invoices') drawInvoices();
+  if(name==='settings') loadRolls();
 }
 // Auto-run Money in the first time you open it (and when the month changed); the button stays for refresh.
 function maybeAutoRevenue(){
@@ -1288,6 +1310,60 @@ async function saveSupplies(){
   else { flash('#suppliesMsg','Saved, could not verify.','var(--warn)'); flash('#suppliesMsg2','Saved, could not verify.','var(--warn)'); }
 }
 
+// ---------- paper rolls (P7500) ----------
+const PAPER_LABEL={MQ:'Fine art matte (MQ)',SP:'Satin / luster (SP)',CW:'Canvas (CW)'};
+// pre-pick the paper the printer last reported (fine art -> MQ, luster/satin/photo -> SP, canvas -> CW)
+function paperFromPrinterType(t){
+  const s=String(t||'').toLowerCase();
+  if(s.includes('canvas')) return 'CW';
+  if(s.includes('luster')||s.includes('lustre')||s.includes('satin')||s.includes('photo')) return 'SP';
+  if(s.includes('matte')||s.includes('matt')||s.includes('fine art')||s.includes('fineart')) return 'MQ';
+  return '';
+}
+async function loadRolls(){
+  const box=$('#rollsBox'); if(!box) return;
+  let res; try{ res=await api('rolls-log'); }catch(e){ box.textContent='Could not load rolls.'; return; }
+  const rolls=(res&&res.log&&Array.isArray(res.log.rolls))?res.log.rolls:[];
+  const started=(res&&res.log&&res.log.trackingStart)||null;
+  box.innerHTML='';
+  if(!started){ box.innerHTML='<span class="muted">Not tracking yet. Pick a paper, enter the metres on the roll in the printer now, and press New roll to start.</span>'; }
+  ['MQ','SP','CW'].forEach(code=>{
+    const mine=rolls.filter(r=>r.paper===code).sort((a,b)=>String(a.startDate).localeCompare(String(b.startDate)));
+    if(!mine.length) return;
+    const open=mine.filter(r=>r.status==='open').pop();
+    const closed=mine.filter(r=>r.status==='closed').pop();
+    const line=el('div',{className:'small',style:'margin:4px 0'});
+    let html='<b>'+PAPER_LABEL[code]+'</b> — ';
+    if(open){ html+='current roll since '+open.startDate+' at '+(S.currency||'£')+Number(open.estRate||0).toFixed(3)+'/m (estimate)'; }
+    else { html+='no open roll'; }
+    if(closed){ html+=' · last roll: '+(S.currency||'£')+Number(closed.realRate||0).toFixed(3)+'/m real ('+Number(closed.realMetres||0).toFixed(1)+' m)'; }
+    line.innerHTML=html;
+    box.append(line);
+  });
+  if(started && !box.children.length) box.innerHTML='<span class="muted">Tracking on. No rolls logged yet.</span>';
+  // pre-select the paper the printer last reported
+  try{ const t=(LATEST&&LATEST.roll&&LATEST.roll.type)||''; const g=paperFromPrinterType(t); if(g&&$('#rollPaperPick')) $('#rollPaperPick').value=g; }catch(e){}
+}
+async function markNewRoll(){
+  const paper=$('#rollPaperPick').value;
+  const metres=$('#rollMetresIn').value;
+  const btn=$('#rollNewBtn'); if(btn) btn.disabled=true;
+  flash('#rollsMsg','Saving…','var(--muted)');
+  try{
+    const body={paper}; if(metres!=='') body.metres=Number(metres);
+    const res=await api('roll-new',{method:'POST',body});
+    if(res&&res.ok){
+      let msg='New '+paper+' roll started.';
+      if(res.closed) msg+=' Previous roll costed at '+(S.currency||'£')+Number(res.closed.realRate||0).toFixed(3)+'/m.';
+      if(res.refrozen&&res.refrozen.length) msg+=' Updated: '+res.refrozen.join(', ')+'.';
+      flash('#rollsMsg',msg,'var(--accent)');
+      $('#rollMetresIn').value='';
+      loadRolls();
+    } else { flash('#rollsMsg','Could not save. '+((res&&res.error)||''),'var(--danger)'); }
+  }catch(e){ flash('#rollsMsg','Could not save.','var(--danger)'); }
+  if(btn) btn.disabled=false;
+}
+
 // ---------- settings render + save ----------
 function renderSettings(){
   $('#sCurrency').value=S.currency||'£';
@@ -1501,6 +1577,7 @@ function wireEvents(){
   $('#supPaper').onchange=()=>refreshVariantTotals();
   $('#etsyConnect').onclick=()=>{ window.location='/api/printer?action=etsy-auth'; };
   $('#addPaper').onclick=()=>{ S.papers.push({id:'p_'+Date.now().toString(36),code:'',kind:'roll',name:'New paper',supplier:'',rollPrice:0,rollMeters:0,widthIn:24,sheetPrice:0}); renderSettings(); scheduleSaveSettings(); };
+  if($('#rollNewBtn')) $('#rollNewBtn').onclick=markNewRoll;
   $('#addInk').onclick=()=>{ const v=$('#addInkPick').value; if(!v)return; S.inks.push({name:v,label:friendly(v),sizeMl:350,price:0}); renderSettings(); scheduleSaveSettings(); };
   $('#sCurrency').oninput=()=>{ S.currency=$('#sCurrency').value||'£'; scheduleSaveSettings(); };
   ['#dLight','#dMedium','#dIntense'].forEach(id=>{ $(id).oninput=()=>{ S.density={ light:parseFloat($('#dLight').value)||0.6, medium:parseFloat($('#dMedium').value)||1.0, intense:parseFloat($('#dIntense').value)||1.4 }; scheduleSaveSettings(); }; });
@@ -1854,11 +1931,14 @@ function renderSupplierPlan(res){
   const host=$('#supInvPlan'); host.innerHTML='';
   const supplierKey=res.supplierKey||'';
   const catalog=res.catalog||[];
+  const papers=res.papers||[];   // Piece B: paper rolls are pickable targets (updates the Roll price in Settings)
+  const nameOf=id=>((catalog.find(c=>c.id===id)||papers.find(c=>c.id===id)||{}).name)||'';
   const rowsState=[];
   function supplySelect(selId){
     const sel=el('select',{style:'min-width:180px'});
     sel.append(el('option',{value:'',textContent:'— pick a supply —'}));
     catalog.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(c=>{ const o=el('option',{value:c.id,textContent:c.name+' ('+(c.unit||'each')+')'}); if(c.id===selId) o.selected=true; sel.append(o); });
+    if(papers.length){ const og=el('optgroup',{label:'Paper rolls'}); papers.forEach(p=>{ const o=el('option',{value:p.id,textContent:p.name}); if(p.id===selId) o.selected=true; og.append(o); }); sel.append(og); }
     return sel;
   }
   const tbl=el('table'); tbl.innerHTML='<thead><tr><th>Invoice line</th><th class="num">£ line</th><th>Supply</th><th class="num">Units covered</th><th class="num">New £/unit</th><th>Apply</th></tr></thead>';
@@ -1889,7 +1969,7 @@ function renderSupplierPlan(res){
   const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply — update prices & remember'});
   btn.onclick=async()=>{
     const updates=[], maps=[];
-    rowsState.forEach(r=>{ if(!r.cb.checked) return; const sid=r.getSupplyId(); if(!sid) return; const units=r.getUnits()||0; updates.push({supplyId:sid,newPrice:r.getPer()}); const upq=(r.qty>0?units/r.qty:units); const nm=(catalog.find(c=>c.id===sid)||{}).name||''; maps.push({itemKey:r.itemKey,supplyId:sid,unitsPerQty:upq,supplyName:nm}); });
+    rowsState.forEach(r=>{ if(!r.cb.checked) return; const sid=r.getSupplyId(); if(!sid) return; const units=r.getUnits()||0; updates.push({supplyId:sid,newPrice:r.getPer()}); const upq=(r.qty>0?units/r.qty:units); const nm=nameOf(sid); maps.push({itemKey:r.itemKey,supplyId:sid,unitsPerQty:upq,supplyName:nm}); });
     if(!updates.length){ out.innerHTML=''; out.append(el('span',{className:'neg',textContent:'Pick a supply for at least one line first.'})); return; }
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let r; try{ r=await api('supplies-apply-invoice',{body:{supplierKey,updates,maps}}); }catch(e){ r=null; }
