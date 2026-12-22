@@ -1,4 +1,9 @@
 // Social Content Tool — tick-state persistence on GitHub.
+// 2026-12-22: Video cards — stop the saved-cards file bloating (it hit 42MB and broke every save, prompts too).
+//   Frames are kept only while a card is IN PROGRESS; when it's sent to Metricool its start/end frames are
+//   dropped (the product featured image is enough for a sent card). New: 'social-version' (page gate) and
+//   'featured-by-handle' (repairs a card thumbnail whose stored image URL went stale). save-card now caps
+//   image size. Needs page v9.90+. SOCIAL_BACKEND_VERSION = 2.
 // 2026-11-28: (1) Instagram posts no longer go into the Metricool file as Draft (removed Draft=true on the IG
 //   reel + edu-video rows) so IG auto-posts like every other network — Mae no longer tags IG products in Metricool.
 //   (2) "Publish product videos" board row now honours a manual override man['publish-videos'] (full when set).
@@ -31,6 +36,9 @@ module.exports = async (req, res) => {
   const FILE = 'data/social-video-state.json';
   const CARDS_FILE = 'data/social-cards.json';
   const SCHEDULE_FILE = 'data/social-schedule.json';
+  // Bump when the video/schedule backend changes something the page depends on. The page (v9.90+)
+  // checks this via action 'social-version' and shows a banner if api/social.js wasn't uploaded.
+  const SOCIAL_BACKEND_VERSION = 2;
 
   async function ghGet(filePath) {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${filePath}`, {
@@ -90,6 +98,33 @@ module.exports = async (req, res) => {
       let state = {};
       if (content) { try { state = JSON.parse(content); } catch (e) { state = {}; } }
       return res.status(200).json({ ok: true, state });
+    }
+
+    // Version handshake so the page can warn if this backend file wasn't uploaded with it.
+    if (action === 'social-version') {
+      return res.status(200).json({ ok: true, version: SOCIAL_BACKEND_VERSION });
+    }
+
+    // Current Shopify featured image for one or more product handles — used to repair a card
+    // thumbnail whose stored image URL has gone stale (404). Returns { handle: url }.
+    if (action === 'featured-by-handle') {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+      const handles = Array.isArray(body.handles) ? body.handles.filter(Boolean).slice(0, 50) : [];
+      const domain = process.env.SHOPIFY_STORE_DOMAIN, stoken = process.env.SHOPIFY_ACCESS_TOKEN;
+      if (!domain || !stoken || !handles.length) return res.status(200).json({ ok: true, images: {} });
+      const images = {};
+      for (let hi = 0; hi < handles.length; hi++) {
+        const h = handles[hi];
+        try {
+          const gq = 'query($q:String!){ products(first:1, query:$q){ edges{ node{ featuredImage{ url } } } } }';
+          const r = await fetch('https://' + domain + '/admin/api/2025-01/graphql.json', {
+            method: 'POST', headers: { 'X-Shopify-Access-Token': stoken, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: gq, variables: { q: 'handle:' + h } })
+          });
+          if (r.ok) { const d = await r.json(); const e = (d && d.data && d.data.products && d.data.products.edges) || []; const u = (e[0] && e[0].node && e[0].node.featuredImage && e[0].node.featuredImage.url) || ''; if (u) images[h] = u; }
+        } catch (e) {}
+      }
+      return res.status(200).json({ ok: true, images: images });
     }
 
     if (action === 'save-state') {
@@ -185,8 +220,11 @@ module.exports = async (req, res) => {
         if (typeof body.prompt !== 'undefined') { rec.prompt = body.prompt || ''; }
         if (typeof body.onscreen !== 'undefined') { rec.onscreen = Array.isArray(body.onscreen) ? body.onscreen : []; }
         if (typeof body.seconds !== 'undefined') { rec.seconds = body.seconds || 8; }
-        if (typeof body.startImg !== 'undefined') { rec.startImg = body.startImg || ''; }
-        if (typeof body.endImg !== 'undefined') { rec.endImg = body.endImg || ''; }
+        // In-progress cards keep their frames; a safety cap means one oversized image can never
+        // bloat the file again (a 720px JPEG frame is ~50-170KB, well under this).
+        var IMG_CAP = 400000;
+        if (typeof body.startImg !== 'undefined') { rec.startImg = (body.startImg && String(body.startImg).length <= IMG_CAP) ? body.startImg : ''; }
+        if (typeof body.endImg !== 'undefined') { rec.endImg = (body.endImg && String(body.endImg).length <= IMG_CAP) ? body.endImg : ''; }
         rec.approved = true;
         rec.savedAt = new Date().toISOString();
         data.generated[sku] = rec;
@@ -1069,6 +1107,26 @@ module.exports = async (req, res) => {
         });
         return JSON.stringify(plan, null, 2);
       }, 'Mark plan posts sent for Metricool');
+
+      // Once a card is sent to Metricool it only needs the product's featured image, so drop its
+      // heavy start/end frames from the cards file. This keeps data/social-cards.json small for good
+      // (in-progress cards keep their frames; sent ones shed them here). Non-fatal: the CSV is built.
+      if (!blogsOnly) {
+        try {
+          var sentSkus = {};
+          posts.forEach(function (p) { var s = (p.sku || '').toString(); if (s) sentSkus[s] = 1; });
+          if (Object.keys(sentSkus).length) {
+            await ghSave(CARDS_FILE, function (content) {
+              var data = parseCards(content);
+              Object.keys(sentSkus).forEach(function (s) {
+                var r = data.generated[s];
+                if (r && (r.startImg || r.endImg)) { r.startImg = ''; r.endImg = ''; }
+              });
+              return JSON.stringify(data, null, 2);
+            }, 'Drop frames for sent cards (keep featured image)');
+          }
+        } catch (e) { /* non-fatal — the Metricool file already built fine */ }
+      }
 
       return res.status(200).json({ ok: true, csv: csv, count: posts.length });
     }
