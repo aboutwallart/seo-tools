@@ -215,7 +215,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.33</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.34</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -477,8 +477,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.29';
-const PAGE_VERSION = '2.33';
+const MIN_BACKEND = '2.30';
+const PAGE_VERSION = '2.34';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1723,8 +1723,12 @@ async function runCustoms(month){
     const t=el('table',{className:'invtbl'});
     t.append(el('tr',{},[el('th',{textContent:'Order'}),el('th',{textContent:'Tracking'}),el('th',{className:'num',textContent:'Customs'}),el('th',{textContent:''})]));
     matches.forEach(x=>{
-      const changed=(Number(x.existingCustoms)>0 && Math.abs(Number(x.existingCustoms)-Number(x.amount))>0.005);
-      const warn=changed?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingCustoms)}):el('span',{});
+      // tag each row: already saved (no change) / replaces the manual estimate / adds to an official charge / new
+      let tag='new', col='var(--muted)';
+      if(x.thisApplied!=null && Math.abs(Number(x.thisApplied)-Number(x.amount))<0.005){ tag='already saved'; }
+      else if(x.hadManual){ tag='replaces estimate '+money(x.existingCustoms); col='var(--warn)'; }
+      else if(Number(x.officialTotal)>0){ tag='adds'; col='var(--warn)'; }
+      const warn=el('span',{className:'small',style:'color:'+col,textContent:tag});
       t.append(el('tr',{},[
         el('td',{textContent:(x.orderNo||x.id)+(x.country?(' · '+x.country):'')}),
         el('td',{textContent:x.tracking||'—'}),
@@ -1737,7 +1741,7 @@ async function runCustoms(month){
     const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Save customs to orders'});
     btn.onclick=async()=>{
       btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
-      let rr; try{ rr=await api('rm-customs-save',{body:{items:matches.map(x=>({id:x.id,amount:x.amount}))}}); }catch(e){ rr={ok:false,error:String(e&&e.message||e)}; }
+      let rr; try{ rr=await api('rm-customs-save',{body:{items:matches.map(x=>({id:x.id,amount:x.amount,ref:x.ref,tracking:x.tracking}))}}); }catch(e){ rr={ok:false,error:String(e&&e.message||e)}; }
       out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:(rr&&rr.ok)?('Done — customs saved on '+rr.saved+' order(s).'):('Could not save — '+((rr&&rr.error)||'error'))}));
       if(rr&&rr.ok&&typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined'){ try{ runRevenue(); }catch(e){} }
     };
