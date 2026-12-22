@@ -208,10 +208,60 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
 </head>
 <body>
+<script>
+/* Repair a card thumbnail whose stored product image URL has gone stale (404 -> broken image).
+   On error we look up the product's CURRENT featured image by its handle (batched) and swap it in.
+   Each image is tried once; results are cached so we never loop or re-fetch the same handle. */
+(function(){
+  var queue={}, timer=null, cache={};
+  function flush(){
+    var handles=Object.keys(queue); if(!handles.length) return;
+    var batch=handles.slice(0,50);
+    fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'featured-by-handle',handles:batch})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var imgs=(d&&d.images)||{};
+        batch.forEach(function(h){
+          var url=imgs[h]||''; cache[h]=url||'__none';
+          (queue[h]||[]).forEach(function(im){ if(url){ im.src=url; } });
+          delete queue[h];
+        });
+      })
+      .catch(function(){ batch.forEach(function(h){ delete queue[h]; }); });
+  }
+  window.smccFixThumb=function(img){
+    if(!img || img.__triedFix) return; img.__triedFix=true;
+    var h=img.getAttribute('data-handle')||''; if(!h) return;
+    if(cache[h]){ if(cache[h]!=='__none'){ img.src=cache[h]; } return; }
+    (queue[h]=queue[h]||[]).push(img);
+    if(timer) clearTimeout(timer);
+    timer=setTimeout(flush, 350);
+  };
+})();
+/* Version gate: the video/schedule features need api/social.js v2+. If it wasn't uploaded,
+   show a clear banner naming the file to upload — never fail silently. */
+(function(){
+  var NEEDS = 2;
+  function banner(){
+    if(document.getElementById('socialBackendWarn')) return;
+    var b=document.createElement('div'); b.id='socialBackendWarn';
+    b.style.cssText='background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;font-weight:600;font-size:13.5px;padding:12px 16px;text-align:center;';
+    b.textContent='Upload api/social.js (the new version) — the page needs it for the video card fixes to work.';
+    document.body.insertBefore(b, document.body.firstChild);
+  }
+  function check(){
+    fetch('/api/social?action=social-version')
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if(!d || !d.ok || !(d.version>=NEEDS)) banner(); })
+      .catch(function(){ /* offline — don't nag */ });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', check); else check();
+})();
+</script>
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.89 · 1 Dec 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.90 · 22 Dec 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -1325,7 +1375,7 @@
       var empty = !(d.sku);
       return '<div class="mp-vrow" data-i="'+i+'"'+(sent?' data-sent="1" style="background:#E9F7F1;border:1px solid #B8E6D5;border-radius:8px;padding:6px 8px;"':(empty?' style="background:#FFF8EC;border:1px solid #F0D9A8;border-radius:8px;padding:6px 8px;"':''))+'>'
         + '<input type="checkbox" class="mpk-cb" style="margin-top:4px;">'
-        + '<img class="mpk-thumb" src="'+esc2(d.image||'')+'" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:6px;background:#f3f3f3;">'
+        + '<img class="mpk-thumb" src="'+esc2(d.image||'')+'" data-handle="'+esc2(d.handle||'')+'" onerror="smccFixThumb(this)" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:6px;background:#f3f3f3;">'
         + '<div style="flex:1;min-width:0;">'
         + (empty
             ? '<strong class="mpk-title" style="color:#b45309;">Empty day'+(d.occasionName?' · '+esc2(d.occasionName):'')+' — add a product</strong><br><span class="sku"></span>'
@@ -2239,7 +2289,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     var pmBadge = badgeTxt ? '<span class="badge month" style="background:#EEF0FF;color:#3C3489;"><i class="ti ti-calendar"></i> ' + esc(badgeTxt) + '</span>' : '';
     var html =
       '<div class="vcard gen" id="' + skuId(sku) + '" data-sku="' + attr(sku) + '" data-title="' + attr(title) + '" data-room="' + attr(room) + '" data-planmonth="' + attr(pm) + '" data-plandate="' + attr(pd) + '" data-start="">'
-      + '<div class="chead"><img class="thumb" src="' + attr(img) + '" alt="' + attr(title) + '" loading="lazy"><div class="hmeta"><div class="hrow"><span class="day sku-big">' + esc(sku) + '</span><span class="chip">9:16</span><span class="badge new"><i class="ti ti-wand"></i> Generate prompt</span>' + pmBadge + '</div>'
+      + '<div class="chead"><img class="thumb" src="' + attr(img) + '" data-handle="' + attr(d.handle || '') + '" onerror="smccFixThumb(this)" alt="' + attr(title) + '" loading="lazy"><div class="hmeta"><div class="hrow"><span class="day sku-big">' + esc(sku) + '</span><span class="chip">9:16</span><span class="badge new"><i class="ti ti-wand"></i> Generate prompt</span>' + pmBadge + '</div>'
       + '<div class="ptitle">' + esc(title) + '</div>'
       + '<div class="plink"><i class="ti ti-link"></i> <a href="' + attr(url) + '" target="_blank">' + esc(url) + '</a><button class="copy" type="button" data-copy="' + attr(url) + '" onclick="cc(this)"><i class="ti ti-copy"></i> Copy</button></div></div></div>'
       + '<div class="cbody"><div class="genrow"><div class="upbox"><div class="uplabel">Start — upload your frame</div><label class="upframe updrop"><input type="file" accept="image/*" class="startfile" hidden><span class="uphint starthint"><i class="ti ti-upload"></i><br>Click or drop<br>start frame</span><img class="startprev" style="display:none" alt="start frame"></label></div>'
@@ -2320,7 +2370,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
 
     // helpers
     function stat(el, cls, txt){ if(!el) return; var base = el.classList.contains('genstatus') ? 'genstatus' : 'partstat'; el.className = base + (cls ? (' ' + cls) : ''); el.textContent = txt; }
-    function showPrompt(p){ lastPrompt = p || ''; var pt = card.querySelector('.genptext'); if(pt){ pt.textContent = lastPrompt; } var cp = card.querySelector('.genpcopy'); if(cp){ cp.setAttribute('data-copy', lastPrompt); cp.style.display = lastPrompt ? 'inline-flex' : 'none'; } if(thumb && startData){ thumb.src = startData; } }
+    function showPrompt(p){ lastPrompt = p || ''; var pt = card.querySelector('.genptext'); if(pt){ pt.textContent = lastPrompt; } var cp = card.querySelector('.genpcopy'); if(cp){ cp.setAttribute('data-copy', lastPrompt); cp.style.display = lastPrompt ? 'inline-flex' : 'none'; } }
     function showLines(arr){ lastOnscreen = arr || []; var opts = card.querySelector('.genopts'); if(opts){ opts.innerHTML = renderOptions(lastOnscreen); } }
 
     // one call to the AI: only='' (both) | 'prompt' | 'onscreen'
@@ -2399,7 +2449,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     // restore a saved card
     card.__fill = function(g){
       if(g.seconds){ setSeconds(g.seconds); }
-      if(g.startImg){ startData = g.startImg; if(startPrev){ startPrev.src = g.startImg; startPrev.style.display = 'block'; } if(startHint){ startHint.style.display = 'none'; } if(thumb){ thumb.src = g.startImg; } }
+      if(g.startImg){ startData = g.startImg; if(startPrev){ startPrev.src = g.startImg; startPrev.style.display = 'block'; } if(startHint){ startHint.style.display = 'none'; } }
       if(g.endImg){ endData = g.endImg; if(endPrev){ endPrev.src = g.endImg; endPrev.style.display = 'block'; } if(endHint){ endHint.style.display = 'none'; } }
       if(g.prompt){ showPrompt(g.prompt); }
       if(g.onscreen && g.onscreen.length){ showLines(g.onscreen); }
@@ -2642,7 +2692,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
     var col = rc(v.room);
     var done = !!state[v.id+'_tiktok_done'];
     return '<div class="scard'+(done?' sdone':'')+'" data-id="'+attr(v.id)+'">'
-      + '<div class="schead" style="background:'+col[0]+';"><img class="sthumb" src="'+attr(v.image)+'" alt="'+attr(v.title)+'" loading="lazy">'
+      + '<div class="schead" style="background:'+col[0]+';"><img class="sthumb" src="'+attr(v.image)+'" data-handle="'+attr(v.handle||'')+'" onerror="smccFixThumb(this)" alt="'+attr(v.title)+'" loading="lazy">'
       + '<div class="smeta"><div class="srow"><span class="sday" style="color:'+col[1]+';"><i class="ti ti-calendar"></i> '+esc(v.date)+'</span><span class="ssku">'+esc(v.sku)+'</span><span class="sroom" style="color:'+col[1]+';">'+esc(v.room)+'</span>'
       + (bestTime(v)?'<span class="sbest" style="color:'+col[1]+';font-weight:700;"><i class="ti ti-clock"></i> Best: '+esc(bestTime(v))+'</span>':'')
       + '<label class="schk" style="margin-left:auto;"><input type="checkbox" class="sdonecb"'+(done?' checked':'')+'> Scheduled</label></div>'
