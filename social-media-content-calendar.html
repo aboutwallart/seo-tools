@@ -117,6 +117,8 @@
   .genbtn{appearance:none;border:none;border-radius:10px;background:#534AB7;color:#fff;font-size:14px;font-weight:700;padding:11px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;width:100%;justify-content:center;}
   .genbtn:hover{background:#453d9e;}
   .genbtn:disabled{opacity:.55;cursor:default;}
+  /* A card already sent to Metricool shows only its header + featured image (no frame boxes). */
+  .vcard.gen.sent-collapsed .cbody{display:none;}
   .genstatus{font-size:12.5px;font-weight:600;margin:8px 0 4px;min-height:16px;}
   .genstatus.err{color:#b91c1c;}
   .genstatus.ok{color:#0F6E56;}
@@ -241,7 +243,7 @@
 /* Version gate: the video/schedule features need api/social.js v2+. If it wasn't uploaded,
    show a clear banner naming the file to upload — never fail silently. */
 (function(){
-  var NEEDS = 2;
+  var NEEDS = 3;
   function banner(){
     if(document.getElementById('socialBackendWarn')) return;
     var b=document.createElement('div'); b.id='socialBackendWarn';
@@ -257,11 +259,36 @@
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', check); else check();
 })();
+/* Collapse a Video Creation card that's already been sent to Metricool to its header + featured image.
+   window.SMCC_SENT holds the sent SKUs; initGenCard also checks it as each card is built. */
+window.SMCC_SENT = window.SMCC_SENT || {};
+window.smccApplySentCollapse = function(){
+  try {
+    document.querySelectorAll('.vcard.gen').forEach(function(c){
+      var s = (c.getAttribute('data-sku')||'').toUpperCase();
+      if(window.SMCC_SENT[s]) c.classList.add('sent-collapsed');
+    });
+  } catch(e){}
+};
+(function(){
+  function load(){
+    fetch('/api/social?action=sent-skus')
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(d && d.ok && Array.isArray(d.skus)){
+          d.skus.forEach(function(s){ window.SMCC_SENT[(s||'').toUpperCase()] = 1; });
+          window.smccApplySentCollapse();
+        }
+      })
+      .catch(function(){ /* offline — leave cards as they are */ });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', load); else load();
+})();
 </script>
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.90 · 22 Dec 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.91 · 22 Dec 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -2303,6 +2330,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
 
   function initGenCard(card){
     if(card.__geninit) return; card.__geninit = true;
+    try{ if(window.SMCC_SENT && window.SMCC_SENT[(card.getAttribute('data-sku')||'').toUpperCase()]) card.classList.add('sent-collapsed'); }catch(e){}
     var startInput = card.querySelector('.startfile');
     var endInput = card.querySelector('.endfile');
     var startPrev = card.querySelector('.startprev');
