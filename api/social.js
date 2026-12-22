@@ -1,9 +1,11 @@
-// Social Content Tool — tick-state persistence on GitHub.
+// Social Content Tool — tick-state persistence on GitHub.  · v9.91 (backend v3)
 // 2026-12-22: Video cards — stop the saved-cards file bloating (it hit 42MB and broke every save, prompts too).
 //   Frames are kept only while a card is IN PROGRESS; when it's sent to Metricool its start/end frames are
 //   dropped (the product featured image is enough for a sent card). New: 'social-version' (page gate) and
 //   'featured-by-handle' (repairs a card thumbnail whose stored image URL went stale). save-card now caps
 //   image size. Needs page v9.90+. SOCIAL_BACKEND_VERSION = 2.
+// 2026-12-22 (b): add 'sent-skus' — the Video Creation tab collapses a card that's already been sent to
+//   Metricool down to its header + featured image (no frame boxes). Needs page v9.91+. VERSION = 3.
 // 2026-11-28: (1) Instagram posts no longer go into the Metricool file as Draft (removed Draft=true on the IG
 //   reel + edu-video rows) so IG auto-posts like every other network — Mae no longer tags IG products in Metricool.
 //   (2) "Publish product videos" board row now honours a manual override man['publish-videos'] (full when set).
@@ -38,7 +40,7 @@ module.exports = async (req, res) => {
   const SCHEDULE_FILE = 'data/social-schedule.json';
   // Bump when the video/schedule backend changes something the page depends on. The page (v9.90+)
   // checks this via action 'social-version' and shows a banner if api/social.js wasn't uploaded.
-  const SOCIAL_BACKEND_VERSION = 2;
+  const SOCIAL_BACKEND_VERSION = 3;
 
   async function ghGet(filePath) {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${filePath}`, {
@@ -429,6 +431,24 @@ module.exports = async (req, res) => {
       var months = {};
       if (gh.content) { try { months = (JSON.parse(gh.content).months) || {}; } catch (e) {} }
       return res.status(200).json({ ok: true, months: months });
+    }
+
+    // Just the SKUs already sent to Metricool (tiny payload). The Video Creation tab uses this to
+    // collapse a sent card down to its header + featured image (no frame boxes needed any more).
+    if (action === 'sent-skus') {
+      const gh = await ghGet(PLAN_FILE);
+      var skus = {};
+      if (gh.content) {
+        try {
+          var mm = (JSON.parse(gh.content).months) || {};
+          Object.keys(mm).forEach(function (mk) {
+            ((mm[mk] && mm[mk].days) || []).forEach(function (d) {
+              if (d && d.sent && d.sku) { skus[(d.sku || '').toString().toUpperCase()] = 1; }
+            });
+          });
+        } catch (e) {}
+      }
+      return res.status(200).json({ ok: true, skus: Object.keys(skus) });
     }
 
     if (action === 'set-plan-date') {
