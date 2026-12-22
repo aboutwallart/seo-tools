@@ -217,7 +217,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.41</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.42</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -501,7 +501,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.41';
-const PAGE_VERSION = '2.41';
+const PAGE_VERSION = '2.42';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1124,9 +1124,9 @@ async function runRevenue(){
         inp.value=(o.refundManual!=null&&o.refundManual!=='')?o.refundManual:'';
         inp.oninput=()=>{ o.refundManual=inp.value===''?0:Number(inp.value)||0; recompute(o); o._profit.textContent=fmt(o.profit); o._profit.classList.toggle('neg',(Number(o.profit)||0)<=0); recalcTotals(); };
         inp.onchange=()=>{ o.refundManual=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else saveField(o,'refundManual',o.refundManual); };
-        rTd.append(inp);
+        rTd.append(el('div',{},inp));   // own line so the auto badge stacks below, not beside it
       } else if(Number(o.refundManual)>0){ rTd.append(el('div',{textContent:fmt(o.refundManual)})); }
-      if(Number(o.supplierRefund)>0){ rTd.classList.add('suprefund'); rTd.append(el('div',{className:'srbox',style:'margin-top:4px',textContent:fmt(o.supplierRefund)})); rTd.append(el('div',{className:'srflag',textContent:'refunded by supplier'})); }
+      if(Number(o.supplierRefund)>0){ rTd.classList.add('suprefund'); rTd.append(el('div',{className:'srbox',style:'display:block;margin-top:4px',textContent:fmt(o.supplierRefund)})); rTd.append(el('div',{className:'srflag',textContent:'refunded by supplier'})); }
       tr.append(rTd); }
     // Profit
     o._profit=el('td',{className:'num',textContent:fmt(o.profit)}); if((Number(o.profit)||0)<=0) o._profit.classList.add('neg'); tr.append(o._profit);
