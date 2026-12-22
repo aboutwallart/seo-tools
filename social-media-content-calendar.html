@@ -211,39 +211,79 @@
 </head>
 <body>
 <script>
-/* Repair a card thumbnail whose stored product image URL has gone stale (404 -> broken image).
-   On error we look up the product's CURRENT featured image by its handle (batched) and swap it in.
-   Each image is tried once; results are cached so we never loop or re-fetch the same handle. */
+/* Thumbnails: the LIVE product featured image is the source of truth (plan A).
+   On load (and whenever new cards appear) every thumbnail is upgraded to the product's CURRENT
+   Shopify featured image, looked up by its handle in one batched call. The saved URL shows
+   instantly meanwhile, so a card is never blank; a frozen URL that changed in the product can no
+   longer leave a broken image. Results are cached per handle so we never re-fetch or loop. */
 (function(){
-  var queue={}, timer=null, cache={};
+  var cache = {};     // handle -> url ('' = resolved, product has none / not found)
+  var pending = {};   // handle -> [imgs waiting]
+  var timer = null;
+  function setSrc(img, url){ if(url && img.getAttribute('src') !== url){ img.src = url; } }
+  function enqueue(handle, img){
+    if(!handle) return;
+    if(cache[handle] !== undefined){ setSrc(img, cache[handle]); return; }
+    pending[handle] = pending[handle] || [];
+    if(img && pending[handle].indexOf(img) < 0) pending[handle].push(img);
+    if(timer) clearTimeout(timer);
+    timer = setTimeout(flush, 300);
+  }
   function flush(){
-    var handles=Object.keys(queue); if(!handles.length) return;
-    var batch=handles.slice(0,50);
+    var handles = Object.keys(pending); if(!handles.length) return;
+    var batch = handles.slice(0, 40);
     fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'featured-by-handle',handles:batch})})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        var imgs=(d&&d.images)||{};
+        var imgs = (d && d.images) || {};
         batch.forEach(function(h){
-          var url=imgs[h]||''; cache[h]=url||'__none';
-          (queue[h]||[]).forEach(function(im){ if(url){ im.src=url; } });
-          delete queue[h];
+          var url = imgs[h] || '';          // '' = resolved, keep the saved URL as-is
+          cache[h] = url;
+          (pending[h]||[]).forEach(function(im){ setSrc(im, url); });
+          delete pending[h];
         });
+        if(Object.keys(pending).length){ if(timer) clearTimeout(timer); timer = setTimeout(flush, 40); }
       })
-      .catch(function(){ batch.forEach(function(h){ delete queue[h]; }); });
+      .catch(function(){ batch.forEach(function(h){ delete pending[h]; }); });
   }
-  window.smccFixThumb=function(img){
-    if(!img || img.__triedFix) return; img.__triedFix=true;
-    var h=img.getAttribute('data-handle')||''; if(!h) return;
-    if(cache[h]){ if(cache[h]!=='__none'){ img.src=cache[h]; } return; }
-    (queue[h]=queue[h]||[]).push(img);
-    if(timer) clearTimeout(timer);
-    timer=setTimeout(flush, 350);
+  function handleOf(img){
+    var h = img.getAttribute('data-handle') || '';
+    if(h) return h;
+    var card = img.closest('.vcard, .scard, .mp-vrow, [data-handle]');
+    var a = card && card.querySelector('a[href*="/products/"]');
+    if(a){ var m = (a.getAttribute('href')||'').match(/\/products\/([^/?#]+)/); if(m){ img.setAttribute('data-handle', m[1]); return m[1]; } }
+    return '';
+  }
+  // error path (safety net): repair a thumbnail that failed to load
+  window.smccFixThumb = function(img){ if(img) enqueue(handleOf(img), img); };
+  // proactive path: upgrade every product thumbnail to its live featured image
+  window.smccUpgradeThumbs = function(root){
+    try{
+      (root||document).querySelectorAll('img.thumb, img.mpk-thumb, img.sthumb').forEach(function(img){
+        if(img.__smccUp) return; img.__smccUp = true;
+        img.addEventListener('error', function(){ window.smccFixThumb(img); });
+        enqueue(handleOf(img), img);
+      });
+    }catch(e){}
   };
+})();
+/* Run the upgrade on load and whenever new cards/rows are added (month boxes, send popup, schedule). */
+(function(){
+  function run(){ if(window.smccUpgradeThumbs) window.smccUpgradeThumbs(document); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', run); else run();
+  try{
+    var mo = new MutationObserver(function(muts){
+      for(var i=0;i<muts.length;i++){ if(muts[i].addedNodes && muts[i].addedNodes.length){
+        clearTimeout(window.__smccUpT); window.__smccUpT = setTimeout(run, 250); break; } }
+    });
+    function start(){ if(document.body) mo.observe(document.body, {childList:true, subtree:true}); }
+    if(document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+  }catch(e){}
 })();
 /* Version gate: the video/schedule features need api/social.js v2+. If it wasn't uploaded,
    show a clear banner naming the file to upload — never fail silently. */
 (function(){
-  var NEEDS = 3;
+  var NEEDS = 4;
   function banner(){
     if(document.getElementById('socialBackendWarn')) return;
     var b=document.createElement('div'); b.id='socialBackendWarn';
@@ -288,7 +328,7 @@ window.smccApplySentCollapse = function(){
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.91 · 22 Dec 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.92 · 22 Dec 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
