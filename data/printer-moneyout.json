@@ -220,7 +220,8 @@
           "name": "Senegal",
           "amount": 30,
           "pb": "personal",
-          "type": "fixed"
+          "type": "oneoff",
+          "highlight": true
         }
       ]
     }
