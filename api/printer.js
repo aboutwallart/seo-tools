@@ -1,4 +1,7 @@
-// printer.js — v2.43 (23 Dec 2026)
+// printer.js — v2.44 (23 Dec 2026)
+// v2.44: AUTO payout fee. Collective / PayPal-less orders carry no fee on the order (fees:[]); we now read the real
+//        processing fee from Shopify Payments (balance transactions / payout) and fill it per order — open month and
+//        closed month. No more hand-typing the fee (e.g. #1713 loads £7.38 by itself). Needs the two payments scopes.
 // v2.43: (diagnostic) payments-check now sorts newest-first (reverse: true) so recent orders like #1713 appear.
 // v2.42: (diagnostic, read-only) ?action=payments-check — probes Shopify Payments balance transactions with the app
 //        token to confirm read_shopify_payments_accounts works and to show the per-order payout fee (e.g. #1713 £7.38).
@@ -90,7 +93,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.43';
+const VERSION = '2.44';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -806,6 +809,36 @@ function revenueCodeText(lines) {
   return Array.from(new Set(codes)).join(' · ');
 }
 
+// Shopify Payments processing fee by order. Collective and PayPal-less orders carry no fee on the order's own
+// transactions (fees:[]); the real fee only lands in the payout (balance transactions). We pull those newest-first
+// and sum the fee per order name, so a Collective order like #1713 gets its true fee with no manual entry. We stop
+// paging once we're past the month start (reverse order = everything older follows). Needs the
+// read_shopify_payments_accounts + read_shopify_payments_payouts scopes (added 23 Dec 2026). If the scope is missing
+// or the call fails, the map comes back empty and fees fall back to the manual column exactly as before.
+async function payoutFeeMap(monthKey) {
+  const map = {};
+  const start = `${monthKey}-01T00:00:00Z`;
+  const norm = s => String(s || '').replace(/[^0-9]/g, '');
+  const Q = `query($after:String){ shopifyPaymentsAccount { balanceTransactions(first:100, reverse:true, after:$after){ pageInfo{hasNextPage endCursor} edges{ node{ createdAt fee{amount} associatedOrder{ name } } } } } }`;
+  let after = null, pages = 0, pastMonth = false;
+  try {
+    do {
+      const data = await shopifyGQL(Q, { after });
+      const conn = (data && data.shopifyPaymentsAccount && data.shopifyPaymentsAccount.balanceTransactions) || {};
+      for (const e of (conn.edges || [])) {
+        const nd = (e && e.node) || {};
+        if (String(nd.createdAt || '') < start) pastMonth = true;
+        const nm = nd.associatedOrder && nd.associatedOrder.name; if (!nm) continue;
+        const fee = Number(nd.fee && nd.fee.amount) || 0;
+        if (fee > 0) { const k = norm(nm); map[k] = r2((map[k] || 0) + fee); }
+      }
+      after = (conn.pageInfo && conn.pageInfo.hasNextPage && !pastMonth) ? conn.pageInfo.endCursor : null;
+      pages++;
+    } while (after && pages < 25);
+  } catch (e) { /* scope missing / API error -> empty map, behaves as before */ }
+  return map;
+}
+
 async function pullShopifyRevenue(monthKey, notes) {
   const [y, m] = monthKey.split('-').map(Number);
   const start = `${monthKey}-01`;
@@ -880,6 +913,13 @@ async function pullShopifyRevenue(monthKey, notes) {
     }
     cursor = (conn.pageInfo && conn.pageInfo.hasNextPage) ? conn.pageInfo.endCursor : null; pages++;
   } while (cursor && pages < 100);
+  // Fill the real Shopify Payments payout fee for orders whose fee isn't on the order itself (Collective, PayPal-less).
+  const feeMap = await payoutFeeMap(monthKey);
+  for (const o of out) {
+    if (o.feeAuto && Number(o.fee) > 0) continue;   // already has a real fee from the order's own transactions
+    const pf = feeMap[String(o.name).replace(/[^0-9]/g, '')];
+    if (pf != null && pf > 0) { o.fee = r2(pf); o.feeAuto = true; o.feePayout = true; }
+  }
   return out;
 }
 
@@ -1215,6 +1255,8 @@ async function frozenRevenueMonth(month, snap) {
         }
       }
     }
+    // Fee can settle after the month closed (a Collective payout lands later) — fill it if the frozen row still has none.
+    if (now && Number(now.fee) > 0 && !(Number(r.fee) > 0)) { r.fee = r2(now.fee); r.feeAuto = true; }
     r.refundManual = r.manual ? r2(Number(r.refundManual) || 0) : r2(Number((fields[r.id] || {}).refundManual) || 0);
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.refundManual);
