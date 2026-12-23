@@ -1,4 +1,5 @@
-// printer.js — v2.42 (23 Dec 2026)
+// printer.js — v2.43 (23 Dec 2026)
+// v2.43: (diagnostic) payments-check now sorts newest-first (reverse: true) so recent orders like #1713 appear.
 // v2.42: (diagnostic, read-only) ?action=payments-check — probes Shopify Payments balance transactions with the app
 //        token to confirm read_shopify_payments_accounts works and to show the per-order payout fee (e.g. #1713 £7.38).
 //        Changes NO fee/profit logic yet — just a probe.
@@ -89,7 +90,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.42';
+const VERSION = '2.43';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1516,7 +1517,7 @@ module.exports = async (req, res) => {
       catch (e) { return res.status(200).json({ ok: false, step: 'fetch', error: String((e && e.message) || e) }); }
       if (probe && probe.errors) return res.status(200).json({ ok: false, step: 'access', errors: probe.errors });
       const want = String(q.orders || '1713,1706,1703').split(',').map(s => s.trim().replace(/^#/, '')).filter(Boolean);
-      const detail = await runGQL('{ shopifyPaymentsAccount { balanceTransactions(first: 100) { edges { node { createdAt amount{amount currencyCode} fee{amount currencyCode} net{amount currencyCode} associatedOrder{ id name } } } } } }');
+      const detail = await runGQL('{ shopifyPaymentsAccount { balanceTransactions(first: 100, reverse: true) { edges { node { createdAt amount{amount currencyCode} fee{amount currencyCode} net{amount currencyCode} associatedOrder{ id name } } } } } }');
       if (detail && detail.errors) return res.status(200).json({ ok: true, access: true, step: 'fields', errors: detail.errors });
       const edges = ((((detail || {}).data || {}).shopifyPaymentsAccount || {}).balanceTransactions || {}).edges || [];
       const rows = edges.map(e => (e && e.node) || {}).map(n => ({
