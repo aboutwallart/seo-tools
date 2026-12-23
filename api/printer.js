@@ -1,4 +1,7 @@
-// printer.js — v2.41 (22 Dec 2026)
+// printer.js — v2.42 (23 Dec 2026)
+// v2.42: (diagnostic, read-only) ?action=payments-check — probes Shopify Payments balance transactions with the app
+//        token to confirm read_shopify_payments_accounts works and to show the per-order payout fee (e.g. #1713 £7.38).
+//        Changes NO fee/profit logic yet — just a probe.
 // v2.41: (#4) Supplier invoice shipping — the supplies-invoice reader now returns shippingTotal (delivery/carriage,
 //        VAT-inclusive); the page spreads it across the products by £ value and folds each share into the £/unit.
 //        (#5) Refund per order — a hand-typed external refund (Royal Mail/supplier) stored in fields[id].refundManual,
@@ -86,7 +89,7 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.41';
+const VERSION = '2.42';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 const EXPECTED_SERIAL = 'X6F2003073';
@@ -1497,6 +1500,33 @@ module.exports = async (req, res) => {
 
   try {
     if (action === 'version') return res.status(200).json({ ok: true, version: VERSION });
+
+    if (action === 'payments-check') {
+      // Diagnostic (read-only): confirm the app token can read Shopify Payments balance transactions and show the fee per order.
+      const runGQL = async (query) => {
+        const r = await fetch(`https://${SHOP_DOMAIN}/admin/api/${SHOP_API}/graphql.json`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': SHOP_TOKEN },
+          body: JSON.stringify({ query })
+        });
+        return r.json().catch(() => ({}));
+      };
+      let probe;
+      try { probe = await runGQL('{ shopifyPaymentsAccount { id } }'); }
+      catch (e) { return res.status(200).json({ ok: false, step: 'fetch', error: String((e && e.message) || e) }); }
+      if (probe && probe.errors) return res.status(200).json({ ok: false, step: 'access', errors: probe.errors });
+      const want = String(q.orders || '1713,1706,1703').split(',').map(s => s.trim().replace(/^#/, '')).filter(Boolean);
+      const detail = await runGQL('{ shopifyPaymentsAccount { balanceTransactions(first: 100) { edges { node { createdAt amount{amount currencyCode} fee{amount currencyCode} net{amount currencyCode} associatedOrder{ id name } } } } } }');
+      if (detail && detail.errors) return res.status(200).json({ ok: true, access: true, step: 'fields', errors: detail.errors });
+      const edges = ((((detail || {}).data || {}).shopifyPaymentsAccount || {}).balanceTransactions || {}).edges || [];
+      const rows = edges.map(e => (e && e.node) || {}).map(n => ({
+        order: (n.associatedOrder && n.associatedOrder.name) || '',
+        amount: n.amount && n.amount.amount, fee: n.fee && n.fee.amount, net: n.net && n.net.amount,
+        date: n.createdAt
+      }));
+      const matched = rows.filter(r => want.some(w => String(r.order || '').replace(/^#/, '') === w));
+      return res.status(200).json({ ok: true, access: true, total: rows.length, matched, sample: rows.slice(0, 8) });
+    }
 
     // ----- Etsy OAuth callback (Etsy redirects back here with ?code=) -----
     if (q.code) {
