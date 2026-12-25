@@ -1,40 +1,40 @@
 {
-  "updatedAt": "2026-12-24T08:00:47.911Z",
+  "updatedAt": "2026-12-25T08:00:47.581Z",
   "window": {
-    "start": "2026-11-26",
-    "end": "2026-12-24"
+    "start": "2026-11-27",
+    "end": "2026-12-25"
   },
   "count": 150,
-  "productCount": 121,
-  "blogCount": 29,
+  "productCount": 120,
+  "blogCount": 30,
   "keywords": [
     {
       "keyword": "wall art",
-      "impressions": 6112,
+      "impressions": 6182,
       "clicks": 25,
-      "ctr": 0.004090314136125654,
+      "ctr": 0.004043998705920414,
       "position": 13.5,
       "intent": "product"
     },
     {
       "keyword": "pictures for living room",
-      "impressions": 2592,
+      "impressions": 2546,
       "clicks": 7,
-      "ctr": 0.002700617283950617,
+      "ctr": 0.0027494108405341712,
       "position": 6.1,
       "intent": "product"
     },
     {
       "keyword": "wall pictures for living room",
-      "impressions": 1783,
+      "impressions": 1807,
       "clicks": 9,
-      "ctr": 0.005047672462142457,
+      "ctr": 0.004980630879911455,
       "position": 6.9,
       "intent": "product"
     },
     {
       "keyword": "bathroom decor sets",
-      "impressions": 1361,
+      "impressions": 1326,
       "clicks": 0,
       "ctr": 0,
       "position": 6.5,
@@ -42,7 +42,7 @@
     },
     {
       "keyword": "prints for living room",
-      "impressions": 1359,
+      "impressions": 1314,
       "clicks": 0,
       "ctr": 0,
       "position": 7.6,
@@ -57,14 +57,6 @@
       "intent": "product"
     },
     {
-      "keyword": "office art",
-      "impressions": 1114,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 9.4,
-      "intent": "product"
-    },
-    {
       "keyword": "how to organize accent wall",
       "impressions": 1099,
       "clicks": 0,
@@ -73,16 +65,24 @@
       "intent": "blog"
     },
     {
-      "keyword": "bedroom prints",
-      "impressions": 1095,
+      "keyword": "office art",
+      "impressions": 1076,
       "clicks": 0,
       "ctr": 0,
-      "position": 10,
+      "position": 9.5,
+      "intent": "product"
+    },
+    {
+      "keyword": "bedroom prints",
+      "impressions": 1063,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 9.9,
       "intent": "product"
     },
     {
       "keyword": "boho decor items",
-      "impressions": 888,
+      "impressions": 867,
       "clicks": 0,
       "ctr": 0,
       "position": 4.5,
@@ -90,39 +90,39 @@
     },
     {
       "keyword": "framed art prints",
-      "impressions": 820,
+      "impressions": 855,
       "clicks": 0,
       "ctr": 0,
-      "position": 14,
+      "position": 13.9,
       "intent": "product"
     },
     {
       "keyword": "office wall art",
-      "impressions": 804,
+      "impressions": 823,
       "clicks": 0,
       "ctr": 0,
-      "position": 12.5,
+      "position": 12.4,
       "intent": "product"
     },
     {
       "keyword": "living room pictures",
-      "impressions": 775,
-      "clicks": 9,
-      "ctr": 0.011612903225806452,
-      "position": 8.1,
+      "impressions": 764,
+      "clicks": 8,
+      "ctr": 0.010471204188481676,
+      "position": 8.2,
       "intent": "product"
     },
     {
       "keyword": "scandinavian wall art",
-      "impressions": 715,
+      "impressions": 713,
       "clicks": 1,
-      "ctr": 0.0013986013986013986,
-      "position": 8.9,
+      "ctr": 0.001402524544179523,
+      "position": 9,
       "intent": "product"
     },
     {
       "keyword": "framed pictures for living room",
-      "impressions": 680,
+      "impressions": 672,
       "clicks": 0,
       "ctr": 0,
       "position": 9.4,
@@ -130,39 +130,39 @@
     },
     {
       "keyword": "artwork prints",
-      "impressions": 659,
+      "impressions": 636,
       "clicks": 0,
       "ctr": 0,
       "position": 12,
       "intent": "product"
     },
     {
+      "keyword": "living room prints",
+      "impressions": 632,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 11.1,
+      "intent": "product"
+    },
+    {
       "keyword": "3 piece wall art for living room",
-      "impressions": 631,
+      "impressions": 596,
       "clicks": 2,
-      "ctr": 0.003169572107765452,
+      "ctr": 0.003355704697986577,
       "position": 6,
       "intent": "product"
     },
     {
-      "keyword": "living room prints",
-      "impressions": 630,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 11,
-      "intent": "product"
-    },
-    {
       "keyword": "classy bathroom wall art",
-      "impressions": 589,
+      "impressions": 581,
       "clicks": 3,
-      "ctr": 0.0050933786078098476,
+      "ctr": 0.0051635111876075735,
       "position": 5.8,
       "intent": "product"
     },
     {
       "keyword": "large prints for walls",
-      "impressions": 586,
+      "impressions": 565,
       "clicks": 0,
       "ctr": 0,
       "position": 10.2,
@@ -170,151 +170,143 @@
     },
     {
       "keyword": "pictures for living room wall",
-      "impressions": 534,
-      "clicks": 5,
-      "ctr": 0.009363295880149813,
+      "impressions": 542,
+      "clicks": 6,
+      "ctr": 0.01107011070110701,
       "position": 6.2,
       "intent": "product"
     },
     {
       "keyword": "living room pictures for wall",
-      "impressions": 500,
-      "clicks": 0,
-      "ctr": 0,
+      "impressions": 492,
+      "clicks": 1,
+      "ctr": 0.0020325203252032522,
       "position": 5.9,
       "intent": "product"
     },
     {
-      "keyword": "christian wall decor",
-      "impressions": 482,
+      "keyword": "modern wall art",
+      "impressions": 481,
       "clicks": 1,
-      "ctr": 0.002074688796680498,
-      "position": 8.8,
+      "ctr": 0.002079002079002079,
+      "position": 16.5,
       "intent": "product"
     },
     {
       "keyword": "wallart",
-      "impressions": 463,
+      "impressions": 481,
       "clicks": 1,
-      "ctr": 0.0021598272138228943,
-      "position": 12.5,
+      "ctr": 0.002079002079002079,
+      "position": 12.4,
       "intent": "product"
     },
     {
-      "keyword": "framed wall art for living room",
-      "impressions": 449,
+      "keyword": "christian wall decor",
+      "impressions": 453,
       "clicks": 1,
-      "ctr": 0.0022271714922048997,
-      "position": 11.1,
+      "ctr": 0.002207505518763797,
+      "position": 8.8,
       "intent": "product"
     },
     {
       "keyword": "black and white wall decor",
-      "impressions": 448,
+      "impressions": 446,
       "clicks": 0,
       "ctr": 0,
-      "position": 7.2,
-      "intent": "product"
-    },
-    {
-      "keyword": "framed wall pictures for living room",
-      "impressions": 443,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 8.3,
-      "intent": "product"
-    },
-    {
-      "keyword": "best wall pictures for living room",
-      "impressions": 439,
-      "clicks": 2,
-      "ctr": 0.004555808656036446,
-      "position": 6.1,
-      "intent": "blog"
-    },
-    {
-      "keyword": "extra large wall art",
-      "impressions": 437,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 10.9,
-      "intent": "product"
-    },
-    {
-      "keyword": "modern wall art",
-      "impressions": 434,
-      "clicks": 1,
-      "ctr": 0.002304147465437788,
-      "position": 16.8,
+      "position": 7.3,
       "intent": "product"
     },
     {
       "keyword": "bathroom wall art",
-      "impressions": 434,
+      "impressions": 444,
       "clicks": 0,
       "ctr": 0,
       "position": 21.5,
       "intent": "product"
     },
     {
-      "keyword": "home office wall art",
-      "impressions": 433,
+      "keyword": "framed wall pictures for living room",
+      "impressions": 440,
       "clicks": 0,
       "ctr": 0,
-      "position": 16.4,
+      "position": 8.4,
+      "intent": "product"
+    },
+    {
+      "keyword": "framed wall art for living room",
+      "impressions": 436,
+      "clicks": 1,
+      "ctr": 0.0022935779816513763,
+      "position": 11.3,
       "intent": "product"
     },
     {
       "keyword": "shabby chic wall decor",
-      "impressions": 428,
+      "impressions": 430,
       "clicks": 0,
       "ctr": 0,
       "position": 6.5,
       "intent": "product"
     },
     {
-      "keyword": "statement wall art",
-      "impressions": 414,
+      "keyword": "best wall pictures for living room",
+      "impressions": 427,
+      "clicks": 2,
+      "ctr": 0.00468384074941452,
+      "position": 6.1,
+      "intent": "blog"
+    },
+    {
+      "keyword": "home office wall art",
+      "impressions": 425,
       "clicks": 0,
       "ctr": 0,
-      "position": 22.6,
+      "position": 16.4,
       "intent": "product"
     },
     {
-      "keyword": "large framed wall pictures for living room",
-      "impressions": 398,
+      "keyword": "statement wall art",
+      "impressions": 415,
       "clicks": 0,
       "ctr": 0,
-      "position": 7.4,
+      "position": 23.2,
+      "intent": "product"
+    },
+    {
+      "keyword": "wall decor",
+      "impressions": 382,
+      "clicks": 1,
+      "ctr": 0.002617801047120419,
+      "position": 29.6,
       "intent": "product"
     },
     {
       "keyword": "art for office",
-      "impressions": 387,
+      "impressions": 381,
       "clicks": 0,
       "ctr": 0,
       "position": 6.8,
       "intent": "product"
     },
     {
-      "keyword": "wall decor",
-      "impressions": 384,
-      "clicks": 1,
-      "ctr": 0.0026041666666666665,
-      "position": 29.4,
+      "keyword": "extra large wall art",
+      "impressions": 380,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 10.9,
       "intent": "product"
     },
     {
-      "keyword": "bathroom wall decor",
-      "impressions": 367,
+      "keyword": "large framed wall pictures for living room",
+      "impressions": 377,
       "clicks": 0,
       "ctr": 0,
-      "position": 11.5,
+      "position": 7.5,
       "intent": "product"
     },
     {
       "keyword": "islamic wall art for living room",
-      "impressions": 366,
+      "impressions": 372,
       "clicks": 0,
       "ctr": 0,
       "position": 6.7,
@@ -337,162 +329,138 @@
       "intent": "blog"
     },
     {
+      "keyword": "bathroom wall decor",
+      "impressions": 348,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 11.6,
+      "intent": "product"
+    },
+    {
       "keyword": "art for living room",
-      "impressions": 344,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 9.2,
-      "intent": "product"
-    },
-    {
-      "keyword": "office artwork",
-      "impressions": 332,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 16.6,
-      "intent": "product"
-    },
-    {
-      "keyword": "nature wall art",
-      "impressions": 329,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 30.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "kitchen wall decor ideas",
-      "impressions": 324,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 16.6,
-      "intent": "blog"
-    },
-    {
-      "keyword": "home office wall art ideas",
-      "impressions": 322,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 10.3,
-      "intent": "blog"
-    },
-    {
-      "keyword": "black and gold wall art",
-      "impressions": 315,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 5.6,
-      "intent": "product"
-    },
-    {
-      "keyword": "london prints",
-      "impressions": 315,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 11,
-      "intent": "product"
-    },
-    {
-      "keyword": "framed art for living room",
-      "impressions": 306,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7.7,
-      "intent": "product"
-    },
-    {
-      "keyword": "cheap decorating ideas for living room walls",
-      "impressions": 305,
-      "clicks": 3,
-      "ctr": 0.009836065573770493,
-      "position": 5.2,
-      "intent": "blog"
-    },
-    {
-      "keyword": "guest room design ideas 2025",
-      "impressions": 305,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7.3,
-      "intent": "blog"
-    },
-    {
-      "keyword": "religious wall art",
-      "impressions": 304,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 6.3,
-      "intent": "product"
-    },
-    {
-      "keyword": "pictures for bathroom walls",
-      "impressions": 303,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 6,
-      "intent": "product"
-    },
-    {
-      "keyword": "chinoiserie wall art",
-      "impressions": 295,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 8.4,
-      "intent": "product"
-    },
-    {
-      "keyword": "living room pictures for walls",
-      "impressions": 294,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "coffee wall art",
-      "impressions": 290,
+      "impressions": 333,
       "clicks": 0,
       "ctr": 0,
       "position": 9.4,
       "intent": "product"
     },
     {
-      "keyword": "black and white photography wall art",
-      "impressions": 288,
+      "keyword": "office artwork",
+      "impressions": 329,
       "clicks": 0,
       "ctr": 0,
-      "position": 6.8,
+      "position": 16.9,
       "intent": "product"
     },
     {
-      "keyword": "bedroom art prints",
-      "impressions": 285,
+      "keyword": "nature wall art",
+      "impressions": 322,
       "clicks": 0,
       "ctr": 0,
-      "position": 9.5,
+      "position": 31,
       "intent": "product"
     },
     {
-      "keyword": "interior design styles",
-      "impressions": 285,
+      "keyword": "kitchen wall decor ideas",
+      "impressions": 321,
       "clicks": 0,
       "ctr": 0,
-      "position": 53,
+      "position": 18.1,
       "intent": "blog"
     },
     {
+      "keyword": "home office wall art ideas",
+      "impressions": 319,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 10.3,
+      "intent": "blog"
+    },
+    {
+      "keyword": "religious wall art",
+      "impressions": 305,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 6.4,
+      "intent": "product"
+    },
+    {
+      "keyword": "guest room design ideas 2025",
+      "impressions": 303,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 7.3,
+      "intent": "blog"
+    },
+    {
+      "keyword": "london prints",
+      "impressions": 303,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 11.1,
+      "intent": "product"
+    },
+    {
+      "keyword": "framed art for living room",
+      "impressions": 302,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 7.7,
+      "intent": "product"
+    },
+    {
+      "keyword": "pictures for bathroom walls",
+      "impressions": 300,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 6,
+      "intent": "product"
+    },
+    {
+      "keyword": "black and gold wall art",
+      "impressions": 297,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 5.7,
+      "intent": "product"
+    },
+    {
+      "keyword": "living room pictures for walls",
+      "impressions": 292,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 8.1,
+      "intent": "product"
+    },
+    {
+      "keyword": "cheap decorating ideas for living room walls",
+      "impressions": 291,
+      "clicks": 3,
+      "ctr": 0.010309278350515464,
+      "position": 5.4,
+      "intent": "blog"
+    },
+    {
+      "keyword": "coffee wall art",
+      "impressions": 286,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 9.7,
+      "intent": "product"
+    },
+    {
       "keyword": "painting design ideas 2026",
-      "impressions": 280,
+      "impressions": 284,
       "clicks": 0,
       "ctr": 0,
       "position": 3.8,
       "intent": "blog"
     },
     {
-      "keyword": "christian wall art for living room",
-      "impressions": 279,
-      "clicks": 1,
-      "ctr": 0.0035842293906810036,
+      "keyword": "bedroom art prints",
+      "impressions": 281,
+      "clicks": 0,
+      "ctr": 0,
       "position": 9.4,
       "intent": "product"
     },
@@ -505,64 +473,96 @@
       "intent": "product"
     },
     {
-      "keyword": "how to decorate a studio apartment",
-      "impressions": 276,
+      "keyword": "interior design styles",
+      "impressions": 277,
       "clicks": 0,
       "ctr": 0,
-      "position": 5.2,
+      "position": 52.8,
       "intent": "blog"
     },
     {
-      "keyword": "nyc wall art",
+      "keyword": "chinoiserie wall art",
+      "impressions": 275,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 7.8,
+      "intent": "product"
+    },
+    {
+      "keyword": "black and white photography wall art",
       "impressions": 272,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 6.7,
+      "intent": "product"
+    },
+    {
+      "keyword": "nyc wall art",
+      "impressions": 271,
       "clicks": 0,
       "ctr": 0,
       "position": 7,
       "intent": "product"
     },
     {
+      "keyword": "christian wall art for living room",
+      "impressions": 266,
+      "clicks": 1,
+      "ctr": 0.0037593984962406013,
+      "position": 9.4,
+      "intent": "product"
+    },
+    {
       "keyword": "christian prints",
-      "impressions": 268,
+      "impressions": 259,
       "clicks": 0,
       "ctr": 0,
-      "position": 8.6,
+      "position": 8.7,
       "intent": "product"
     },
     {
       "keyword": "pictures for living room walls",
-      "impressions": 264,
+      "impressions": 259,
       "clicks": 0,
       "ctr": 0,
-      "position": 7.9,
+      "position": 7.8,
       "intent": "product"
     },
     {
       "keyword": "contemporary wall art",
-      "impressions": 248,
+      "impressions": 256,
       "clicks": 0,
       "ctr": 0,
-      "position": 25,
+      "position": 25.4,
+      "intent": "product"
+    },
+    {
+      "keyword": "how to decorate a studio apartment",
+      "impressions": 256,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 5.4,
+      "intent": "blog"
+    },
+    {
+      "keyword": "bathroom pictures for wall",
+      "impressions": 246,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 6.1,
       "intent": "product"
     },
     {
       "keyword": "modern christian wall art for living room",
-      "impressions": 246,
+      "impressions": 245,
       "clicks": 0,
       "ctr": 0,
-      "position": 5.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "bathroom wall art decor",
-      "impressions": 244,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 6.3,
+      "position": 5.9,
       "intent": "product"
     },
     {
       "keyword": "grey and beige living room",
-      "impressions": 243,
+      "impressions": 242,
       "clicks": 0,
       "ctr": 0,
       "position": 11.2,
@@ -570,18 +570,18 @@
     },
     {
       "keyword": "hallway prints",
-      "impressions": 243,
+      "impressions": 241,
       "clicks": 0,
       "ctr": 0,
-      "position": 8.7,
+      "position": 8.8,
       "intent": "product"
     },
     {
-      "keyword": "bathroom pictures for wall",
-      "impressions": 238,
+      "keyword": "bathroom wall art decor",
+      "impressions": 235,
       "clicks": 0,
       "ctr": 0,
-      "position": 6,
+      "position": 6.3,
       "intent": "product"
     },
     {
@@ -594,86 +594,94 @@
     },
     {
       "keyword": "scandi wall art",
-      "impressions": 229,
+      "impressions": 226,
       "clicks": 0,
       "ctr": 0,
-      "position": 8.6,
+      "position": 8.8,
+      "intent": "product"
+    },
+    {
+      "keyword": "office art prints",
+      "impressions": 224,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 14.1,
       "intent": "product"
     },
     {
       "keyword": "living room wall pictures",
-      "impressions": 228,
+      "impressions": 221,
       "clicks": 0,
       "ctr": 0,
       "position": 6.5,
       "intent": "product"
     },
     {
-      "keyword": "office art prints",
-      "impressions": 226,
+      "keyword": "living room wall art",
+      "impressions": 219,
       "clicks": 0,
       "ctr": 0,
-      "position": 13.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "gris y beige combinan",
-      "impressions": 224,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7.7,
-      "intent": "blog"
-    },
-    {
-      "keyword": "pictures for wall living room",
-      "impressions": 218,
-      "clicks": 1,
-      "ctr": 0.0045871559633027525,
-      "position": 5.6,
-      "intent": "product"
-    },
-    {
-      "keyword": "art wall",
-      "impressions": 218,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 16.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "nursery wall decor",
-      "impressions": 218,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 10.7,
+      "position": 28.3,
       "intent": "product"
     },
     {
       "keyword": "biophilic wall art",
-      "impressions": 217,
+      "impressions": 218,
       "clicks": 0,
       "ctr": 0,
       "position": 25.1,
       "intent": "product"
     },
     {
+      "keyword": "pictures for wall living room",
+      "impressions": 216,
+      "clicks": 1,
+      "ctr": 0.004629629629629629,
+      "position": 5.6,
+      "intent": "product"
+    },
+    {
+      "keyword": "art wall",
+      "impressions": 215,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 17,
+      "intent": "product"
+    },
+    {
+      "keyword": "how to decorate on a budget",
+      "impressions": 215,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 8.8,
+      "intent": "blog"
+    },
+    {
+      "keyword": "gris y beige combinan",
+      "impressions": 209,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 7.7,
+      "intent": "blog"
+    },
+    {
+      "keyword": "hallway wall art",
+      "impressions": 206,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 21.1,
+      "intent": "product"
+    },
+    {
       "keyword": "bedroom framed pictures",
-      "impressions": 203,
+      "impressions": 205,
       "clicks": 0,
       "ctr": 0,
       "position": 10.3,
       "intent": "product"
     },
     {
-      "keyword": "hallway wall art",
-      "impressions": 203,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 21.3,
-      "intent": "product"
-    },
-    {
-      "keyword": "living room picture",
+      "keyword": "art for office walls",
       "impressions": 200,
       "clicks": 0,
       "ctr": 0,
@@ -681,80 +689,48 @@
       "intent": "product"
     },
     {
-      "keyword": "living room wall art",
-      "impressions": 200,
+      "keyword": "living room picture",
+      "impressions": 197,
       "clicks": 0,
       "ctr": 0,
-      "position": 28.4,
+      "position": 7.5,
       "intent": "product"
     },
     {
       "keyword": "london wall art",
-      "impressions": 200,
+      "impressions": 195,
       "clicks": 0,
       "ctr": 0,
-      "position": 9.8,
+      "position": 9.9,
       "intent": "product"
     },
     {
       "keyword": "interior design art",
-      "impressions": 198,
+      "impressions": 194,
       "clicks": 0,
       "ctr": 0,
-      "position": 32.2,
+      "position": 32.3,
       "intent": "blog"
     },
     {
-      "keyword": "art for office walls",
-      "impressions": 197,
+      "keyword": "bohemian wall decor",
+      "impressions": 193,
       "clicks": 0,
       "ctr": 0,
-      "position": 6.9,
+      "position": 12,
       "intent": "product"
     },
     {
       "keyword": "japanese wall art",
-      "impressions": 195,
+      "impressions": 191,
       "clicks": 0,
       "ctr": 0,
       "position": 11.9,
       "intent": "product"
     },
     {
-      "keyword": "botanical art prints",
-      "impressions": 193,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 11.4,
-      "intent": "product"
-    },
-    {
-      "keyword": "creative wall painting ideas for office",
-      "impressions": 191,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 15,
-      "intent": "blog"
-    },
-    {
-      "keyword": "grey walls",
-      "impressions": 191,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 9.1,
-      "intent": "blog"
-    },
-    {
       "keyword": "copper wall art",
-      "impressions": 190,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 10.2,
-      "intent": "product"
-    },
-    {
-      "keyword": "living room artwork",
-      "impressions": 190,
+      "impressions": 187,
       "clicks": 0,
       "ctr": 0,
       "position": 10.3,
@@ -762,63 +738,63 @@
     },
     {
       "keyword": "picture for bathroom wall",
-      "impressions": 189,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7,
-      "intent": "product"
-    },
-    {
-      "keyword": "bohemian wall decor",
-      "impressions": 188,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 11.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "art for living room wall",
       "impressions": 187,
       "clicks": 0,
       "ctr": 0,
-      "position": 5.7,
+      "position": 7.1,
+      "intent": "product"
+    },
+    {
+      "keyword": "creative wall painting ideas for office",
+      "impressions": 186,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 15.2,
+      "intent": "blog"
+    },
+    {
+      "keyword": "wall art uk",
+      "impressions": 185,
+      "clicks": 2,
+      "ctr": 0.010810810810810811,
+      "position": 22.6,
       "intent": "product"
     },
     {
       "keyword": "framed artwork for living room",
-      "impressions": 184,
+      "impressions": 185,
       "clicks": 0,
       "ctr": 0,
-      "position": 6.9,
+      "position": 6.8,
       "intent": "product"
     },
     {
-      "keyword": "how to decorate on a budget",
-      "impressions": 181,
+      "keyword": "botanical art prints",
+      "impressions": 184,
       "clicks": 0,
       "ctr": 0,
-      "position": 8.8,
-      "intent": "blog"
+      "position": 11,
+      "intent": "product"
     },
     {
-      "keyword": "japandi interior design",
-      "impressions": 181,
+      "keyword": "nursery wall decor",
+      "impressions": 184,
       "clicks": 0,
       "ctr": 0,
-      "position": 50.4,
-      "intent": "blog"
+      "position": 10.3,
+      "intent": "product"
     },
     {
-      "keyword": "office wall decor ideas",
-      "impressions": 181,
+      "keyword": "grey walls",
+      "impressions": 179,
       "clicks": 0,
       "ctr": 0,
-      "position": 19,
+      "position": 9.4,
       "intent": "blog"
     },
     {
       "keyword": "nordic art",
-      "impressions": 180,
+      "impressions": 178,
       "clicks": 0,
       "ctr": 0,
       "position": 6.4,
@@ -826,114 +802,114 @@
     },
     {
       "keyword": "office pictures for wall",
-      "impressions": 179,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 5.1,
-      "intent": "product"
-    },
-    {
-      "keyword": "christian pictures for wall",
       "impressions": 178,
       "clicks": 0,
       "ctr": 0,
-      "position": 5.5,
-      "intent": "product"
-    },
-    {
-      "keyword": "segos",
-      "impressions": 178,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 8.9,
-      "intent": "blog"
-    },
-    {
-      "keyword": "wall art uk",
-      "impressions": 177,
-      "clicks": 2,
-      "ctr": 0.011299435028248588,
-      "position": 22.6,
-      "intent": "product"
-    },
-    {
-      "keyword": "bohemian wall art",
-      "impressions": 175,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 13.3,
-      "intent": "product"
-    },
-    {
-      "keyword": "bathroom art for walls",
-      "impressions": 174,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 13.6,
-      "intent": "product"
-    },
-    {
-      "keyword": "interior design style",
-      "impressions": 174,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 60.2,
-      "intent": "blog"
-    },
-    {
-      "keyword": "arabic wall art",
-      "impressions": 173,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 8.5,
+      "position": 5,
       "intent": "product"
     },
     {
       "keyword": "living room wall decor",
-      "impressions": 172,
+      "impressions": 177,
       "clicks": 0,
       "ctr": 0,
       "position": 22,
       "intent": "product"
     },
     {
-      "keyword": "art for offices",
-      "impressions": 168,
+      "keyword": "art for living room wall",
+      "impressions": 176,
       "clicks": 0,
       "ctr": 0,
-      "position": 26.2,
+      "position": 5.7,
+      "intent": "product"
+    },
+    {
+      "keyword": "bathroom art for walls",
+      "impressions": 176,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 13.5,
+      "intent": "product"
+    },
+    {
+      "keyword": "christian pictures for wall",
+      "impressions": 176,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 5.5,
+      "intent": "product"
+    },
+    {
+      "keyword": "office wall decor ideas",
+      "impressions": 176,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 19,
+      "intent": "blog"
+    },
+    {
+      "keyword": "interior design style",
+      "impressions": 173,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 60.3,
+      "intent": "blog"
+    },
+    {
+      "keyword": "japandi interior design",
+      "impressions": 173,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 50.3,
+      "intent": "blog"
+    },
+    {
+      "keyword": "art for offices",
+      "impressions": 171,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 25.3,
+      "intent": "product"
+    },
+    {
+      "keyword": "chic wall decor",
+      "impressions": 170,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 9.3,
+      "intent": "product"
+    },
+    {
+      "keyword": "living room artwork",
+      "impressions": 169,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 11.2,
+      "intent": "product"
+    },
+    {
+      "keyword": "bedroom wall art prints",
+      "impressions": 166,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 21.3,
       "intent": "product"
     },
     {
       "keyword": "christmas wall decor",
-      "impressions": 168,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 19.1,
-      "intent": "product"
-    },
-    {
-      "keyword": "dining room wall decorating ideas on a budget",
-      "impressions": 168,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 8,
-      "intent": "blog"
-    },
-    {
-      "keyword": "bathroom wall hangings",
       "impressions": 166,
       "clicks": 0,
       "ctr": 0,
-      "position": 5.9,
+      "position": 19.3,
       "intent": "product"
     },
     {
-      "keyword": "3 picture wall art",
+      "keyword": "arabic wall art",
       "impressions": 165,
       "clicks": 0,
       "ctr": 0,
-      "position": 6.5,
+      "position": 8.4,
       "intent": "product"
     },
     {
@@ -945,44 +921,28 @@
       "intent": "product"
     },
     {
-      "keyword": "bedroom wall art prints",
-      "impressions": 164,
+      "keyword": "segos",
+      "impressions": 165,
       "clicks": 0,
       "ctr": 0,
-      "position": 21.7,
-      "intent": "product"
-    },
-    {
-      "keyword": "chic wall decor",
-      "impressions": 162,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 9.3,
-      "intent": "product"
+      "position": 8.9,
+      "intent": "blog"
     },
     {
       "keyword": "pictures for bedroom above bed",
-      "impressions": 162,
+      "impressions": 163,
       "clicks": 0,
       "ctr": 0,
-      "position": 5.3,
+      "position": 5.2,
       "intent": "product"
     },
     {
-      "keyword": "cool posters for bedroom",
+      "keyword": "bathroom wall hangings",
       "impressions": 161,
       "clicks": 0,
       "ctr": 0,
-      "position": 8.2,
+      "position": 6,
       "intent": "product"
-    },
-    {
-      "keyword": "gallery wall layout ideas and tips",
-      "impressions": 161,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 3.9,
-      "intent": "blog"
     },
     {
       "keyword": "large art prints for living room",
@@ -997,216 +957,256 @@
       "impressions": 160,
       "clicks": 3,
       "ctr": 0.01875,
-      "position": 16.6,
+      "position": 16.9,
       "intent": "product"
+    },
+    {
+      "keyword": "bohemian wall art",
+      "impressions": 159,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 13.5,
+      "intent": "product"
+    },
+    {
+      "keyword": "gallery wall layout ideas and tips",
+      "impressions": 159,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 4,
+      "intent": "blog"
     },
     {
       "keyword": "professional office wall decor ideas",
-      "impressions": 159,
-      "clicks": 1,
-      "ctr": 0.006289308176100629,
-      "position": 7.6,
-      "intent": "blog"
-    },
-    {
-      "keyword": "office wall art ideas",
-      "impressions": 159,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 15.8,
-      "intent": "blog"
-    },
-    {
-      "keyword": "shabby chic wall art",
-      "impressions": 159,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 6.6,
-      "intent": "product"
-    },
-    {
-      "keyword": "nordilight",
       "impressions": 158,
       "clicks": 1,
       "ctr": 0.006329113924050633,
-      "position": 4.4,
-      "intent": "product"
+      "position": 7.5,
+      "intent": "blog"
     },
     {
       "keyword": "black and white wall art",
       "impressions": 158,
       "clicks": 0,
       "ctr": 0,
-      "position": 21.5,
+      "position": 21.9,
+      "intent": "product"
+    },
+    {
+      "keyword": "dining room wall decorating ideas on a budget",
+      "impressions": 158,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 8,
+      "intent": "blog"
+    },
+    {
+      "keyword": "personalised wall art",
+      "impressions": 157,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 19.4,
+      "intent": "product"
+    },
+    {
+      "keyword": "shabby chic wall art",
+      "impressions": 157,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 6.6,
+      "intent": "product"
+    },
+    {
+      "keyword": "cool posters for bedroom",
+      "impressions": 156,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 8,
       "intent": "product"
     },
     {
       "keyword": "curtains to go with grey walls",
-      "impressions": 158,
+      "impressions": 156,
       "clicks": 0,
       "ctr": 0,
       "position": 8.3,
       "intent": "blog"
     },
     {
-      "keyword": "personalised wall art",
-      "impressions": 158,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 20.1,
-      "intent": "product"
-    },
-    {
-      "keyword": "gold wall art",
-      "impressions": 157,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 23.5,
-      "intent": "product"
-    },
-    {
       "keyword": "asian decor",
-      "impressions": 155,
+      "impressions": 154,
       "clicks": 0,
       "ctr": 0,
       "position": 13.6,
       "intent": "product"
     },
     {
-      "keyword": "big posters for wall",
-      "impressions": 155,
+      "keyword": "artwork for offices",
+      "impressions": 153,
       "clicks": 0,
       "ctr": 0,
-      "position": 8.8,
-      "intent": "product"
-    },
-    {
-      "keyword": "boho wall art",
-      "impressions": 155,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 24.9,
-      "intent": "product"
-    },
-    {
-      "keyword": "set of 3 prints",
-      "impressions": 154,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7.6,
+      "position": 21,
       "intent": "product"
     },
     {
       "keyword": "home office prints",
-      "impressions": 151,
+      "impressions": 153,
       "clicks": 0,
       "ctr": 0,
-      "position": 13,
+      "position": 12.9,
       "intent": "product"
     },
     {
+      "keyword": "home decor write for us",
+      "impressions": 152,
+      "clicks": 3,
+      "ctr": 0.019736842105263157,
+      "position": 7.6,
+      "intent": "blog"
+    },
+    {
       "keyword": "large framed wall art for living room",
-      "impressions": 151,
+      "impressions": 152,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 8.9,
+      "intent": "product"
+    },
+    {
+      "keyword": "office wall art ideas",
+      "impressions": 152,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 14.8,
+      "intent": "blog"
+    },
+    {
+      "keyword": "nordilight",
+      "impressions": 150,
+      "clicks": 1,
+      "ctr": 0.006666666666666667,
+      "position": 4.5,
+      "intent": "product"
+    },
+    {
+      "keyword": "big posters for wall",
+      "impressions": 150,
       "clicks": 0,
       "ctr": 0,
       "position": 8.8,
       "intent": "product"
     },
     {
+      "keyword": "old money interior design",
+      "impressions": 149,
+      "clicks": 1,
+      "ctr": 0.006711409395973154,
+      "position": 8.8,
+      "intent": "blog"
+    },
+    {
       "keyword": "coastal wall art",
-      "impressions": 150,
+      "impressions": 149,
       "clicks": 0,
       "ctr": 0,
       "position": 9.6,
       "intent": "product"
     },
     {
-      "keyword": "small bathroom wall decor ideas",
-      "impressions": 149,
-      "clicks": 1,
-      "ctr": 0.006711409395973154,
-      "position": 10.3,
-      "intent": "blog"
-    },
-    {
       "keyword": "office artwork for walls",
       "impressions": 149,
       "clicks": 0,
       "ctr": 0,
-      "position": 6.3,
+      "position": 6.4,
       "intent": "product"
     },
     {
-      "keyword": "old money interior design",
+      "keyword": "gold wall art",
       "impressions": 148,
-      "clicks": 2,
-      "ctr": 0.013513513513513514,
-      "position": 9,
-      "intent": "blog"
+      "clicks": 0,
+      "ctr": 0,
+      "position": 25,
+      "intent": "product"
     },
     {
-      "keyword": "christian framed wall art",
+      "keyword": "gray and beige living room",
       "impressions": 147,
       "clicks": 1,
       "ctr": 0.006802721088435374,
-      "position": 7.5,
-      "intent": "product"
-    },
-    {
-      "keyword": "framed christian wall art",
-      "impressions": 147,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 7.1,
-      "intent": "product"
-    },
-    {
-      "keyword": "large christian wall art",
-      "impressions": 147,
-      "clicks": 0,
-      "ctr": 0,
-      "position": 8.4,
-      "intent": "product"
+      "position": 13,
+      "intent": "blog"
     },
     {
       "keyword": "botanical bedroom decor",
       "impressions": 146,
       "clicks": 0,
       "ctr": 0,
-      "position": 9.7,
+      "position": 9.9,
       "intent": "product"
     },
     {
-      "keyword": "large wall prints",
+      "keyword": "framed art",
       "impressions": 146,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 11.3,
+      "intent": "product"
+    },
+    {
+      "keyword": "7 types of interior design",
+      "impressions": 145,
+      "clicks": 1,
+      "ctr": 0.006896551724137931,
+      "position": 5.5,
+      "intent": "blog"
+    },
+    {
+      "keyword": "large wall prints",
+      "impressions": 145,
       "clicks": 0,
       "ctr": 0,
       "position": 10.7,
       "intent": "product"
     },
     {
-      "keyword": "black and white wall art for living room",
-      "impressions": 145,
+      "keyword": "3 picture wall art",
+      "impressions": 144,
       "clicks": 0,
       "ctr": 0,
-      "position": 10.1,
+      "position": 6.3,
       "intent": "product"
     },
     {
-      "keyword": "gray and beige living room",
+      "keyword": "set of 3 prints",
       "impressions": 144,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 7.8,
+      "intent": "product"
+    },
+    {
+      "keyword": "christian framed wall art",
+      "impressions": 143,
       "clicks": 1,
-      "ctr": 0.006944444444444444,
-      "position": 12.8,
-      "intent": "blog"
+      "ctr": 0.006993006993006993,
+      "position": 7.5,
+      "intent": "product"
     },
     {
       "keyword": "yes",
-      "impressions": 144,
+      "impressions": 142,
       "clicks": 1,
-      "ctr": 0.006944444444444444,
-      "position": 8.9,
+      "ctr": 0.007042253521126761,
+      "position": 9,
       "intent": "blog"
+    },
+    {
+      "keyword": "artworks for kid's room",
+      "impressions": 142,
+      "clicks": 0,
+      "ctr": 0,
+      "position": 26.1,
+      "intent": "product"
     }
   ]
 }
