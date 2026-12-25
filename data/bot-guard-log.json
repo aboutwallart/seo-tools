@@ -1,5 +1,21 @@
 [
   {
+    "at": "2026-12-25T09:00:18.978Z",
+    "label": "2026-12-25 day",
+    "segmentName": "Suspected bots 2026-12-25 day",
+    "segmentId": "SqvAr2",
+    "since": "2026-12-24T19:00:18.978Z",
+    "found": 1,
+    "isBurst": false,
+    "addedToWatch": 0,
+    "confirmedFromWatch": 7,
+    "released": 1,
+    "suppressed": 7,
+    "watchlist": 8,
+    "action": "suppressed",
+    "errors": []
+  },
+  {
     "at": "2026-12-24T21:00:35.664Z",
     "label": "2026-12-24 night",
     "segmentName": "Suspected bots 2026-12-24 night",
@@ -836,19 +852,6 @@
     "released": 0,
     "suppressed": 0,
     "watchlist": 12,
-    "action": "watch-only"
-  },
-  {
-    "at": "2026-11-25T09:00:18.260Z",
-    "label": "2026-11-25 day",
-    "since": "2026-11-24T19:00:18.260Z",
-    "found": 3,
-    "isBurst": false,
-    "addedToWatch": 3,
-    "confirmedFromWatch": 0,
-    "released": 0,
-    "suppressed": 0,
-    "watchlist": 10,
     "action": "watch-only"
   }
 ]
