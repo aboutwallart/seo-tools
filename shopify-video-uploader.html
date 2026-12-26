@@ -120,6 +120,23 @@
         span.cc-img.ph { display: block; }
         .cc-sku { font-size: 11px; font-weight: 700; margin-top: 4px; word-break: break-all; }
         .cc-title { font-size: 10px; color: #999; margin-top: 2px; line-height: 1.3; max-height: 26px; overflow: hidden; }
+
+        /* YouTube tab + 250 counter */
+        .hosted-counter { margin-bottom: 14px; padding: 12px 16px; border-radius: 12px; font-size: 15px; font-weight: 600;
+            background: #eef6ee; color: #2e7d32; border: 1px solid #c8e6c9; display: flex; align-items: center; gap: 10px; }
+        .hosted-counter.full { background: #fdecea; color: #c62828; border-color: #f5c6cb; }
+        .hosted-counter .bar { flex: 1; height: 8px; background: #e0e0e0; border-radius: 6px; overflow: hidden; max-width: 320px; }
+        .hosted-counter .bar > span { display: block; height: 100%; background: #2e7d32; }
+        .hosted-counter.full .bar > span { background: #c62828; }
+        .yt-howto { background: #eceff1; color: #455a64; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; font-size: 13px; line-height: 1.5; }
+        .yt-howto b { color: #263238; }
+        .yt-howto span { display: block; margin-top: 4px; }
+        .yt-banner { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
+        .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+        .pill.youtube { background: #ffebee; color: #c62828; }
+        .pill.live { background: #e8f5e9; color: #2e7d32; }
+        .pill.wait { background: #fff8e1; color: #f57f17; }
+        .ytags { font-size: 11px; color: #789; line-height: 1.4; }
     </style>
 </head>
 <body>
@@ -128,15 +145,17 @@
         <div class="header">
             <h1>🎬 Video Uploader</h1>
             <p>Push square videos from your Drive folder to the right product — placed as image&nbsp;2.</p>
-            <div class="subtitle">v1.9 · Shopify + Send to Etsy · reads folder "SHOPIFY SQ VIDEOS" · matches by SKU for print files · "sent" = pushed by this tool only</div>
+            <div class="subtitle">v2.0 · Shopify + Send to Etsy + YouTube · reads folder "SHOPIFY SQ VIDEOS" · matches by SKU for print files · "sent" = pushed by this tool only</div>
         </div>
 
         <div class="toolbar" style="justify-content:center; gap:8px">
             <button class="btn btn-primary" id="tabShopifyBtn" onclick="switchVTab('shopify')">Shopify</button>
             <button class="btn btn-light" id="tabEtsyBtn" onclick="switchVTab('etsy')">Send to Etsy</button>
+            <button class="btn btn-light" id="tabYoutubeBtn" onclick="switchVTab('youtube')">YouTube</button>
         </div>
 
         <div id="shopifyTab">
+        <div id="hostedCounter" class="hosted-counter"></div>
         <div class="toolbar">
             <button class="btn btn-primary" id="loadBtn" onclick="loadVideos()">↻ Load videos</button>
             <input type="search" id="search" placeholder="Search SKU, product title or filename…" oninput="render()">
@@ -167,6 +186,29 @@
             <div id="etsyReadySection"></div>
             <div id="etsyNotSection"></div>
         </div><!-- /etsyTab -->
+
+        <div id="youtubeTab" style="display:none">
+            <div id="ytBanner"></div>
+            <div class="yt-howto">
+                <b>For products with no video (Shopify's 250 slots are full).</b>
+                <span>Step 1 — pick the videos and press <b>Build Metricool file</b>, then import that file into Metricool to publish them to YouTube.
+                Step 2 — once they are live on YouTube, they are attached to each product automatically (once a day). You can also press <b>Attach live URLs now</b> to do it straight away.</span>
+            </div>
+            <div class="toolbar">
+                <button class="btn btn-primary" id="ytLoadBtn" onclick="loadYoutube()">↻ Load videos</button>
+                <input type="search" id="ytSearch" placeholder="Search SKU, product title or filename…" oninput="renderYoutube()">
+                <button class="btn btn-light" id="ytSelectAllBtn" onclick="ytToggleSelectAll()">Select all to publish</button>
+                <button class="btn btn-green" id="ytBuildBtn" onclick="ytBuildFile()" disabled>Build Metricool file (0)</button>
+                <button class="btn btn-light" id="ytAttachBtn" onclick="ytAttachNow()" title="Attach every YouTube video that is live but not yet on its product">Attach live URLs now</button>
+                <div class="stats" id="ytStats"></div>
+            </div>
+            <div class="status" id="ytStatus">Click <b>Load videos</b> to begin.</div>
+            <div id="ytPublishSection"></div>
+            <div id="ytAttachSection"></div>
+            <div id="ytPublishingSection"></div>
+            <div id="ytUnmatchedSection"></div>
+            <div id="ytDoneSection"></div>
+        </div><!-- /youtubeTab -->
     </div>
 
 <script>
@@ -431,10 +473,13 @@ let etsyLog = {};               // listing_id -> video_id pushed by this tool
 const etsySelected = new Set();
 
 function switchVTab(which){
-    document.getElementById('shopifyTab').style.display = which === 'etsy' ? 'none' : '';
-    document.getElementById('etsyTab').style.display = which === 'etsy' ? '' : 'none';
-    document.getElementById('tabShopifyBtn').className = 'btn ' + (which === 'etsy' ? 'btn-light' : 'btn-primary');
-    document.getElementById('tabEtsyBtn').className = 'btn ' + (which === 'etsy' ? 'btn-primary' : 'btn-light');
+    document.getElementById('shopifyTab').style.display = which === 'shopify' ? '' : 'none';
+    document.getElementById('etsyTab').style.display    = which === 'etsy'    ? '' : 'none';
+    document.getElementById('youtubeTab').style.display = which === 'youtube' ? '' : 'none';
+    document.getElementById('tabShopifyBtn').className = 'btn ' + (which === 'shopify' ? 'btn-primary' : 'btn-light');
+    document.getElementById('tabEtsyBtn').className    = 'btn ' + (which === 'etsy'    ? 'btn-primary' : 'btn-light');
+    document.getElementById('tabYoutubeBtn').className = 'btn ' + (which === 'youtube' ? 'btn-primary' : 'btn-light');
+    if (which === 'shopify') loadHostedCounter();
 }
 
 function etsySetStatus(m){ document.getElementById('etsyStatus').innerHTML = m; }
@@ -642,6 +687,171 @@ async function etsySendSelected(){
     etsySetStatus('Finished sending ' + done + ' video' + (done === 1 ? '' : 's') + ' to Etsy.');
     renderEtsy();
 }
+
+/* ===================== YOUTUBE TAB ===================== */
+let ytVideos = [];
+const ytSelected = new Set();
+const YT_REQUIRED_BACKEND = '2.0';
+
+function ytSetStatus(m){ document.getElementById('ytStatus').innerHTML = m; }
+function ytFind(id){ return ytVideos.find(v => v.fileId === id); }
+
+// true if version a >= version b (e.g. "2.0" >= "2.0")
+function verGte(a, b){
+    const pa = String(a||'0').split('.').map(n => parseInt(n,10)||0);
+    const pb = String(b||'0').split('.').map(n => parseInt(n,10)||0);
+    for (let i=0;i<Math.max(pa.length,pb.length);i++){ const x=pa[i]||0, y=pb[i]||0; if (x>y) return true; if (x<y) return false; }
+    return true;
+}
+
+// 250 hosted-video counter on the Shopify tab
+async function loadHostedCounter(){
+    const el = document.getElementById('hostedCounter');
+    if (!el) return;
+    el.className = 'hosted-counter';
+    el.innerHTML = '<span class="spinner" style="border-top-color:#2e7d32"></span> Counting hosted videos…';
+    try {
+        const d = await (await fetch(API + '?action=count-hosted')).json();
+        if (!d.ok){ el.innerHTML = 'Hosted videos: could not count right now.'; return; }
+        const n = d.count, lim = d.limit || 250, pct = Math.min(100, Math.round(n/lim*100));
+        if (d.capped || n >= lim){
+            el.className = 'hosted-counter full';
+            el.innerHTML = '<span>' + lim + ' / ' + lim + ' — limit reached</span>' +
+                '<span class="bar"><span style="width:100%"></span></span>' +
+                '<span>Use the YouTube tab for new videos.</span>';
+        } else {
+            el.innerHTML = '<span>' + n + ' / ' + lim + ' hosted videos</span>' +
+                '<span class="bar"><span style="width:' + pct + '%"></span></span>';
+        }
+    } catch(e){ el.innerHTML = 'Hosted videos: could not count right now.'; }
+}
+
+function ytBanner(msg){ document.getElementById('ytBanner').innerHTML = msg ? '<div class="yt-banner">' + msg + '</div>' : ''; }
+
+async function loadYoutube(){
+    const btn = document.getElementById('ytLoadBtn'); btn.disabled = true;
+    ytBanner('');
+    ytSetStatus('<span class="spinner" style="border-top-color:#333"></span> Reading Drive, Shopify and the YouTube playlist…');
+    try {
+        // backend version check (RULE #4.8)
+        try {
+            const vd = await (await fetch(API + '?action=version')).json();
+            if (!vd.ok || !verGte(vd.version, YT_REQUIRED_BACKEND))
+                ytBanner('⚠ Upload <b>api/shopify-video.js</b> v' + YT_REQUIRED_BACKEND + ' — this page needs it to work.');
+        } catch(e){ ytBanner('⚠ Upload <b>api/shopify-video.js</b> v' + YT_REQUIRED_BACKEND + ' — this page needs it to work.'); }
+
+        const d = await (await fetch(API + '?action=youtube-list')).json();
+        if (!d.ok){ ytSetStatus('⚠️ ' + esc(d.error || 'Could not load')); btn.disabled = false; return; }
+        ytVideos = d.videos || [];
+        ytSelected.clear();
+        let note = 'Loaded <b>' + ytVideos.length + '</b> video' + (ytVideos.length===1?'':'s') + '.';
+        if (d.ytWarn) note += ' <span class="warn">Couldn\'t read YouTube: ' + esc(d.ytWarn) + '</span>';
+        ytSetStatus(note);
+        renderYoutube();
+    } catch(e){ ytSetStatus('⚠️ ' + esc(e.message)); }
+    btn.disabled = false;
+}
+
+function ytMatchesSearch(v, q){
+    if (!q) return true; q = q.toLowerCase();
+    return (v.sku||'').toLowerCase().includes(q) || (v.fileName||'').toLowerCase().includes(q)
+        || (v.product && (v.product.title||'').toLowerCase().includes(q));
+}
+
+function ytCard(v){
+    const canSelect = v.status === 'publish';
+    const checkbox = canSelect
+        ? '<div class="checkwrap"><input type="checkbox" ' + (ytSelected.has(v.fileId)?'checked':'') +
+          ' onchange="ytToggleSelect(\'' + v.fileId + '\', this.checked)"></div>' : '';
+    const info = v.matched
+        ? skuBadge(v.sku) + '<div class="ptitle"><a href="' + esc(v.product.url) + '" target="_blank" rel="noopener">' + esc(v.product.title) + '</a></div>'
+        : skuBadge(v.sku) + '<div class="warn">⚠ No product found for this SKU</div>';
+    let tag = '';
+    if (v.status === 'attach') tag = '<div><span class="pill live">On YouTube — attaching</span></div>';
+    else if (v.status === 'publishing') tag = '<div><span class="pill wait">Publishing on YouTube…</span></div>';
+    else if (v.status === 'done') tag = '<div><span class="pill youtube">Product already has a video</span></div>';
+    else if (v.status === 'publish') tag = '<div><span class="pill youtube">Needs publishing</span></div>';
+    let actions = '';
+    if (v.status === 'attach' && v.youtubeUrl)
+        actions = '<div class="card-actions"><a class="btn btn-light" href="' + esc(v.youtubeUrl) + '" target="_blank" rel="noopener">Open on YouTube</a></div>';
+    return '<div class="card ' + (v.matched?'matched':'unmatched') + '">' +
+        '<div class="thumb"><img src="' + esc(v.thumbnail) + '" loading="lazy" alt="" onerror="this.style.display=\'none\'"><div class="play">▶</div>' + checkbox + '</div>' +
+        '<div class="card-body"><div class="filename">' + esc(v.fileName) + '</div>' + info + tag + actions + '</div></div>';
+}
+
+function renderYoutube(){
+    const q = document.getElementById('ytSearch').value.trim();
+    const shown = ytVideos.filter(v => ytMatchesSearch(v, q));
+    const groups = { publish:[], attach:[], publishing:[], unmatched:[], done:[] };
+    shown.forEach(v => { (groups[v.status] || groups.unmatched).push(v); });
+    const sec = (id, title, arr) => { document.getElementById(id).innerHTML =
+        arr.length ? '<div class="section-title">' + title + ' (' + arr.length + ')</div><div class="grid">' + arr.map(ytCard).join('') + '</div>' : ''; };
+    sec('ytPublishSection', 'Needs publishing — build the Metricool file', groups.publish);
+    sec('ytAttachSection', 'On YouTube — attaching to products', groups.attach);
+    sec('ytPublishingSection', 'Publishing on YouTube', groups.publishing);
+    sec('ytUnmatchedSection', '⚠ No product found', groups.unmatched);
+    sec('ytDoneSection', 'Already have a video', groups.done);
+    if (!ytVideos.length) document.getElementById('ytPublishSection').innerHTML = '<div class="empty">No videos loaded yet.</div>';
+    ytUpdateStats();
+}
+
+function ytUpdateStats(){
+    const c = s => ytVideos.filter(v => v.status === s).length;
+    document.getElementById('ytStats').innerHTML =
+        '<span class="chip unmatched">' + c('publish') + ' to publish</span>' +
+        '<span class="chip matched">' + c('attach') + ' attaching</span>' +
+        '<span class="chip sent">' + c('done') + ' done</span>';
+    const b = document.getElementById('ytBuildBtn');
+    b.textContent = 'Build Metricool file (' + ytSelected.size + ')';
+    b.disabled = ytSelected.size === 0;
+}
+
+function ytToggleSelect(id, on){ if (on) ytSelected.add(id); else ytSelected.delete(id); ytUpdateStats(); }
+function ytToggleSelectAll(){
+    const q = document.getElementById('ytSearch').value.trim();
+    const pub = ytVideos.filter(v => v.status === 'publish' && ytMatchesSearch(v, q));
+    const all = pub.length && pub.every(v => ytSelected.has(v.fileId));
+    pub.forEach(v => { if (all) ytSelected.delete(v.fileId); else ytSelected.add(v.fileId); });
+    renderYoutube();
+}
+
+async function ytBuildFile(){
+    const ids = Array.from(ytSelected); if (!ids.length) return;
+    const items = ids.map(id => { const v = ytFind(id); return v ? { fileId:v.fileId, fileName:v.fileName, productId:v.product && v.product.id, sku:v.sku } : null; }).filter(Boolean);
+    const b = document.getElementById('ytBuildBtn'); b.disabled = true; b.textContent = 'Building…';
+    ytSetStatus('<span class="spinner" style="border-top-color:#2e7d32"></span> Building the Metricool file for ' + items.length + ' video' + (items.length===1?'':'s') + '…');
+    try {
+        const d = await (await fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'youtube-build-metricool', items:items }) })).json();
+        if (!d.ok){ ytSetStatus('⚠️ ' + esc(d.error || 'Could not build the file')); b.disabled = false; return; }
+        const blob = new Blob([d.csv], { type:'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob), a = document.createElement('a'), today = new Date().toISOString().slice(0,10);
+        a.href = url; a.download = 'metricool-youtube-videos-' + today + '.csv';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        let msg = 'Built <b>' + d.count + '</b> video' + (d.count===1?'':'s') + ' into the Metricool file — scheduled ' + d.perDay + '/day from ' + d.startDate + '. Import it into Metricool.';
+        if (d.skipped && d.skipped.length) msg += ' <span class="warn">' + d.skipped.length + ' skipped.</span>';
+        ytSetStatus(msg);
+        ytSelected.clear();
+        loadYoutube();   // reload so the built ones move to "Publishing"
+    } catch(e){ ytSetStatus('⚠️ ' + esc(e.message)); b.disabled = false; }
+}
+
+async function ytAttachNow(){
+    const b = document.getElementById('ytAttachBtn'); const orig = b.textContent; b.disabled = true; b.textContent = 'Attaching…';
+    ytSetStatus('<span class="spinner" style="border-top-color:#333"></span> Attaching every live YouTube video to its product…');
+    try {
+        const d = await (await fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'youtube-attach' }) })).json();
+        if (!d.ok){ ytSetStatus('⚠️ ' + esc(d.error || 'Could not attach')); }
+        else {
+            const c = d.counts || {};
+            ytSetStatus('Attached <b>' + (c.attached||0) + '</b> · skipped ' + (c.skipped||0) + ' · failed ' + (c.failed||0) + ' (of ' + (d.playlistTotal||0) + ' on the playlist).');
+            loadYoutube();
+        }
+    } catch(e){ ytSetStatus('⚠️ ' + esc(e.message)); }
+    b.disabled = false; b.textContent = orig;
+}
+
+// show the 250 counter as soon as the page opens (Shopify is the default tab)
+loadHostedCounter();
 </script>
 </body>
 </html>

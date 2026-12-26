@@ -18,7 +18,8 @@
     "api/countdown.js": { "maxDuration": 30, "includeFiles": "assets/fonts/**" },
     "api/promo-image.js": { "maxDuration": 30, "includeFiles": "assets/fonts/**" },
     "api/printer.js": { "maxDuration": 60 },
-    "api/blog-index-sync.js": { "maxDuration": 60 }
+    "api/blog-index-sync.js": { "maxDuration": 60 },
+    "api/youtube-product-video-guard.js": { "maxDuration": 300 }
   },
   "crons": [
     { "path": "/api/dc-stock-sync", "schedule": "0 6 * * *" },
@@ -29,7 +30,8 @@
     { "path": "/api/email-snapshot-cleanup", "schedule": "0 5 1 * *" },
     { "path": "/api/collective-price-guard", "schedule": "0 10 * * 1" },
     { "path": "/api/printer?action=monthly-run", "schedule": "0 6 1 * *" },
-    { "path": "/api/blog-index-sync", "schedule": "0 5 * * *" }
+    { "path": "/api/blog-index-sync", "schedule": "0 5 * * *" },
+    { "path": "/api/youtube-product-video-guard", "schedule": "0 11 * * *" }
   ],
   "redirects": [
     {
