@@ -1,4 +1,12 @@
-// shopify-video.js — v2.0 (26 Dec 2026)
+// shopify-video.js — v2.1 (26 Dec 2026)
+// v2.1: two fixes after the first live test:
+//   (1) Metricool CSV import rejected the YouTube category display name ("Howto & Style") even
+//       though its UI dropdown accepts it (Type=VIDEO / Privacy=PUBLIC are codes and import fine).
+//       The exact CSV category token is undocumented, so the category column is now left BLANK —
+//       the video still publishes and YouTube auto-categorises it. No guessed token.
+//   (2) Removed the "queued/publishing" marking. Building the Metricool file no longer flags the
+//       video, so it stays selectable until it is REALLY live on YouTube — a failed/aborted
+//       Metricool import no longer hides a video from the publish list.
 // v2.0: YouTube overflow for products WITHOUT a video (Shopify's 250 hosted-video cap is full).
 //       The 250 native videos are NOT touched. New actions:
 //         ?action=version                          -> backend version (the page checks this)
@@ -55,9 +63,8 @@ const OVERRIDES_FILE = 'data/sq-video-overrides.json'; // saved manual SKU fixes
 const API_VERSION = '2025-01';
 
 // ---- YouTube overflow (v2.0) ----
-const BACKEND_VERSION = '2.0';                          // the page checks this and warns if the backend is older
+const BACKEND_VERSION = '2.1';                          // the page checks this and warns if the backend is older
 const YT_LOG_FILE = 'data/yt-video-log.json';           // products this tool attached a YouTube video to
-const YT_QUEUE_FILE = 'data/yt-metricool-queue.json';   // SKUs put into a Metricool file (publishing in progress)
 const YT_PLAYLIST_NAME = 'Wall Art Ideas for Every Room';
 const YT_CHANNEL_HANDLE = 'aboutwallart7105';
 const HOSTED_VIDEO_LIMIT = 250;                         // Shopify plan cap on hosted (native) videos
@@ -708,8 +715,6 @@ module.exports = async function handler(req, res) {
       try { const yr = await ytPlaylistSkuMap(); ytMap = yr.map; ytTotal = yr.total; }
       catch (e) { ytWarn = e.message; }
 
-      const queue = (await ghJsonGet(YT_QUEUE_FILE)).data; const queued = {};
-      queue.forEach(q => { if (q && q.sku) queued[String(q.sku).toUpperCase()] = q.queuedAt || true; });
       const ytlog = (await ghJsonGet(YT_LOG_FILE)).data; const attachedMap = {};
       ytlog.forEach(e => { if (e && e.sku) attachedMap[String(e.sku).toUpperCase()] = e; });
       const { byId: overridesById } = await overridesGet();
@@ -725,19 +730,17 @@ module.exports = async function handler(req, res) {
         } catch (e) { matchError = e.message; }
         const productHasVideo = match ? match.hasAnyVideo : false;
         const onYouTube = !!ytMap[sku];
-        const queuedAt = queued[sku] || null;
         let status;
         if (!match) status = 'unmatched';
         else if (productHasVideo) status = 'done';        // already has a video (native or YouTube) — skip
         else if (onYouTube) status = 'attach';            // live on YouTube, not on the product yet
-        else if (queuedAt) status = 'publishing';         // sent to Metricool, not live on YouTube yet
-        else status = 'publish';                          // needs sending to Metricool
+        else status = 'publish';                          // needs sending to Metricool (stays selectable until live on YouTube)
         videos.push({
           fileId: f.id, fileName: f.name, sku,
           thumbnail: `https://drive.google.com/thumbnail?id=${f.id}&sz=w400`,
           matched: !!match,
           product: match ? { id: match.productId, title: match.title, handle: match.handle, url: match.url } : null,
-          productHasVideo, onYouTube, queuedAt, youtubeUrl: ytMap[sku] || null,
+          productHasVideo, onYouTube, youtubeUrl: ytMap[sku] || null,
           status, matchError
         });
       }
@@ -745,8 +748,9 @@ module.exports = async function handler(req, res) {
     }
 
     // -------------------------------------------------- YOUTUBE BUILD METRICOOL FILE
-    // Builds the Metricool import CSV for the selected videos and records them as "queued"
-    // (so the list shows them as publishing and the tool never re-sends them).
+    // Builds the Metricool import CSV for the selected videos. It does NOT mark them as
+    // anything — a video stays selectable until it is really live on YouTube, so a failed
+    // Metricool import never hides a video from the publish list.
     if (action === 'youtube-build-metricool') {
       const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
       if (!items.length) return res.status(400).json({ ok: false, error: 'No videos selected' });
@@ -769,7 +773,7 @@ module.exports = async function handler(req, res) {
       function trimTo(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) : s; }
 
       const rows = [H.join(',')];
-      const built = [], skipped = [], queuedSkus = [];
+      const built = [], skipped = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i] || {};
         const sku = String(it.sku || skuFromName(it.fileName) || '').toUpperCase();
@@ -788,24 +792,12 @@ module.exports = async function handler(req, res) {
           'Picture Url 1': driveUrl, 'Alt text picture 1': prod.title, 'Video Thumbnail Url': '',
           'Youtube Video Title': trimTo(prod.title, 100),
           'Youtube Video Type': 'VIDEO', 'Youtube Video Privacy': 'PUBLIC',
-          'Youtube video for kids': false, 'Youtube Video Category': 'Howto & Style',
+          'Youtube video for kids': false, 'Youtube Video Category': '',   // left blank — Metricool's CSV import rejects the display name; YouTube auto-categorises
           'Youtube Video Tags': tags.join(','), 'Youtube playlist': YT_PLAYLIST_NAME,
           Text: desc
         };
         rows.push(rowLine(row));
         built.push({ sku, date, time, title: prod.title, tags });
-        queuedSkus.push(sku);
-      }
-
-      // record the built SKUs as queued (publishing in progress), verified by reading back
-      if (queuedSkus.length) {
-        try {
-          const now = new Date().toISOString();
-          await ghJsonSave(YT_QUEUE_FILE,
-            arr => arr.filter(q => queuedSkus.indexOf(String(q.sku).toUpperCase()) === -1)
-                       .concat(queuedSkus.map(s => ({ sku: s, queuedAt: now }))),
-            `YT queued ${queuedSkus.length} for Metricool`);
-        } catch (e) { /* CSV is still returned; the queue mark is best-effort */ }
       }
 
       return res.status(200).json({ ok: true, count: built.length, built, skipped, csv: rows.join('\n'), startDate: start, perDay });
@@ -832,7 +824,6 @@ module.exports = async function handler(req, res) {
             arr => arr.filter(e => String(e.sku).toUpperCase() !== sku)
                        .concat([{ sku, productId: match.productId, mediaId, youtubeUrl: map[sku], attachedAt: new Date().toISOString() }]),
             `YT attach: ${sku}`);
-          try { await ghJsonSave(YT_QUEUE_FILE, arr => arr.filter(q => String(q.sku).toUpperCase() !== sku), `YT queue clear: ${sku}`); } catch (e) {}
           attached.push({ sku, productId: match.productId });
         } catch (e) { failed.push({ sku, error: e.message }); }
       }
