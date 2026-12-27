@@ -1,4 +1,4 @@
-// printer.js — v2.45 (27 Dec 2026)
+// printer.js — v2.46 (27 Dec 2026)
 // v2.44: AUTO payout fee. Collective / PayPal-less orders carry no fee on the order (fees:[]); we now read the real
 //        processing fee from Shopify Payments (balance transactions / payout) and fill it per order — open month and
 //        closed month. No more hand-typing the fee (e.g. #1713 loads £7.38 by itself). Needs the two payments scopes.
@@ -96,7 +96,10 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.45: Marketplace orders (Rackhams etc.) paid outside Shopify — Money in = order total, 15% commission into the FEE
 //        column (tag-driven map), NO order hidden ever, and a return shows as a loss row (frame recovered, print/canvas/
 //        shipping lost) with the refunded amount. Supplies invoice reader now also offers A4/A3 SHEET papers (per sheet).
-const VERSION = '2.45';
+// v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
+//        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
+//        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
+const VERSION = '2.46';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -907,7 +910,8 @@ async function pullShopifyRevenue(monthKey, notes) {
       // Money in = the order total; the marketplace's commission goes in the FEE column. A normal order keeps netPayment.
       const total = Number(sm.amount) || 0;
       const moneyBase = (netPay > 0) ? netPay : total;
-      const mpPct = (() => { for (const t of otags) { const k = String(t).toLowerCase().trim(); if (MARKETPLACE_FEE[k] != null) return MARKETPLACE_FEE[k]; } return 0; })();
+      let mpName = '';
+      const mpPct = (() => { for (const t of otags) { const k = String(t).toLowerCase().trim(); if (MARKETPLACE_FEE[k] != null) { mpName = k.charAt(0).toUpperCase() + k.slice(1); return MARKETPLACE_FEE[k]; } } return 0; })();
       let feeVal = feeInfo.fee, feeIsAuto = hasFees;
       if (mpPct > 0) { feeVal = r2(moneyBase * mpPct); feeIsAuto = true; }
       const refundedAmount = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) || 0;
@@ -919,7 +923,7 @@ async function pullShopifyRevenue(monthKey, notes) {
         // Money kept = received − duties − refunded. For a normal order it's total minus duties; full refund -> 0.
         netPayment: r2(moneyBase - duties),
         refunded, refundedAmount: r2(refundedAmount),
-        fee: feeVal, feeAuto: feeIsAuto, feeForeign: feeInfo.foreign,
+        fee: feeVal, feeAuto: feeIsAuto, feeForeign: feeInfo.foreign, marketplace: mpName,
         gateway, paypal,
         retailer, supplier, resellerCost, resellerShip,
         carrier: tr.carrier, tracking: tr.tracking, lines
@@ -1123,7 +1127,7 @@ async function computeRevenueMonth(month, frozenCosts) {
       // Reseller Collective orders cost us unitCost + shipping (what the supplier charges), not our print cost.
       cost: baseCost, frame, frameRecovered,
       resellerShip: (o.resellerShip != null ? r2(o.resellerShip) : null),
-      retailer: o.retailer || '', supplier: o.supplier || '',
+      retailer: o.retailer || '', supplier: o.supplier || '', marketplace: o.marketplace || '',
       refunded: !!o.refunded, refundedAmount: r2(o.refundedAmount || 0), collective: isCollective, manual: false
     };
   };
@@ -1141,7 +1145,7 @@ async function computeRevenueMonth(month, frozenCosts) {
     carrier: m.carrier || '', tracking: m.tracking || '',
     invoiced: r2(Number(m.invoiced) || 0), fee: r2(Number(m.fee) || 0), feeAuto: false,
     gateway: '', paypal: false,
-    cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, collective: false, manual: true,
+    cost: r2(Number(m.cost) || 0), refunded: !!m.refunded, refundChecked: !!m.refundChecked, collective: false, manual: true,
     shipping: r2(Number(m.shipping) || 0), collection: r2(Number(m.collection) || 0), customs: r2(Number(m.customs) || 0),
     refundManual: r2(Number(m.refundManual) || 0),
     dispatch: m.dispatch || '', retailer: '', supplier: '', unitsManual: false
@@ -1162,8 +1166,13 @@ async function computeRevenueMonth(month, frozenCosts) {
       if (!r.feeAuto && mf.feeManual != null && mf.feeManual !== '') r.fee = r2(Number(mf.feeManual) || 0);
       // Units typed by hand (only offered when a Shopify product had no Set tag) win over the computed value.
       if (mf.units != null && String(mf.units) !== '') r.units = Number(mf.units) || 0;
+      // Refund rows: a refund can have many causes, so PAID / Fee / Cost are all hand-editable — a typed value wins.
+      if (mf.invoicedManual != null && String(mf.invoicedManual) !== '') r.invoiced = r2(Number(mf.invoicedManual) || 0);
+      if (mf.costManual != null && String(mf.costManual) !== '') { r.cost = r2(Number(mf.costManual) || 0); r.costManualSet = true; }
+      if (r.refunded && mf.feeManual != null && String(mf.feeManual) !== '') r.fee = r2(Number(mf.feeManual) || 0);
+      r.refundChecked = !!mf.refundChecked;   // per-refund "reviewed" tick (gates month close)
     }
-    // Closed month: freeze the cost (COGS) only — everything else stays live.
+    // Closed month: freeze the cost (COGS) only — everything else stays live. A hand-set refund cost still wins.
     if (frozenCosts && frozenCosts[r.id] != null) { r.cost = r2(Number(frozenCosts[r.id]) || 0); r.costFrozen = true; }
     // Supplier refund credited to us (Shopify Collective email) — adds back to this order's profit.
     const _rr = (r.platform === 'shopify') ? refMap[refNorm(r.orderNo)] : null;
@@ -1267,6 +1276,12 @@ async function frozenRevenueMonth(month, snap) {
     }
     // Fee can settle after the month closed (a Collective payout lands later) — fill it if the frozen row still has none.
     if (now && Number(now.fee) > 0 && !(Number(r.fee) > 0)) { r.fee = r2(now.fee); r.feeAuto = true; }
+    // Refund rows stay hand-editable on a closed month too — a typed PAID / Fee / Cost wins. Reviewed tick carries through.
+    const mf = r.manual ? {} : (fields[r.id] || {});
+    if (mf.invoicedManual != null && String(mf.invoicedManual) !== '') r.invoiced = r2(Number(mf.invoicedManual) || 0);
+    if (mf.costManual != null && String(mf.costManual) !== '') r.cost = r2(Number(mf.costManual) || 0);
+    if (r.refunded && mf.feeManual != null && String(mf.feeManual) !== '') r.fee = r2(Number(mf.feeManual) || 0);
+    r.refundChecked = r.manual ? !!r.refundChecked : !!mf.refundChecked;
     r.refundManual = r.manual ? r2(Number(r.refundManual) || 0) : r2(Number((fields[r.id] || {}).refundManual) || 0);
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.refundManual);
@@ -1392,7 +1407,7 @@ async function closeCheckForMonth(month) {
   for (const o of orders) { if (isP7500Order(o) && !densMap[o.id]) densityMissing.push({ id: o.id, orderNo: o.orderNo || o.name || o.id, platform: o.platform || '' }); }
   // reminder (non-blocking) from the live money-in rows
   const fc = frozenCostsForMonth(rev0 || {}, month);
-  let noPostage = [], noUnits = [], noFee = [], supplierRefunds = [], supplierRefundTotal = 0;
+  let noPostage = [], noUnits = [], noFee = [], supplierRefunds = [], supplierRefundTotal = 0, refundsUnchecked = [];
   try {
     const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
     noPostage = (rep.rows || []).filter(r => r.needsShip).map(r => r.orderNo);
@@ -1400,11 +1415,13 @@ async function closeCheckForMonth(month) {
     noFee = (rep.rows || []).filter(r => !r.manual && r.paypal && Number(r.invoiced) > 0 && !(Number(r.fee) > 0)).map(r => r.orderNo);
     supplierRefunds = (rep.rows || []).filter(r => Number(r.supplierRefund) > 0).map(r => ({ orderNo: r.orderNo, supplier: r.supplier || '', amount: r2(Number(r.supplierRefund) || 0) }));
     supplierRefundTotal = r2(supplierRefunds.reduce((a, x) => a + x.amount, 0));
+    // Hard gate: every refund must be reviewed (ticked) before the month can close.
+    refundsUnchecked = (rep.rows || []).filter(r => r.refunded && !r.refundChecked).map(r => r.orderNo);
   } catch (e) {}
   const vinted = (mo0 && mo0.vinted && mo0.vinted[month] != null) ? r2(Number(mo0.vinted[month])) : null;
   const refundsConfirmed = !!(refObj0 && refObj0.confirmed && refObj0.confirmed[month]);
   return {
-    month, densityMissing, noPostage, noUnits, noFee,
+    month, densityMissing, noPostage, noUnits, noFee, refundsUnchecked,
     supplierRefunds, supplierRefundTotal, refundsConfirmed,
     shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
     vinted, alreadyClosed: !!fc
@@ -1964,10 +1981,13 @@ module.exports = async (req, res) => {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req); const month = String(body.month || '').slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
-      // Density is the only thing that blocks: every P7500 order must have its density set first.
+      // Two hard blocks: every P7500 order needs its density, and every refund must be reviewed (ticked) first.
       const check = await closeCheckForMonth(month);
       if (check.densityMissing.length && !body.force) {
         return res.status(200).json({ ok: false, error: 'density_missing', version: VERSION, check });
+      }
+      if (check.refundsUnchecked && check.refundsUnchecked.length) {
+        return res.status(200).json({ ok: false, error: 'refunds_unchecked', version: VERSION, check });
       }
       // Money in: freeze the per-order cost (COGS) only — the rest stays live.
       // If the month is ALREADY closed (e.g. closing again just to update Vinted), KEEP the cost frozen at its
@@ -2498,11 +2518,13 @@ module.exports = async (req, res) => {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
       const id = String(body.id || ''); const field = String(body.field || '');
-      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual', 'units', 'refundManual'];
+      const allowed = ['shipping', 'collection', 'customs', 'dispatch', 'soldBy', 'feeManual', 'units', 'refundManual', 'invoicedManual', 'costManual', 'refundChecked'];
       if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
       if (allowed.indexOf(field) < 0) return res.status(400).json({ ok: false, error: 'bad_field' });
-      const numFields = ['shipping', 'collection', 'customs', 'feeManual', 'units', 'refundManual'];
-      const value = numFields.indexOf(field) >= 0 ? (body.value === '' || body.value == null ? '' : Number(body.value) || 0) : String(body.value || '');
+      const numFields = ['shipping', 'collection', 'customs', 'feeManual', 'units', 'refundManual', 'invoicedManual', 'costManual'];
+      const boolFields = ['refundChecked'];
+      const value = boolFields.indexOf(field) >= 0 ? !!body.value
+        : (numFields.indexOf(field) >= 0 ? (body.value === '' || body.value == null ? '' : Number(body.value) || 0) : String(body.value || ''));
       const next = await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
         cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
