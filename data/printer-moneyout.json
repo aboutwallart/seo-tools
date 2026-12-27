@@ -236,21 +236,24 @@
           "name": "Clipart etsy",
           "amount": 3,
           "pb": "business",
-          "type": "oneoff"
+          "type": "oneoff",
+          "highlight": true
         },
         {
           "id": "modwvq4e",
           "name": "Clipart etsy",
           "amount": 3,
           "pb": "business",
-          "type": "oneoff"
+          "type": "oneoff",
+          "highlight": true
         },
         {
           "id": "mouowjbj",
           "name": "Clipart etsy",
           "amount": 2,
           "pb": "business",
-          "type": "fixed"
+          "type": "oneoff",
+          "highlight": true
         }
       ]
     }
