@@ -217,7 +217,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.42</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.43</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -500,8 +500,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.41';
-const PAGE_VERSION = '2.42';
+const MIN_BACKEND = '2.45';
+const PAGE_VERSION = '2.43';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1075,7 +1075,7 @@ async function runRevenue(){
       const pills=[];
       if(o.retailer) pills.push(el('span',{className:'pill retailer',textContent:'Retailer-'+o.retailer}));
       if(o.supplier) pills.push(el('span',{className:'pill supplier',textContent:'Supplier-'+o.supplier}));
-      if(o.refunded) pills.push(el('span',{className:'refpill',style:'margin-left:0',textContent:'REFUND'}));
+      if(o.refunded) pills.push(el('span',{className:'refpill',style:'margin-left:0',textContent:'REFUND'+((Number(o.refundedAmount)>0)?(' '+fmt(o.refundedAmount)):'')}));
       if(o.refundChanged) pills.push(el('span',{className:'refchg',style:'margin-left:0',title:'A new refund updated this row',textContent:'refund updated'}));
       if(pills.length){ const pr=el('div',{style:'display:flex;flex-wrap:wrap;gap:4px'}); pills.forEach(p=>pr.append(p)); stack.append(pr); }
       td.append(stack); tr.append(td); }
