@@ -186,6 +186,10 @@
   .pill.frozen{background:#eef0f2;color:var(--muted)}
   .pill.retailer{background:#eef2ff;color:#4338ca}
   .pill.supplier{background:#fef9c3;color:#854d0e}
+  .pill.market{background:#ede9fe;color:#6d28d9}
+  .revchk{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#b45309;background:#fef3c7;border:1px solid #fcd34d;padding:1px 6px;border-radius:999px;cursor:pointer}
+  .revchk input{margin:0;cursor:pointer}
+  .revchk.ok{color:#047857;background:#d1fae5;border-color:#6ee7b7}
   .refchg{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#b45309;margin-left:6px}
   .banner.frozen{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
   .gate-ov{position:fixed;inset:0;z-index:100;background:rgba(17,24,39,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
@@ -217,7 +221,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.43</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.44</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -500,8 +504,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.45';
-const PAGE_VERSION = '2.43';
+const MIN_BACKEND = '2.46';
+const PAGE_VERSION = '2.44';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -958,7 +962,7 @@ async function runRevenue(){
 
   // ----- save helpers -----
   const saveField=(o,field,value)=>api('save-revenue-field',{body:{id:o.id,field,value}}).catch(()=>{});
-  const manualPayload=o=>({ id:o.id, orderNo:o.orderNo||'', platform:'manual', date:o.date||'', customer:o.customer||'', country:o.country||'', variant:o.variant||'', units:Number(o.units)||0, carrier:o.carrier||'', tracking:o.tracking||'', invoiced:Number(o.invoiced)||0, fee:Number(o.fee)||0, cost:Number(o.cost)||0, shipping:Number(o.shipping)||0, collection:Number(o.collection)||0, customs:Number(o.customs)||0, refundManual:Number(o.refundManual)||0, dispatch:o.dispatch||'', soldBy:o.soldBy||'', refunded:!!o.refunded });
+  const manualPayload=o=>({ id:o.id, orderNo:o.orderNo||'', platform:'manual', date:o.date||'', customer:o.customer||'', country:o.country||'', variant:o.variant||'', units:Number(o.units)||0, carrier:o.carrier||'', tracking:o.tracking||'', invoiced:Number(o.invoiced)||0, fee:Number(o.fee)||0, cost:Number(o.cost)||0, shipping:Number(o.shipping)||0, collection:Number(o.collection)||0, customs:Number(o.customs)||0, refundManual:Number(o.refundManual)||0, dispatch:o.dispatch||'', soldBy:o.soldBy||'', refunded:!!o.refunded, refundChecked:!!o.refundChecked });
   const mtimer={};
   const saveManual=o=>{ clearTimeout(mtimer[o.id]); mtimer[o.id]=setTimeout(()=>api('save-revenue-row',{body:{month:m,row:manualPayload(o)}}).catch(()=>{}),600); };
 
@@ -1030,7 +1034,7 @@ async function runRevenue(){
     mark();
     if(o[key+'Est']){ inp.classList.add('est'); inp.title='Estimate — replaced when the Royal Mail invoice arrives'; }
     inp.oninput=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; mark(); inp.classList.remove('est'); recompute(o); o._profit.textContent=fmt(o.profit); o._profit.classList.toggle('neg',(Number(o.profit)||0)<=0); o._feePct.textContent=pct(o.feePct); recalcTotals(); };
-    inp.onchange=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else saveField(o,(key==='fee'?'feeManual':key),o[key]); };
+    inp.onchange=()=>{ o[key]=inp.value===''?0:Number(inp.value)||0; if(o.manual) saveManual(o); else { const f=(key==='fee')?'feeManual':(key==='invoiced')?'invoicedManual':(key==='cost')?'costManual':key; saveField(o,f,o[key]); } };
     td.append(inp); return td;
   }
   // editable text/date cell (plain text when not editable)
@@ -1073,11 +1077,20 @@ async function runRevenue(){
       if(man&&ed){ const inp=el('input',{className:'rin txt',type:'text'}); inp.value=o.orderNo||''; inp.placeholder='#'; inp.onchange=()=>{o.orderNo=inp.value; saveManual(o);}; stack.append(inp); }
       else stack.append(el('span',{textContent:o.orderNo||'(no #)'}));
       const pills=[];
+      if(o.marketplace) pills.push(el('span',{className:'pill market',textContent:o.marketplace}));
       if(o.retailer) pills.push(el('span',{className:'pill retailer',textContent:'Retailer-'+o.retailer}));
       if(o.supplier) pills.push(el('span',{className:'pill supplier',textContent:'Supplier-'+o.supplier}));
       if(o.refunded) pills.push(el('span',{className:'refpill',style:'margin-left:0',textContent:'REFUND'+((Number(o.refundedAmount)>0)?(' '+fmt(o.refundedAmount)):'')}));
       if(o.refundChanged) pills.push(el('span',{className:'refchg',style:'margin-left:0',title:'A new refund updated this row',textContent:'refund updated'}));
       if(pills.length){ const pr=el('div',{style:'display:flex;flex-wrap:wrap;gap:4px'}); pills.forEach(p=>pr.append(p)); stack.append(pr); }
+      // Refund review tick — the month won't close until every refund here is reviewed.
+      if(o.refunded&&ed){
+        const lab=el('label',{className:'revchk',title:'Tick once you have checked this refund\u2019s numbers (PAID, Fee, Cost). The month can\u2019t close until every refund is ticked.'});
+        const cbx=el('input',{type:'checkbox'}); cbx.checked=!!o.refundChecked;
+        const paint=()=>lab.classList.toggle('ok',cbx.checked); paint();
+        cbx.onchange=()=>{ o.refundChecked=cbx.checked; paint(); if(o.manual) saveManual(o); else saveField(o,'refundChecked',o.refundChecked); };
+        lab.append(cbx); lab.append(el('span',{textContent:'Reviewed'})); stack.append(lab);
+      }
       td.append(stack); tr.append(td); }
     // Date — shown as DD-MM-YY on one line; manual rows keep the date picker
     if(man&&ed) tr.append(textCell(o,'date','dt',true));
@@ -1100,16 +1113,16 @@ async function runRevenue(){
     { let td; if(man&&ed) td=textCell(o,'tracking','txt',true); else td=el('td',{className:'small trk',textContent:o.tracking||''});
       if(o.trackingShared) td.append(el('span',{className:'shared',title:'Shared parcel — shipping & customs counted once and split by £ across these orders',textContent:'🔗'}));
       tr.append(td); }
-    // Invoiced
-    tr.append(numCell(o,'invoiced',man&&ed));
-    // Fees — editable for manual, non-auto fee, or PayPal. PayPal fees aren't pulled: blue cell + "paypal" = type by hand.
-    { const feTd=numCell(o,'fee',ed&&(man||!o.feeAuto||o.paypal));
+    // Invoiced — editable for manual rows, and for any refund (a refund's PAID can need a hand-set value).
+    tr.append(numCell(o,'invoiced',ed&&(man||o.refunded)));
+    // Fees — editable for manual, non-auto fee, PayPal, or any refund (set the fee a refund actually cost).
+    { const feTd=numCell(o,'fee',ed&&(man||!o.feeAuto||o.paypal||o.refunded));
       if(o.paypal&&!man){ feTd.classList.add('paypalfee'); feTd.append(el('div',{className:'ppflag',textContent:'paypal'})); }
       tr.append(feTd); }
     // Fee %
     o._feePct=el('td',{className:'num',textContent:pct(o.feePct)}); tr.append(o._feePct);
-    // Product cost
-    tr.append(numCell(o,'cost',man&&ed));
+    // Product cost — editable for manual rows, and for any refund (e.g. a return never printed/dispatched → cost 0).
+    tr.append(numCell(o,'cost',ed&&(man||o.refunded)));
     // Shipping / Collection / Customs
     tr.append(numCell(o,'shipping',ed));
     tr.append(numCell(o,'collection',ed));
@@ -1968,13 +1981,13 @@ function renderSupplierPlan(res){
     const perCell=el('td',{className:'num'});
     const cb=el('input',{type:'checkbox'}); cb.checked=!!knownSupplyId;
     const cbTd=el('td',{style:'text-align:center'}); cbTd.append(cb);
-    function recalc(){ const u=Math.max(0.000001,Number(units.value)||0); const share=shareOf(it.lineTotal); const per=((Number(it.lineTotal)||0)+share)/u; perCell.textContent='£'+per.toFixed(3); perCell.dataset.per=per; perCell.title=share>0?('incl. £'+share.toFixed(2)+' shipping share'):''; }
+    function recalc(){ const u=Math.max(0.000001,Number(units.value)||0); const share=shareOf(it.lineTotal); const lineTot=(Number(it.lineTotal)||0)+share; const per=lineTot/u; perCell.textContent='£'+per.toFixed(3); perCell.dataset.per=per; perCell.dataset.total=lineTot; perCell.title=share>0?('incl. £'+share.toFixed(2)+' shipping share'):''; }
     recalcs.push(recalc);
     units.oninput=recalc; sel.onchange=()=>{ if(sel.value&&!cb.checked) cb.checked=true; };
     recalc();
     tr.append(perCell); tr.append(cbTd);
     bd.append(tr);
-    rowsState.push({ itemKey:it.itemKey, qty:it.qty, cb, getSupplyId:()=>sel.value, getUnits:()=>Number(units.value)||0, getPer:()=>Number(perCell.dataset.per)||0 });
+    rowsState.push({ itemKey:it.itemKey, qty:it.qty, cb, getSupplyId:()=>sel.value, getUnits:()=>Number(units.value)||0, getPer:()=>Number(perCell.dataset.per)||0, getTotal:()=>Number(perCell.dataset.total)||0 });
   }
   (res.matched||[]).forEach(m=>lineRow(m, m.supplyId, m.totalUnits));
   (res.unmatched||[]).forEach(m=>lineRow(m, '', m.totalUnits));
@@ -1992,11 +2005,15 @@ function renderSupplierPlan(res){
   const btn=el('button',{className:'btn',style:'margin-top:12px',textContent:'Apply — update prices & remember'});
   btn.onclick=async()=>{
     const updates=[], maps=[];
-    rowsState.forEach(r=>{ if(!r.cb.checked) return; const sid=r.getSupplyId(); if(!sid) return; const units=r.getUnits()||0; updates.push({supplyId:sid,newPrice:r.getPer()}); const upq=(r.qty>0?units/r.qty:units); const nm=nameOf(sid); maps.push({itemKey:r.itemKey,supplyId:sid,unitsPerQty:upq,supplyName:nm}); });
+    rowsState.forEach(r=>{ if(!r.cb.checked) return; const sid=r.getSupplyId(); if(!sid) return; const units=r.getUnits()||0;
+      // A ROLL stores the TOTAL paid for the roll (£/metre is derived later as total ÷ roll metres); a SHEET / supply stores £/unit.
+      const paper=papers.find(p=>p.id===sid); const isRollTarget=!!(paper&&paper.unit==='roll');
+      updates.push({supplyId:sid,newPrice:(isRollTarget?r.getTotal():r.getPer())});
+      const upq=(r.qty>0?units/r.qty:units); const nm=nameOf(sid); maps.push({itemKey:r.itemKey,supplyId:sid,unitsPerQty:upq,supplyName:nm}); });
     if(!updates.length){ out.innerHTML=''; out.append(el('span',{className:'neg',textContent:'Pick a supply for at least one line first.'})); return; }
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let r; try{ r=await api('supplies-apply-invoice',{body:{supplierKey,updates,maps}}); }catch(e){ r=null; }
-    if(r&&r.ok){ out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — '+r.priced+' price'+(r.priced===1?'':'s')+' updated and remembered.'})); try{ await loadSupplies(); }catch(e){} }
+    if(r&&r.ok){ out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — '+r.priced+' price'+(r.priced===1?'':'s')+' updated and remembered.'})); try{ await loadSupplies(); await loadSettings(); }catch(e){} }
     else { out.innerHTML=''; out.append(el('span',{className:'neg',textContent:'Save failed.'})); btn.disabled=false; }
   };
   host.append(btn); host.append(out);
@@ -2029,6 +2046,10 @@ function renderGate(card, month, check, onDone, shut){
   } else {
     card.append(gateRow('gate-ok','✓','Ink density done','All P7500 orders (A2 / 20x30 / canvas) have their density.'));
   }
+  const ru=check.refundsUnchecked||[];
+  if(ru.length){
+    card.append(gateRow('gate-block','⛔',ru.length+' refund'+(ru.length===1?'':'s')+' not reviewed yet','Tick "Reviewed" on each refund once its numbers are right: '+ru.slice(0,8).join(', ')+(ru.length>8?'…':'')+'. The month can\u2019t close until they\u2019re all ticked.'));
+  }
   const np=check.noPostage||[], nu=check.noUnits||[], nf=check.noFee||[];
   if(np.length) card.append(gateRow('gate-warn','!',np.length+' order'+(np.length===1?'':'s')+' without postage yet','Fills in when Royal Mail data arrives: '+np.slice(0,6).join(', ')+(np.length>6?'…':'')));
   if(nu.length) card.append(gateRow('gate-warn','!',nu.length+' order'+(nu.length===1?'':'s')+' without units','Add the number of items: '+nu.slice(0,6).join(', ')+(nu.length>6?'…':'')));
@@ -2051,19 +2072,19 @@ function renderGate(card, month, check, onDone, shut){
   const foot=el('div',{className:'gate-foot'});
   const cancel=el('button',{className:'tiny',textContent:'Cancel',onclick:shut});
   const go=el('button',{className:'tiny',textContent:'Close the month'});
-  if(dm.length){ go.disabled=true; go.style.opacity='.5'; }
+  if(dm.length||ru.length){ go.disabled=true; go.style.opacity='.5'; }
   go.onclick=async()=>{
     const vinted=Number(vin.value||0); if(isNaN(vinted)){ vin.style.borderColor='var(--danger)'; return; }
     go.disabled=true; go.textContent='Closing…';
     const rows=(moState&&moState.month===month)?moState.rows:undefined;
     let r; try{ r=await api('close-month',{body:{month,vinted,rows}}); }catch(e){ r=null; }
     if(r&&r.ok){ shut(); if(onDone)onDone(); return; }
-    if(r&&r.error==='density_missing'&&r.check){ renderGate(card, month, r.check, onDone, shut); return; }
+    if(r&&(r.error==='density_missing'||r.error==='refunds_unchecked')&&r.check){ renderGate(card, month, r.check, onDone, shut); return; }
     go.disabled=false; go.textContent='Close the month';
     card.append(el('div',{className:'gate-note',textContent:'Could not close. Try again.'}));
   };
   foot.append(cancel); foot.append(go); card.append(foot);
-  if(dm.length) card.append(el('div',{className:'gate-note',textContent:'Set the missing ink density to unlock closing.'}));
+  if(dm.length||ru.length) card.append(el('div',{className:'gate-note',textContent:(dm.length?'Set the missing ink density':'')+(dm.length&&ru.length?' and ':'')+(ru.length?'review every refund':'')+' to unlock closing.'}));
 }
 </script>
 </body>
