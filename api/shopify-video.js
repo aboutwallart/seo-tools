@@ -1,4 +1,4 @@
-// shopify-video.js — v2.1 (26 Dec 2026)
+// shopify-video.js — v2.2 (27 Dec 2026)
 // v2.1: two fixes after the first live test:
 //   (1) Metricool CSV import rejected the YouTube category display name ("Howto & Style") even
 //       though its UI dropdown accepts it (Type=VIDEO / Privacy=PUBLIC are codes and import fine).
@@ -63,7 +63,13 @@ const OVERRIDES_FILE = 'data/sq-video-overrides.json'; // saved manual SKU fixes
 const API_VERSION = '2025-01';
 
 // ---- YouTube overflow (v2.0) ----
-const BACKEND_VERSION = '2.1';                          // the page checks this and warns if the backend is older
+const BACKEND_VERSION = '2.2';                          // the page checks this and warns if the backend is older
+// v2.2: the YouTube description now guarantees the fixed parts (shop link, free-tools link, hub link,
+//       "Follow us" socials, hashtags) AND the trailing "SKU: XXX" matching line always fit inside the
+//       character limit. Only the product-pulled intro is shortened, and only when the whole thing would
+//       otherwise overflow: it is rewritten shorter by Claude Haiku (cheapest model), falling back to a
+//       clean last-full-sentence cut if the AI key is missing or the call fails — so the build never breaks
+//       and the SKU line is never dropped.
 const YT_LOG_FILE = 'data/yt-video-log.json';           // products this tool attached a YouTube video to
 const YT_PLAYLIST_NAME = 'Wall Art Ideas for Every Room';
 const YT_CHANNEL_HANDLE = 'aboutwallart7105';
@@ -437,6 +443,51 @@ module.exports = async function handler(req, res) {
     return lines.join('\n');
   }
 
+  // Clean fallback: shorten text to fit `budget` chars by cutting at the last FULL sentence that fits
+  // (never mid-word, never mid-sentence). If no sentence end fits, cut at the last space.
+  function sentenceCut(text, budget) {
+    let s = String(text || '').trim();
+    if (budget <= 0) return '';
+    if (s.length <= budget) return s;
+    const slice = s.slice(0, budget);
+    const lastEnd = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '),
+                             slice.lastIndexOf('.\n'), slice.lastIndexOf('!\n'), slice.lastIndexOf('?\n'));
+    if (lastEnd > budget * 0.5) return slice.slice(0, lastEnd + 1).trim();
+    const lastSpace = slice.lastIndexOf(' ');
+    return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trim();
+  }
+
+  // Rewrite a product intro shorter with Claude Haiku (cheapest model) so the full YouTube description
+  // fits the character limit. Keeps the meaning, UK spelling, first person, no invented facts. Returns null
+  // on any failure (missing key, API error, over-budget result) so the caller falls back to sentenceCut.
+  async function rewriteIntroShort(intro, budget) {
+    const key = process.env.ANTHROPIC_API_KEY;
+    if (!key || budget <= 0 || !intro) return null;
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          model: 'claude-haiku-5-5',
+          max_tokens: 1600,
+          messages: [{
+            role: 'user',
+            content: 'Rewrite the product description below so it is shorter and fits in UNDER ' + budget +
+              ' characters. Keep it about the wall art and the room, first person, UK spelling, warm and plain. ' +
+              'Do NOT invent any facts, sizes, materials or claims that are not already in the text. ' +
+              'Output ONLY the rewritten description, no preamble, no quotes.\n\n' + intro
+          }]
+        })
+      });
+      if (!r.ok) return null;
+      const j = await r.json();
+      let out = (j && j.content && j.content[0] && j.content[0].text || '').trim();
+      if (!out) return null;
+      if (out.length > budget) out = sentenceCut(out, budget);   // guard: AI slightly over → clean trim
+      return out || null;
+    } catch (e) { return null; }
+  }
+
   // Attach a YouTube URL to a product as EXTERNAL_VIDEO at image 2 (additive — never wipes other media).
   async function attachExternalVideo(productId, youtubeUrl, alt) {
     const created = await shopify(`
@@ -782,7 +833,21 @@ module.exports = async function handler(req, res) {
         if (!prod) { skipped.push({ sku, reason: 'product not found' }); continue; }
         const intro = introFromBody(prod.descriptionHtml);
         const tags = ytTagsFromProduct(prod.tags);
-        const desc = trimTo(ytDescription(prod, intro, tags) + '\n\nSKU: ' + sku, 4900);
+        // Build the FIXED parts (links + socials + tags) and the trailing SKU line first, then give the
+        // product-pulled intro only the room that is left under the limit. The fixed parts and the SKU
+        // line always survive; only the intro is shortened, and only when it would otherwise overflow.
+        const LIMIT = 4900;
+        const fixed = ytDescription(prod, '', tags);   // links + "Follow us" + socials + tags, no intro
+        const skuLine = '\n\nSKU: ' + sku;
+        const budget = LIMIT - fixed.length - skuLine.length - 2;   // 2 = the "\n\n" between intro and fixed
+        let introOut = intro;
+        if (budget <= 0) {
+          introOut = '';                               // fixed parts alone fill the limit (never happens in practice)
+        } else if (intro && intro.length > budget) {
+          introOut = await rewriteIntroShort(intro, budget);   // Haiku rewrite (cheapest), only when too long
+          if (!introOut || introOut.length > budget) introOut = sentenceCut(intro, budget);  // safe fallback
+        }
+        const desc = (introOut ? introOut + '\n\n' : '') + fixed + skuLine;
         const driveUrl = 'https://drive.google.com/uc?export=download&id=' + it.fileId;
         const dayOffset = Math.floor(i / perDay);
         const date = addDays(start, dayOffset);
