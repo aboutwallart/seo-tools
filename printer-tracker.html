@@ -221,7 +221,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.44</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.45</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -505,7 +505,7 @@
 <script>
 const API = '/api/printer';
 const MIN_BACKEND = '2.46';
-const PAGE_VERSION = '2.44';
+const PAGE_VERSION = '2.45';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -631,7 +631,7 @@ function switchRevSub(name){
   if(name==='out') maybeLoadMoneyOut();
 }
 
-async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); }
+async function loadSettings(){ const r=await api('settings'); if(r&&r.settings){ S=Object.assign(S,r.settings); S.density=Object.assign({light:0.6,medium:1.0,intense:1.4}, r.settings.density||{}); } renderSettings(); renderVariants(); }
 // seed P7500 ink estimate (per print) on any variant saved before inkEst existed — never overwrites a value already set
 const INK_EST_SEED = { a2_unframed:1.76, '20x30_unframed':1.76, a2_framed:1.76, '20x30_framed':1.76, canvas_a2:1.76, canvas_20x30:1.76, canvas_12x16:0 };
 const ROLL_CM_SEED = { a2_unframed:42, '20x30_unframed':76.2, a2_framed:42, '20x30_framed':76.2, canvas_a2:70, canvas_20x30:87.2, canvas_12x16:30.48 };
