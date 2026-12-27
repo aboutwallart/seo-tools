@@ -1,4 +1,4 @@
-// printer.js — v2.44 (23 Dec 2026)
+// printer.js — v2.45 (27 Dec 2026)
 // v2.44: AUTO payout fee. Collective / PayPal-less orders carry no fee on the order (fees:[]); we now read the real
 //        processing fee from Shopify Payments (balance transactions / payout) and fill it per order — open month and
 //        closed month. No more hand-typing the fee (e.g. #1713 loads £7.38 by itself). Needs the two payments scopes.
@@ -93,9 +93,15 @@
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
-const VERSION = '2.44';
+// v2.45: Marketplace orders (Rackhams etc.) paid outside Shopify — Money in = order total, 15% commission into the FEE
+//        column (tag-driven map), NO order hidden ever, and a return shows as a loss row (frame recovered, print/canvas/
+//        shipping lost) with the refunded amount. Supplies invoice reader now also offers A4/A3 SHEET papers (per sheet).
+const VERSION = '2.45';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
+// Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
+// column. Detected by an order tag (compared lower-cased). Add a marketplace here when its orders start coming in.
+const MARKETPLACE_FEE = { rackhams: 0.15 };
 const EXPECTED_SERIAL = 'X6F2003073';
 
 const SNAP_FILE     = 'data/printer-ink-snapshots.json';
@@ -897,15 +903,23 @@ async function pullShopifyRevenue(monthKey, notes) {
         resellerCost = r2(lines.reduce((a, l) => a + (Number(l.unitCost) || 0) * (Math.max(1, Number(l.quantity) || 1)), 0));
         resellerShip = r2(Number(n.totalShippingPriceSet && n.totalShippingPriceSet.shopMoney && n.totalShippingPriceSet.shopMoney.amount) || 0);
       }
+      // Marketplace orders (Rackhams etc.): paid OUTSIDE Shopify (deposited to us directly), so Shopify captures £0.
+      // Money in = the order total; the marketplace's commission goes in the FEE column. A normal order keeps netPayment.
+      const total = Number(sm.amount) || 0;
+      const moneyBase = (netPay > 0) ? netPay : total;
+      const mpPct = (() => { for (const t of otags) { const k = String(t).toLowerCase().trim(); if (MARKETPLACE_FEE[k] != null) return MARKETPLACE_FEE[k]; } return 0; })();
+      let feeVal = feeInfo.fee, feeIsAuto = hasFees;
+      if (mpPct > 0) { feeVal = r2(moneyBase * mpPct); feeIsAuto = true; }
+      const refundedAmount = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) || 0;
       out.push({
         name: n.name, createdAt: n.createdAt,
         // Customer name is ALWAYS the shipping-address name (for Collective orders the account/billing name is the retailer, not the buyer).
         customer: (n.shippingAddress && n.shippingAddress.name) || (n.customer && n.customer.displayName) || '',
         country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '',
         // Money kept = received − duties − refunded. For a normal order it's total minus duties; full refund -> 0.
-        netPayment: r2((isNaN(netPay) ? (Number(sm.amount) || 0) : netPay) - duties),
-        refunded,
-        fee: feeInfo.fee, feeAuto: hasFees, feeForeign: feeInfo.foreign,
+        netPayment: r2(moneyBase - duties),
+        refunded, refundedAmount: r2(refundedAmount),
+        fee: feeVal, feeAuto: feeIsAuto, feeForeign: feeInfo.foreign,
         gateway, paypal,
         retailer, supplier, resellerCost, resellerShip,
         carrier: tr.carrier, tracking: tr.tracking, lines
@@ -1079,6 +1093,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   for (const o of allCostOrders) { if (o && densMap[o.id]) { o.density = densMap[o.id]; o._densSet = true; } }
   const costReport = computeMonthly(month, snaps, settings, allCostOrders, rolls, supplies, rollLog0 || {});
   const costById = {}; for (const po of (costReport.orders || [])) costById[po.id] = Number(po.total) || 0;
+  const mountById = {}; for (const po of (costReport.orders || [])) mountById[po.id] = Number(po.mounts) || 0;   // frame cost per order — recovered on a return
   const linesById = {}; for (const po of allCostOrders) if (po && po.id) linesById[po.id] = po.lines || [];  // per-order lines for the basket signature
 
   // revenue side — own pull, keeps Collective
@@ -1093,6 +1108,11 @@ async function computeRevenueMonth(month, frozenCosts) {
     const id = platform + '_' + o.name;
     const isCollective = (o.lines || []).length > 0 && (o.lines || []).every(l => l.inCollection === false);
     const ru = revenueUnits(o.lines, platform);
+    // On a return the FRAME is recovered (reusable), so pull it back out of the cost. Print / canvas / shipping stay lost.
+    const frame = (o.resellerCost != null) ? 0 : r2(mountById[id] || 0);
+    let baseCost = r2(o.resellerCost != null ? o.resellerCost : (costById[id] || 0));
+    let frameRecovered = false;
+    if (o.refunded && frame > 0) { baseCost = r2(Math.max(0, baseCost - frame)); frameRecovered = true; }
     return {
       id, orderNo: o.name, platform, date: String(o.createdAt || '').slice(0, 10),
       customer: o.customer || '', country: o.country || '',
@@ -1101,27 +1121,18 @@ async function computeRevenueMonth(month, frozenCosts) {
       invoiced: r2(o.netPayment || 0), fee: r2(o.fee || 0), feeAuto: !!o.feeAuto,
       gateway: o.gateway || '', paypal: !!o.paypal,
       // Reseller Collective orders cost us unitCost + shipping (what the supplier charges), not our print cost.
-      cost: r2(o.resellerCost != null ? o.resellerCost : (costById[id] || 0)),
+      cost: baseCost, frame, frameRecovered,
       resellerShip: (o.resellerShip != null ? r2(o.resellerShip) : null),
       retailer: o.retailer || '', supplier: o.supplier || '',
-      refunded: !!o.refunded, collective: isCollective, manual: false
+      refunded: !!o.refunded, refundedAmount: r2(o.refundedAmount || 0), collective: isCollective, manual: false
     };
   };
   for (const o of shopRev) autoRows.push(buildAuto(o, 'shopify'));
   for (const o of etsyRev) autoRows.push(buildAuto(o, 'etsy'));
 
-  // refund / tracking exclusion (over the auto rows)
-  const byTrack = {};
-  for (const r of autoRows) { if (r.tracking) (byTrack[r.tracking] = byTrack[r.tracking] || []).push(r); }
-  const kept = [];
-  for (const r of autoRows) {
-    const shared = !!(r.tracking && byTrack[r.tracking] && byTrack[r.tracking].length > 1);
-    if (r.invoiced === 0) {
-      if (shared) continue;         // cancel & re-buy — label reused on the other order; not a loss
-      if (!r.tracking) continue;    // never shipped — a wash
-    }
-    kept.push(r);
-  }
+  // Show every active order — nothing is hidden. If it's in Shopify and not cancelled, it counts. A return shows as a
+  // loss row (Money in £0, the frame recovered, print / canvas / shipping lost → a negative profit that counts).
+  const kept = autoRows.slice();
 
   // manual rows for this month (fully hand-entered)
   const normM = m => ({
@@ -1249,10 +1260,9 @@ async function frozenRevenueMonth(month, snap) {
       const refundAppeared = (!!now.refunded && !r.refunded) || (newNet < Number(r.invoiced) - 0.005);
       if (refundAppeared) {
         r.invoiced = newNet; r.refunded = true; r.refundChanged = true;
-        if (newNet === 0) {
-          const shared = !!(r.tracking && sharedAll[r.tracking] > 1);
-          if (shared || !r.tracking) continue; // cancel&re-buy or never shipped — drops out, same rule as live
-        }
+        if (now.refundedAmount != null) r.refundedAmount = r2(now.refundedAmount);
+        // The frame is recovered on a return — pull it back out of the frozen cost, once. Nothing is hidden.
+        if (!r.frameRecovered && Number(r.frame) > 0) { r.cost = r2(Math.max(0, Number(r.cost) - Number(r.frame))); r.frameRecovered = true; }
       }
     }
     // Fee can settle after the month closed (a Collective payout lands later) — fill it if the frozen row still has none.
@@ -2350,7 +2360,9 @@ module.exports = async (req, res) => {
       const catalog = (sup.catalog || []).map(c => ({ id: c.id, name: c.name, unit: c.unit || 'each', price: Number(c.price) || 0 }));
       // paper rolls as pickable targets (id 'paper:MQ/SP/CW') so a paper invoice updates the Roll price in Settings
       const settingsP = settingsObj || defaultSettings(null);
-      const papers = (settingsP.papers || []).filter(p => p.kind === 'roll' && p.code).map(p => ({ id: 'paper:' + p.code, name: p.name + ' (roll — updates Roll price)', unit: 'roll', price: Number(p.rollPrice) || 0 }));
+      const papers = (settingsP.papers || []).filter(p => p.code).map(p => (p.kind === 'sheet')
+        ? ({ id: 'paper:' + p.code, name: p.name + ' (sheet — updates Sheet price)', unit: 'sheet', price: Number(p.sheetPrice) || 0 })
+        : ({ id: 'paper:' + p.code, name: p.name + ' (roll — updates Roll price)', unit: 'roll', price: Number(p.rollPrice) || 0 }));
       const targetById = {}; catalog.forEach(c => { targetById[c.id] = c; }); papers.forEach(p => { targetById[p.id] = p; });
       const sKey = supplier.toLowerCase().replace(/[^a-z0-9]/g, '');
       const itemKey = it => (it.code ? ('c:' + it.code.toLowerCase()) : ('d:' + it.description.toLowerCase())).replace(/\s+/g, ' ').trim();
@@ -2360,8 +2372,9 @@ module.exports = async (req, res) => {
         const m = maps[sKey + '::' + ik];
         if (m && targetById[m.supplyId]) {
           const tgt = targetById[m.supplyId];
-          const isPaper = String(m.supplyId).startsWith('paper:');   // paper is priced per ROLL (units = qty), supplies per unit
-          const units = isPaper ? it.qty : ((Number(m.unitsPerQty) > 0) ? (m.unitsPerQty * it.qty) : it.totalUnits);
+          const isPaper = String(m.supplyId).startsWith('paper:');
+          const isRoll = isPaper && (tgt.unit === 'roll');   // a ROLL is priced per roll (units = qty); a SHEET paper is priced per sheet (like a supply)
+          const units = isRoll ? it.qty : ((Number(m.unitsPerQty) > 0) ? (m.unitsPerQty * it.qty) : it.totalUnits);
           matched.push({ itemKey: ik, code: it.code, description: it.description, qty: it.qty, lineTotal: it.lineTotal,
             supplyId: m.supplyId, supplyName: tgt.name, unit: tgt.unit || 'each',
             totalUnits: r2(units), oldPrice: Number(tgt.price) || 0, newPrice: r2(it.lineTotal / Math.max(1, units)) });
@@ -2397,7 +2410,7 @@ module.exports = async (req, res) => {
       if (paperUpdates.length) {
         await ghUpdate(SETTINGS_FILE, cur => {
           cur = (cur && typeof cur === 'object') ? cur : defaultSettings(null); cur.papers = cur.papers || [];
-          paperUpdates.forEach(u => { const code = String(u.supplyId).slice(6); const p = cur.papers.find(x => x.code === code); if (p) { p.rollPrice = r2(Number(u.newPrice) || 0); priced++; } });
+          paperUpdates.forEach(u => { const code = String(u.supplyId).slice(6); const p = cur.papers.find(x => x.code === code); if (p) { if (p.kind === 'sheet') p.sheetPrice = r2(Number(u.newPrice) || 0); else p.rollPrice = r2(Number(u.newPrice) || 0); priced++; } });
           return cur;
         }, 'printer paper roll price from supplier invoice', defaultSettings(null));
       }
