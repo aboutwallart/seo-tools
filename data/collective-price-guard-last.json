@@ -1,63 +1,58 @@
 {
-  "version": "1.6",
-  "ranAt": "2026-12-21T10:01:47.614Z",
+  "version": "1.7",
+  "ranAt": "2026-12-28T10:01:47.425Z",
   "tz": "Europe/London",
-  "checked": 55,
-  "okCount": 45,
+  "checked": 59,
+  "okCount": 50,
   "shouldEmail": true,
   "below": [],
-  "unavailable": [],
+  "unavailable": [
+    {
+      "store": "Nook & Neat",
+      "url": "https://nookandneat-store.myshopify.com/products/pictures-for-living-room-neutral-set-of-3-wall-art"
+    }
+  ],
   "notChecked": [
     {
-      "store": "Admira Home",
-      "url": "https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints",
-      "reason": "no pude abrir la página"
-    },
-    {
-      "store": "Assavendo Digital",
-      "url": "https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home",
-      "reason": "no pude abrir la página (402)"
-    },
-    {
       "store": "Augustelle",
-      "url": null,
-      "reason": "no hay URL de producto (no pude identificar el producto)"
+      "url": "https://augustelle.co.uk",
+      "reason": "⏳ pendiente de publicación — todavía sin productos About Wall Art"
     },
     {
-      "store": "Brass Haven",
-      "url": null,
-      "reason": "no hay URL de producto (no pude identificar el producto)"
+      "store": "Brass & Haven",
+      "url": "https://brassandhaven.co.uk",
+      "reason": "⏳ pendiente de publicación — todavía sin productos About Wall Art"
     },
     {
       "store": "Everyday Finds",
-      "url": null,
-      "reason": "no hay URL de producto (no pude identificar el producto)"
+      "url": "https://13yk3u-jd.myshopify.com",
+      "reason": "⏳ pendiente de publicación — todavía sin productos About Wall Art"
     },
     {
       "store": "Joe's Haven",
-      "url": null,
-      "reason": "no hay URL de producto (no pude identificar el producto)"
+      "url": "https://joeshavenliving.co.uk",
+      "reason": "⏳ pendiente de publicación — todavía sin productos About Wall Art"
     },
     {
       "store": "Little Good Finds",
-      "url": null,
-      "reason": "no hay URL de producto (no pude identificar el producto)"
+      "url": "https://littlegoodfinds.co.uk",
+      "reason": "⏳ pendiente de publicación — todavía sin productos About Wall Art"
     },
     {
-      "store": "NovaHome",
-      "url": "https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints",
+      "store": "MDL Inspired Living",
+      "url": "https://mdl-inspiredliving.myshopify.com/products/christmas-decorations-wall-art-print",
       "reason": "producto no encontrado (404)"
     },
     {
       "store": "Ordinova Home",
-      "url": "https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor",
-      "reason": "no pude abrir la página (401)"
+      "url": "https://ordinovahome.com",
+      "reason": "🚧 web en construcción (todavía no pude ver sus productos)"
     },
     {
-      "store": "Peppervale",
-      "url": "https://peppervale.co.uk/products/family-wall-art-personalised",
+      "store": "Vibelo Store",
+      "url": "https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor",
       "reason": "producto no encontrado (404)"
     }
   ],
-  "kickstartPrompt": "You resell About Wall Art products. Check each store below. Open its link, find the products by\nvendor \"About Wall Art\", and report back in GBP (British pounds):\n - the price of each option (frame / size / paper)\n - whether it is in stock\n - whether any price is BELOW ours, and by how much.\n\nStores to check:\n1. Admira Home — https://admirahome.com/products/black-marble-gold-wall-art-set-of-3-prints — issue: no pude abrir la página\n2. Assavendo Digital — https://mh2sa0-15.myshopify.com/en-uk/products/set-of-3-beach-wall-art-seashell-prints-for-home — issue: no pude abrir la página (402)\n3. Augustelle — https://augustelle.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n4. Brass Haven — https://brassandhaven.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n5. Everyday Finds — https://13yk3u-jd.myshopify.com/ — issue: no hay URL de producto (no pude identificar el producto)\n6. Joe's Haven — https://joeshavenliving.co.uk/ — issue: no hay URL de producto (no pude identificar el producto)\n7. Little Good Finds — https://qp3czp-i1.myshopify.com/password — issue: no hay URL de producto (no pude identificar el producto)\n8. NovaHome — https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints — issue: producto no encontrado (404)\n9. Ordinova Home — https://ordinovahome.com/products/xmas-decorations-hanging-folk-christmas-decor — issue: no pude abrir la página (401)\n10. Peppervale — https://peppervale.co.uk/products/family-wall-art-personalised — issue: producto no encontrado (404)\n\nIf a link is a store homepage (not a product page), search that store for About Wall Art products\nand check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why)."
+  "kickstartPrompt": "You resell About Wall Art products. Check each store below. Open its link, find the products by\nvendor \"About Wall Art\", and report back in GBP (British pounds):\n - the price of each option (frame / size / paper)\n - whether it is in stock\n - whether any price is BELOW ours, and by how much.\n\nStores to check:\n1. Augustelle — https://augustelle.co.uk — issue: ⏳ pendiente de publicación — todavía sin productos About Wall Art\n2. Brass & Haven — https://brassandhaven.co.uk — issue: ⏳ pendiente de publicación — todavía sin productos About Wall Art\n3. Everyday Finds — https://13yk3u-jd.myshopify.com — issue: ⏳ pendiente de publicación — todavía sin productos About Wall Art\n4. Joe's Haven — https://joeshavenliving.co.uk — issue: ⏳ pendiente de publicación — todavía sin productos About Wall Art\n5. Little Good Finds — https://littlegoodfinds.co.uk — issue: ⏳ pendiente de publicación — todavía sin productos About Wall Art\n6. MDL Inspired Living — https://mdl-inspiredliving.myshopify.com/products/christmas-decorations-wall-art-print — issue: producto no encontrado (404)\n7. Ordinova Home — https://ordinovahome.com — issue: 🚧 web en construcción (todavía no pude ver sus productos)\n8. Vibelo Store — https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor — issue: producto no encontrado (404)\n\nIf a link is a store homepage (not a product page), search that store for About Wall Art products\nand check those. Reply as a short list: store -> OK / below (how much) / still cannot read (why)."
 }
