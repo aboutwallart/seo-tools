@@ -162,7 +162,7 @@
         {
           "id": "mo21",
           "name": "Charity",
-          "amount": 0,
+          "amount": 30,
           "pb": "personal",
           "type": "fixed",
           "highlight": true
@@ -211,14 +211,6 @@
           "id": "moiv0p8f",
           "name": "Vinted Personal Purchase",
           "amount": 12.8,
-          "pb": "personal",
-          "type": "oneoff",
-          "highlight": true
-        },
-        {
-          "id": "mo9zr1by",
-          "name": "Senegal",
-          "amount": 30,
           "pb": "personal",
           "type": "oneoff",
           "highlight": true
