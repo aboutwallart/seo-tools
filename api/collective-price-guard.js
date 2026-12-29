@@ -1,4 +1,10 @@
-// collective-price-guard.js — v1.7 (22 Dec 2026)
+// collective-price-guard.js — v1.8 (29 Dec 2026)
+// v1.8: added 7 retailers with products (NEXORA, Abshaar, Clever home solutions, Gathered Decor,
+//       Faryal Nest, Koozaro, London Store); added 4 pending-publication stores (De Luay Interiors,
+//       Sageheart Living, Haven & Handy, The Room Ritual); added 2 stores with no URL yet
+//       (The British home co., My Store) under status 'needurl' — surfaced weekly so Mae can find
+//       their link, never fetched; retired Vibelo Store (no longer exists); MDL Inspired Living
+//       moved to pending (not published yet, old 404 link dropped).
 // v1.7: added 8 retailers (VIBEZARO, Nook & Neat, KOKE House, Mel Luxury, BINNIE, Bunting & Bloom,
 //       MAXORA, HomeReady Store); retired 4 that no longer exist (Admira Home, Assavendo Digital,
 //       NovaHome, Peppervale); renamed Brass Haven → Brass & Haven; Little Good Finds new domain;
@@ -40,7 +46,7 @@
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO = 'aboutwallart/seo-tools';
 const SUMMARY_FILE = 'data/collective-price-guard-last.json';
-const VERSION = '1.7';
+const VERSION = '1.8';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -108,7 +114,8 @@ const RETAILERS = [
   { name: 'Lifestyle Boutique', urls: ['https://lifestyle-boutique.store/products/coffee-artwork-irish-coffee-flat-coffee-watercolour-illustration-wall-art-prints-set-of-3'] },
   { name: 'LUXORA LIFESTYLE', urls: ['https://luxoralifstyle.myshopify.com/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
   { name: 'Mallow & Moss', urls: ['https://mallowandmoss.co.uk/products/home-office-wall-accessories-set-of-3-wall-art-prints'] },
-  { name: 'MDL Inspired Living', urls: ['https://mdl-inspiredliving.myshopify.com/products/christmas-decorations-wall-art-print'] },
+  // MDL Inspired Living: old Christmas product (historical, not published yet) — https://mdl-inspiredliving.myshopify.com/products/christmas-decorations-wall-art-print
+  { name: 'MDL Inspired Living', status: 'pending', urls: ['https://mdl-inspiredliving.myshopify.com/'] },
   { name: 'MOOAZAA', urls: ['https://www.mooazaa.co.uk/products/scandinavian-wall-decor-set-of-3-framed-wall-art'] },
   // RETIRED 22 Dec 2026 — NovaHome: store no longer exists (confirmed by the merchant). Kept for the record, not checked.
   // { name: 'NovaHome', urls: ['https://mm8nr0-gh.myshopify.com/products/living-room-wall-decor-set-of-3-asian-inspired-wall-art-prints'] },
@@ -130,7 +137,8 @@ const RETAILERS = [
   { name: 'The Village Standard', urls: ['https://thevillagestandard.com/products/botanical-prints-set-of-3'] },
   { name: 'Topline Store', urls: ['https://www.toplinestore.co.uk/products/botanical-art-prints-set-of-3-wall-art-for-living-room'] },
   { name: 'Trend Home Depot', urls: ['https://trendhomedepot.com/products/framed-posters-for-living-room-set-of-3-wall-art-prints'] },
-  { name: 'Vibelo Store', urls: ['https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
+  // RETIRED 29 Dec 2026 — Vibelo Store: store no longer exists (confirmed by the merchant). Kept for the record, not checked.
+  // { name: 'Vibelo Store', urls: ['https://vibelostore.com/products/xmas-decorations-hanging-folk-christmas-decor'] },
   { name: 'Well Kept Goods', urls: ['https://wellkeptgoods.co.uk/products/pressed-botanical-prints-set-of-three'] },
   { name: 'Wish Interiors', urls: ['https://wishinteriors.com/products/3-pictures-above-bed-set-of-3-framed-wall-art'] },
   { name: 'Adornations', urls: ['https://adornations.com/products/set-of-3-botanical-prints-framed-home-office-wall-art'] },
@@ -151,7 +159,23 @@ const RETAILERS = [
   { name: 'BINNIE Home & Heritage', urls: ['https://binniehome.co.uk/products/botanical-artwork-set-of-3-wall-art-prints?_pos=2&_sid=e83a903e6&_ss=r&variant=56638760845691'] }, // SKU base BOTBLUE1B
   { name: 'Bunting & Bloom', urls: ['https://buntingandbloom.myshopify.com/products/personalised-valentines-wall-art-set-of-3?_pos=1&_psq=wall+a&_psid=052167383&_ss=e'] }, // SKU base LOVE2 — all £1.99 above ours (above = no alert)
   { name: 'MAXORA', urls: ['https://maxoraco.com/products/boho-style-home-decoration-fashion-wall-art-print?_pos=1&_psq=wall+art&_psid=eda4ac89f&_ss=e&variant=55411164447048'] }, // SKU base FASHPRNT3
-  { name: 'HomeReady Store', urls: ['https://520kus-pi.myshopify.com/products/best-wall-art-for-living-room-set-of-3-beach-decor-wall-art-prints?_pos=1&_psq=wall+art&_psid=351dcdf81&_ss=e&variant=60354897936732'] } // SKU base TRAVSEASIDE03 — Collective "HomeReady Studio" = same store, one entry only
+  { name: 'HomeReady Store', urls: ['https://520kus-pi.myshopify.com/products/best-wall-art-for-living-room-set-of-3-beach-decor-wall-art-prints?_pos=1&_psq=wall+art&_psid=351dcdf81&_ss=e&variant=60354897936732'] }, // SKU base TRAVSEASIDE03 — Collective "HomeReady Studio" = same store, one entry only
+  // Added 29 Dec 2026 — with products (verified by Mae, prices equal):
+  { name: 'NEXORA', urls: ['https://704k4k-iq.myshopify.com/products/set-of-3-floral-wall-art-prints-botanical-home-decor?_pos=1&_psq=wall+art&_psid=b0f924baf&_ss=e&variant=65543220199754'] }, // SKU base LIVBOT19
+  { name: 'Abshaar', urls: ['https://abshaar-store.myshopify.com/products/islamic-wall-art-uk-set-of-2-gold-calligraphy-prints?_pos=1&_psq=wall+art&_psid=fdb5bca17&_ss=e&variant=69755230355846'] }, // SKU base ISLWOOD1 (set of 2)
+  { name: 'Clever home solutions', urls: ['https://cleverhomesolutionsuk.myshopify.com/products/set-of-3-floral-wall-art-prints-botanical-home-decor?_pos=1&_psq=wall+a&_psid=cbb525252&_ss=e'] }, // SKU base LIVBOT19 — different store from NEXORA, same product
+  { name: 'Gathered Decor', urls: ['https://gathereddecor.com/products/framed-print-set-of-3-landscape-wall-art-for-living-room?_pos=1&_psq=wall+art&_psid=fb9313195&_ss=e&variant=56545630847305'] }, // SKU base LIVLND2
+  { name: 'Faryal Nest', urls: ['https://faryalnest.myshopify.com/products/kitchen-art-set-of-2-shabby-chic-botanical-prints?_pos=1&_psq=wall+art&_psid=9063347b7&_ss=e&variant=68802908062027'] }, // SKU base KITCHBOTH2 (set of 2)
+  { name: 'Koozaro', urls: ['https://koozaro.myshopify.com/products/botanical-wall-art-set-of-3-sage-green-gold-prints?_pos=2&_psq=wall+art&_psid=bb71117d3&_ss=e&variant=68644988256588'] }, // SKU base BOTTRAD1
+  { name: 'London Store', urls: ['https://agsrhj-nh.myshopify.com/products/prints-for-hallway-set-of-3-christian-wall-art?_pos=1&_sid=dfffbfd5f&_ss=r&variant=58786827829591'] }, // SKU base LIVLND58
+  // Added 29 Dec 2026 — pending publication / opening (scanned weekly; no protected content accessed):
+  { name: 'De Luay Interiors', status: 'pending', urls: ['https://www.deluay.co.uk/'] },
+  { name: 'Sageheart Living', status: 'pending', urls: ['https://sageheartliving.co.uk/'] },
+  { name: 'Haven & Handy', status: 'pending', urls: ['https://havenandhandy.com/'] }, // store not public yet (was /password)
+  { name: 'The Room Ritual', status: 'pending', urls: ['https://eadb-7jaa5p-gp.myshopify.com/'] }, // store not public yet (was /password)
+  // Added 29 Dec 2026 — live per Mae but no confirmed URL yet; surfaced weekly so the link can be found:
+  { name: 'The British home co.', status: 'needurl', urls: [] },
+  { name: 'My Store', status: 'needurl', urls: [] }
 ];
 
 // ---------------- GitHub ----------------
@@ -276,6 +300,10 @@ async function checkPending(ret) {
 // ---------------- One store ----------------
 async function checkStore(ret) {
   if (ret.status === 'pending' || ret.status === 'construction') return await checkPending(ret);
+  // Store Mae marked as live but with no confirmed URL yet: surface it so the link can be found. Never guess a domain.
+  if (ret.status === 'needurl') {
+    return { store: ret.name, url: null, bucket: 'notChecked', reason: '📍 falta identificar su URL — Mae la marca como live; conseguir su web para poder chequear', items: [] };
+  }
   const out = { store: ret.name, url: null, bucket: 'notChecked', reason: '', items: [] };
   const pUrl = productUrl(ret.urls);
   if (!pUrl) { out.reason = 'no hay URL de producto (no pude identificar el producto)'; return out; }
