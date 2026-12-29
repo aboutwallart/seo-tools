@@ -1,0 +1,28 @@
+{
+  "id": "guard-2026-12-29T07-00-58-297Z",
+  "createdAt": "2026-12-29T07:00:58.297Z",
+  "source": "price-guard",
+  "count": 4,
+  "snapshot": [
+    {
+      "variantId": "gid://shopify/ProductVariant/56072681783676",
+      "oldPrice": "25.00",
+      "oldCompareAt": null
+    },
+    {
+      "variantId": "gid://shopify/ProductVariant/56072732279164",
+      "oldPrice": "399.00",
+      "oldCompareAt": null
+    },
+    {
+      "variantId": "gid://shopify/ProductVariant/56072732410236",
+      "oldPrice": "699.00",
+      "oldCompareAt": null
+    },
+    {
+      "variantId": "gid://shopify/ProductVariant/56072732443004",
+      "oldPrice": "599.00",
+      "oldCompareAt": null
+    }
+  ]
+}
