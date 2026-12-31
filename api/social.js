@@ -308,7 +308,7 @@ module.exports = async (req, res) => {
       // migrate: add year to videos that don't have one, using the plan's saved months
       var needsMigration = sched.videos.some(function (v) { var parts = (v.date || '').trim().split(/\s+/); return parts.length < 4 || !parseInt(parts[3], 10); });
       if (needsMigration) {
-        var planGh = await ghGet(PLAN_FILE);
+        var planGh = await ghGet('data/social-plan.json');
         var planData = { months: {} };
         if (planGh.content) { try { planData = JSON.parse(planGh.content); if (!planData.months) planData.months = {}; } catch (e) {} }
         var skuToYear = {};
