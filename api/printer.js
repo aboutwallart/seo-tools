@@ -1,4 +1,7 @@
-// printer.js — v2.48 (31 Dec 2026)
+// printer.js — v2.49 (31 Dec 2026)
+// v2.49: Etsy fees now include `offsite_ads_fee` (Offsite Ads) + `shipping_transaction` per order.
+//   Etsy `sales_tax` (US tax Etsy collects from the buyer and remits) is subtracted from the order's
+//   invoiced/revenue so it no longer inflates profit. Both read from the ledger, tied per receipt.
 // v2.48: read-only diagnostic — action `etsy-receipt-fees&receipt=NNN&month=YYYY-MM` returns every
 //   ledger line that resolves to one order (type, £, ref, parent, counted?) + orphan fee lines that
 //   resolve to no receipt. No number changes. Used to explain a per-order fee gap.
@@ -105,7 +108,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.48';
+const VERSION = '2.49';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -992,27 +995,33 @@ function etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt) {
     if (lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') return payToReceipt[String(e.reference_id)] || null;
     return null;
   };
-  const byReceipt = {}; let listing = 0, labels = 0, perOrderTotal = 0;
+  const byReceipt = {}, salesTaxByReceipt = {}; let listing = 0, labels = 0, perOrderTotal = 0;
   const add = (rcpt, amt) => { if (rcpt) byReceipt[rcpt] = (byReceipt[rcpt] || 0) + amt; perOrderTotal += amt; };
   for (const e of ledger) {
     const lt = String(e.ledger_type); const amt = gbp(e);
     if (lt === 'shipping_labels') { labels += amt; continue; }         // postage labels — handled separately (not per-order yet)
     if (isListing(lt)) { listing += amt; continue; }                   // Money-out listing fees (renewals), excl. VAT
+    if (lt === 'sales_tax') {                                          // buyer's tax Etsy collects + remits -> removed from REVENUE, never a fee
+      const rc = (e.reference_type === 'receipt') ? String(e.reference_id) : receiptOf(e);
+      if (rc) salesTaxByReceipt[rc] = (salesTaxByReceipt[rc] || 0) + amt; continue;
+    }
     if (lt === 'vat_seller_services') {                                 // VAT on a fee -> follow its parent
       const p = byId[String(e.parent_entry_id)];
       if (!p || isListing(String(p.ledger_type))) continue;            // listing VAT -> excluded (Mae: listing fees sin IVA)
       add(receiptOf(p), amt); continue;
     }
     if (lt === 'vat_on_processing_fees') { add(e.reference_type === 'receipt' ? String(e.reference_id) : receiptOf(e), amt); continue; }
+    if (lt === 'offsite_ads_fee' || lt === 'shipping_transaction') { add(receiptOf(e), amt); continue; }   // real per-order fees Etsy charges us (Offsite Ads + the shipping transaction fee)
     if (lt === 'transaction' || lt === 'regulatory_operating_fee' || lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') { add(receiptOf(e), amt); continue; }
-    // ignored: PAYMENT_GROSS (that's revenue), sales_tax (collected, not our cost), DISBURSE* (bank transfer), etc.
+    // ignored: PAYMENT_GROSS (that's revenue), DISBURSE* (bank transfer), etc.
   }
   const round = x => Math.round(x * 100) / 100;
   const feesRounded = {}; let attributed = 0;
   for (const k in byReceipt) { feesRounded[k] = round(byReceipt[k]); attributed += byReceipt[k]; }
+  const salesTaxRounded = {}; for (const k in salesTaxByReceipt) salesTaxRounded[k] = round(salesTaxByReceipt[k]);
   // --- read-only diagnostic (v2.47): every ledger_type seen, its signed £ total (negative = charge),
   //     count, which reference_types it carries, and whether we currently count it. Changes no number above. ---
-  const HANDLED = new Set(['TRANSACTION', 'REGULATORY_OPERATING_FEE', 'PAYMENT_PROCESSING_FEE', 'VAT_SELLER_SERVICES', 'VAT_ON_PROCESSING_FEES', 'SHIPPING_LABELS', 'AUTO_RENEW_EXPIRED', 'RENEW_SOLD_AUTO']);
+  const HANDLED = new Set(['TRANSACTION', 'REGULATORY_OPERATING_FEE', 'PAYMENT_PROCESSING_FEE', 'VAT_SELLER_SERVICES', 'VAT_ON_PROCESSING_FEES', 'SHIPPING_LABELS', 'AUTO_RENEW_EXPIRED', 'RENEW_SOLD_AUTO', 'OFFSITE_ADS_FEE', 'SHIPPING_TRANSACTION', 'SALES_TAX']);
   const typesSummary = {};
   for (const e of ledger) {
     const lt = String(e.ledger_type);
@@ -1025,6 +1034,7 @@ function etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt) {
     byReceipt: feesRounded,
     listingFeesGBP: round(listing), labelsGBP: round(labels),
     perOrderFeesGBP: round(perOrderTotal), attributedGBP: round(attributed), unattributedGBP: round(perOrderTotal - attributed),
+    salesTaxByReceipt: salesTaxRounded,
     typesSummary
   };
 }
@@ -1069,7 +1079,11 @@ async function etsyRevenueAndFees(monthKey) {
     const payIds = Array.from(new Set(ledger.filter(e => String(e.ledger_type).toUpperCase() === 'PAYMENT_PROCESSING_FEE').map(e => String(e.reference_id))));
     const payToReceipt = await etsyPaymentsToReceipt(at, payIds);
     breakdown = Object.assign(breakdown, etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt));
-    for (const o of out) { const f = breakdown.byReceipt[o.receiptId]; if (f != null) { o.fee = r2(f); o.feeAuto = true; } }
+    for (const o of out) {
+      const f = breakdown.byReceipt[o.receiptId]; if (f != null) { o.fee = r2(f); o.feeAuto = true; }
+      const st = breakdown.salesTaxByReceipt && breakdown.salesTaxByReceipt[o.receiptId];
+      if (st) { o.salesTax = r2(st); o.netPayment = r2((Number(o.netPayment) || 0) - st); }   // US tax Etsy remits — out of our revenue
+    }
   } catch (e) { breakdown.error = (e && e.message) || String(e); }  // ledger failed -> leave fees as hand-entered
   return { rows: out, breakdown, min, max };
 }
