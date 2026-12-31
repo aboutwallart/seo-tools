@@ -1,4 +1,4 @@
-// Social Content Tool — tick-state persistence on GitHub.  · v9.92 (backend v4)
+// Social Content Tool — tick-state persistence on GitHub.  · v9.93 (backend v5)
 // 2026-12-22 (c): thumbnails now ALWAYS show the LIVE product featured image. 'featured-by-handle' resolves
 //   many handles in one batched GraphQL query (was one-by-one), so the page can upgrade every card thumbnail
 //   to its current Shopify image on load — a frozen URL that changed in the product can no longer break it.
@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
   const SCHEDULE_FILE = 'data/social-schedule.json';
   // Bump when the video/schedule backend changes something the page depends on. The page (v9.90+)
   // checks this via action 'social-version' and shows a banner if api/social.js wasn't uploaded.
-  const SOCIAL_BACKEND_VERSION = 4;
+  const SOCIAL_BACKEND_VERSION = 5;
 
   async function ghGet(filePath) {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${filePath}`, {
@@ -305,6 +305,32 @@ module.exports = async (req, res) => {
       const gh = await ghGet(SCHEDULE_FILE);
       var sched = { videos: [], state: {}, savedCaptions: {} };
       if (gh.content) { try { var p = JSON.parse(gh.content); sched.videos = p.videos || []; sched.state = p.state || {}; sched.savedCaptions = p.savedCaptions || {}; } catch (e) {} }
+      // migrate: add year to videos that don't have one, using the plan's saved months
+      var needsMigration = sched.videos.some(function (v) { var parts = (v.date || '').trim().split(/\s+/); return parts.length < 4 || !parseInt(parts[3], 10); });
+      if (needsMigration) {
+        var planGh = await ghGet(PLAN_FILE);
+        var planData = { months: {} };
+        if (planGh.content) { try { planData = JSON.parse(planGh.content); if (!planData.months) planData.months = {}; } catch (e) {} }
+        var skuToYear = {};
+        Object.keys(planData.months).forEach(function (mk) {
+          var yearMatch = mk.match(/(\d{4})/);
+          var yr = yearMatch ? parseInt(yearMatch[1], 10) : 0;
+          if (!yr) return;
+          var days = (planData.months[mk].days || []);
+          days.forEach(function (d) { if (d.sku) skuToYear[d.sku.toUpperCase()] = yr; });
+        });
+        var migrated = false;
+        sched.videos.forEach(function (v) {
+          var parts = (v.date || '').trim().split(/\s+/);
+          if (parts.length >= 4 && parseInt(parts[3], 10)) return;
+          var yr = skuToYear[(v.sku || '').toUpperCase()] || 2026;
+          v.date = (v.date || '').trim() + ' ' + yr;
+          migrated = true;
+        });
+        if (migrated) {
+          await ghSave(SCHEDULE_FILE, function () { return JSON.stringify(sched, null, 2); }, 'Migrate schedule dates: add year');
+        }
+      }
       return res.status(200).json({ ok: true, videos: sched.videos, state: sched.state, savedCaptions: sched.savedCaptions });
     }
 
@@ -1377,7 +1403,7 @@ module.exports = async (req, res) => {
         if (isNaN(dd.getTime())) return (iso || '');
         var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         var mons = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        return days[dd.getDay()] + ' ' + dd.getDate() + ' ' + mons[dd.getMonth()];
+        return days[dd.getDay()] + ' ' + dd.getDate() + ' ' + mons[dd.getMonth()] + ' ' + dd.getFullYear();
       }
       var added = 0;
       await ghSave(SCHEDULE_FILE, function (content) {
