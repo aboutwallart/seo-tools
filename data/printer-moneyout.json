@@ -250,9 +250,10 @@
         {
           "id": "motg42l5",
           "name": "Thermal Printer",
-          "amount": 0,
+          "amount": 25.7,
           "pb": "business",
-          "type": "oneoff"
+          "type": "oneoff",
+          "highlight": true
         }
       ]
     }
