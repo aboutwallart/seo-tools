@@ -283,7 +283,7 @@
 /* Version gate: the video/schedule features need api/social.js v2+. If it wasn't uploaded,
    show a clear banner naming the file to upload — never fail silently. */
 (function(){
-  var NEEDS = 4;
+  var NEEDS = 5;
   function banner(){
     if(document.getElementById('socialBackendWarn')) return;
     var b=document.createElement('div'); b.id='socialBackendWarn';
@@ -328,7 +328,7 @@ window.smccApplySentCollapse = function(){
 <div class="wrap">
 
 <header class="top">
-  <div class="v">About Wall Art · Social Media · v9.92 · 22 Dec 2026</div>
+  <div class="v">About Wall Art · Social Media · v9.93 · 31 Dec 2026</div>
   <h1>Social Content Tool</h1>
   <p>Create videos, schedule them, plan the month. Ticks save to GitHub, so they show on every computer.</p>
 </header>
@@ -2753,7 +2753,7 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
   // TikTok best time per weekday (from Metricool, baked in — refresh here when it changes)
   var DOW_TIME = { Sun:'12:30 pm', Mon:'10:00 am', Tue:'5:00 pm', Wed:'8:00 pm', Thu:'10:00 am', Fri:'8:00 pm', Sat:'6:00 am' };
   var MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  function parseDay(v){ var t=String(v.date||'').trim().split(/\s+/); return { dow:(t[0]||''), day:parseInt(t[1],10)||0, mon:(t[t.length-1]||'') }; }
+  function parseDay(v){ var t=String(v.date||'').trim().split(/\s+/); var yr=0; if(t.length>=4){ yr=parseInt(t[3],10)||0; } return { dow:(t[0]||''), day:parseInt(t[1],10)||0, mon:(t[2]||''), year:yr||new Date().getFullYear() }; }
   function bestTime(v){ return DOW_TIME[parseDay(v).dow] || ''; }
 
   function cardHTML(v){
@@ -2772,29 +2772,33 @@ try { injectTitleCopies(); _tcObs = new MutationObserver(function(){ injectTitle
   var MON3 = { Jan:'January',Feb:'February',Mar:'March',Apr:'April',May:'May',Jun:'June',Jul:'July',Aug:'August',Sep:'September',Oct:'October',Nov:'November',Dec:'December' };
   function scheduleMonthLabel(){
     var order=[], seen={};
-    videos.forEach(function(v){ var t=String(v.date||'').trim().split(/\s+/); var ab=t[t.length-1]; var full=MON3[ab]||''; if(full && !seen[full]){ seen[full]=1; order.push(full); } });
-    return (order.length?order.join(' / '):'Scheduled')+' '+new Date().getFullYear();
+    videos.forEach(function(v){ var p=parseDay(v); var full=MON3[p.mon]||''; var lbl=full?(full+' '+p.year):''; if(lbl && !seen[lbl]){ seen[lbl]=1; order.push(lbl); } });
+    return order.length?order.join(' / '):'Scheduled';
   }
 
   function render(){
     if(!videos.length){ body.innerHTML = '<div class="box gray">No videos yet. Finish videos in the Video Creation tab and they appear here.</div>'; return; }
-    var YEAR = new Date().getFullYear();
-    // group posts into month boxes; each month is its own calendar
+    // group posts by year+month; each combo is its own calendar
     var groups = {}, order = [];
-    videos.forEach(function(v){ var m = parseDay(v).mon || '?'; if(!groups[m]){ groups[m] = []; order.push(m); } groups[m].push(v); });
-    order.sort(function(a, b){ return MONTH_ABBR.indexOf(b) - MONTH_ABBR.indexOf(a); }); // newest month first
+    videos.forEach(function(v){ var p = parseDay(v); var key = p.year + '-' + p.mon; if(!groups[key]){ groups[key] = []; order.push(key); } groups[key].push(v); });
+    order.sort(function(a, b){
+      var pa = a.split('-'), pb = b.split('-');
+      var ya = parseInt(pa[0],10)||0, yb = parseInt(pb[0],10)||0;
+      if(ya !== yb) return yb - ya;
+      return MONTH_ABBR.indexOf(pb[1]) - MONTH_ABBR.indexOf(pa[1]);
+    });
     var html = '';
-    order.forEach(function(m){
-      // items shown by date, earliest first to last
-      var list = groups[m].slice().sort(function(a, b){ return parseDay(a).day - parseDay(b).day; });
+    order.forEach(function(key){
+      var parts = key.split('-'), yr = parts[0], m = parts[1];
+      var list = groups[key].slice().sort(function(a, b){ return parseDay(a).day - parseDay(b).day; });
       var done = list.filter(function(v){ return state[v.id+'_tiktok_done']; }).length;
-      var label = (MON3[m] || m) + ' ' + YEAR;
-      var coll = !openMonths[m]; // collapsed unless the user opened it
+      var label = (MON3[m] || m) + ' ' + yr;
+      var coll = !openMonths[key]; // collapsed unless the user opened it
       html += '<div class="monthblock" style="margin:14px 0;">'
         + '<div style="display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--soft);">'
         + '<strong style="font-size:16px;">'+esc(label)+'</strong>'
         + '<span class="small" style="color:var(--mut);">'+list.length+' posts · '+done+' scheduled</span>'
-        + '<button type="button" class="redobtn" style="margin-left:auto;" data-'+(coll?'reopenmonth':'collapsemonth')+'="'+attr(m)+'"><i class="ti '+(coll?'ti-arrows-maximize':'ti-arrows-minimize')+'"></i> '+(coll?'Reopen':'Collapse')+'</button>'
+        + '<button type="button" class="redobtn" style="margin-left:auto;" data-'+(coll?'reopenmonth':'collapsemonth')+'="'+attr(key)+'"><i class="ti '+(coll?'ti-arrows-maximize':'ti-arrows-minimize')+'"></i> '+(coll?'Reopen':'Collapse')+'</button>'
         + '</div>';
       if(!coll){ html += '<div class="platcards" style="margin-top:12px;">'+list.map(cardHTML).join('')+'</div>'; }
       html += '</div>';
