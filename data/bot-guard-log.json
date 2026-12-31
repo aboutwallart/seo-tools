@@ -1,5 +1,21 @@
 [
   {
+    "at": "2026-12-31T21:00:35.538Z",
+    "label": "2026-12-31 night",
+    "segmentName": "Suspected bots 2026-12-31 night",
+    "segmentId": "WtHK4c",
+    "since": "2026-12-31T07:00:35.538Z",
+    "found": 6,
+    "isBurst": false,
+    "addedToWatch": 6,
+    "confirmedFromWatch": 1,
+    "released": 0,
+    "suppressed": 1,
+    "watchlist": 17,
+    "action": "suppressed",
+    "errors": []
+  },
+  {
     "at": "2026-12-31T09:00:18.300Z",
     "label": "2026-12-31 day",
     "since": "2026-12-30T19:00:18.300Z",
@@ -849,18 +865,5 @@
     "watchlist": 6,
     "action": "suppressed",
     "errors": []
-  },
-  {
-    "at": "2026-12-01T21:00:35.255Z",
-    "label": "2026-12-01 night",
-    "since": "2026-12-01T07:00:35.255Z",
-    "found": 1,
-    "isBurst": false,
-    "addedToWatch": 1,
-    "confirmedFromWatch": 0,
-    "released": 0,
-    "suppressed": 0,
-    "watchlist": 9,
-    "action": "watch-only"
   }
 ]
