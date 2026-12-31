@@ -1,4 +1,7 @@
-// printer.js — v2.46 (27 Dec 2026)
+// printer.js — v2.47 (31 Dec 2026)
+// v2.47: read-only diagnostic — etsy-fees-breakdown now also returns `typesSummary`
+//   (every ledger_type seen in the month, signed £ total, count, reference_types, and whether
+//   it is currently counted). No number changes; used to find ignored types (e.g. Offsite Ads).
 // v2.44: AUTO payout fee. Collective / PayPal-less orders carry no fee on the order (fees:[]); we now read the real
 //        processing fee from Shopify Payments (balance transactions / payout) and fill it per order — open month and
 //        closed month. No more hand-typing the fee (e.g. #1713 loads £7.38 by itself). Needs the two payments scopes.
@@ -99,7 +102,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.46';
+const VERSION = '2.47';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -1004,10 +1007,22 @@ function etsyLedgerBreakdown(ledger, txnToReceipt, payToReceipt) {
   const round = x => Math.round(x * 100) / 100;
   const feesRounded = {}; let attributed = 0;
   for (const k in byReceipt) { feesRounded[k] = round(byReceipt[k]); attributed += byReceipt[k]; }
+  // --- read-only diagnostic (v2.47): every ledger_type seen, its signed £ total (negative = charge),
+  //     count, which reference_types it carries, and whether we currently count it. Changes no number above. ---
+  const HANDLED = new Set(['TRANSACTION', 'REGULATORY_OPERATING_FEE', 'PAYMENT_PROCESSING_FEE', 'VAT_SELLER_SERVICES', 'VAT_ON_PROCESSING_FEES', 'SHIPPING_LABELS', 'AUTO_RENEW_EXPIRED', 'RENEW_SOLD_AUTO']);
+  const typesSummary = {};
+  for (const e of ledger) {
+    const lt = String(e.ledger_type);
+    const t = typesSummary[lt] || (typesSummary[lt] = { count: 0, totalGBP: 0, refTypes: {}, counted: HANDLED.has(lt.toUpperCase()) });
+    t.count++; t.totalGBP += (Number(e.amount) || 0) / ETSY_MINOR;
+    const rt = String(e.reference_type || ''); t.refTypes[rt] = (t.refTypes[rt] || 0) + 1;
+  }
+  for (const k in typesSummary) typesSummary[k].totalGBP = round(typesSummary[k].totalGBP);
   return {
     byReceipt: feesRounded,
     listingFeesGBP: round(listing), labelsGBP: round(labels),
-    perOrderFeesGBP: round(perOrderTotal), attributedGBP: round(attributed), unattributedGBP: round(perOrderTotal - attributed)
+    perOrderFeesGBP: round(perOrderTotal), attributedGBP: round(attributed), unattributedGBP: round(perOrderTotal - attributed),
+    typesSummary
   };
 }
 // One Etsy pull for a month: the per-order revenue rows AND the ledger breakdown, with the fee filled in per row.
