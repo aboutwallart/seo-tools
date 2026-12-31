@@ -1,4 +1,7 @@
-// printer.js — v2.47 (31 Dec 2026)
+// printer.js — v2.48 (31 Dec 2026)
+// v2.48: read-only diagnostic — action `etsy-receipt-fees&receipt=NNN&month=YYYY-MM` returns every
+//   ledger line that resolves to one order (type, £, ref, parent, counted?) + orphan fee lines that
+//   resolve to no receipt. No number changes. Used to explain a per-order fee gap.
 // v2.47: read-only diagnostic — etsy-fees-breakdown now also returns `typesSummary`
 //   (every ledger_type seen in the month, signed £ total, count, reference_types, and whether
 //   it is currently counted). No number changes; used to find ignored types (e.g. Offsite Ads).
@@ -102,7 +105,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.47';
+const VERSION = '2.48';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -1688,6 +1691,54 @@ module.exports = async (req, res) => {
         const perOrderFromRows = r2((x.rows || []).reduce((a, r) => a + (Number(r.fee) || 0), 0));
         return res.status(200).json({ ok: true, version: VERSION, month, ...x.breakdown, perOrderFromRows, orders: (x.rows || []).length });
       } catch (e) { return res.status(200).json({ ok: false, version: VERSION, month, error: String(e && e.message || e) }); }
+    }
+
+    // read-only diagnostic (v2.48): every ledger line that resolves to ONE order, + orphan fee lines (resolve to no receipt)
+    if (action === 'etsy-receipt-fees') {
+      const receipt = String(q.receipt || q.order || '').replace(/[^0-9]/g, '');
+      const month = q.month || londonDate().slice(0, 7);
+      if (!receipt) return res.status(400).json({ ok: false, error: 'receipt_missing' });
+      try {
+        const at = await etsyAccessToken();
+        const [y, mm] = month.split('-').map(Number);
+        const min = Math.floor(Date.UTC(y, mm - 1, 1) / 1000);
+        const max = Math.floor(Date.UTC(y, mm, 1) / 1000) - 1;
+        const txnToReceipt = {}; let offset = 0;
+        for (let i = 0; i < 25; i++) {
+          const r = await fetch(`${ETSY_API}/shops/${ETSY_SHOP_ID}/receipts?min_created=${min}&max_created=${max}&limit=100&offset=${offset}`, { headers: { 'x-api-key': ETSY_APIKEY, 'Authorization': 'Bearer ' + at } });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error('etsy_' + r.status);
+          const results = j.results || [];
+          for (const rc of results) for (const t of (rc.transactions || [])) { if (t.transaction_id != null) txnToReceipt[String(t.transaction_id)] = String(rc.receipt_id); }
+          if (results.length < 100) break; offset += 100;
+        }
+        const ledger = await pullEtsyLedger(at, min, max);
+        const payIds = Array.from(new Set(ledger.filter(e => String(e.ledger_type).toUpperCase() === 'PAYMENT_PROCESSING_FEE').map(e => String(e.reference_id))));
+        const payToReceipt = await etsyPaymentsToReceipt(at, payIds);
+        const byId = {}; for (const e of ledger) byId[String(e.entry_id)] = e;
+        const gbp = e => Math.round((Number(e.amount) || 0) / ETSY_MINOR * 100) / 100;
+        const receiptOf = (e, depth) => {
+          if (!e || depth > 4) return null;
+          const lt = String(e.ledger_type);
+          if (e.reference_type === 'receipt') return String(e.reference_id);
+          if (lt === 'transaction') return txnToReceipt[String(e.reference_id)] || null;
+          if (lt.toUpperCase() === 'PAYMENT_PROCESSING_FEE') return payToReceipt[String(e.reference_id)] || null;
+          if (lt === 'vat_seller_services' || lt === 'vat_on_processing_fees') return receiptOf(byId[String(e.parent_entry_id)], depth + 1);
+          return null;
+        };
+        const COUNTED = new Set(['TRANSACTION', 'REGULATORY_OPERATING_FEE', 'PAYMENT_PROCESSING_FEE', 'VAT_SELLER_SERVICES', 'VAT_ON_PROCESSING_FEES']);
+        const row = e => ({ type: String(e.ledger_type), amtGBP: gbp(e), refType: String(e.reference_type || ''), refId: String(e.reference_id), parentId: e.parent_entry_id == null ? null : String(e.parent_entry_id), parentType: byId[String(e.parent_entry_id)] ? String(byId[String(e.parent_entry_id)].ledger_type) : null, resolved: receiptOf(e, 0), counted: COUNTED.has(String(e.ledger_type).toUpperCase()) });
+        const all = ledger.map(row);
+        const SKIP = new Set(['shipping_labels', 'auto_renew_expired', 'renew_sold_auto', 'DISBURSE2', 'PAYMENT_GROSS', 'sales_tax']);
+        const mine = all.filter(x => x.resolved === receipt);
+        const orphanFees = all.filter(x => x.resolved == null && x.amtGBP < 0 && !SKIP.has(x.type));
+        const r2sum = arr => Math.round(arr.reduce((a, x) => a + x.amtGBP, 0) * 100) / 100;
+        return res.status(200).json({
+          ok: true, version: VERSION, receipt, month,
+          toolFeeGBP: r2sum(mine.filter(x => x.counted)), mineSumGBP: r2sum(mine),
+          mine, orphanFees
+        });
+      } catch (e) { return res.status(200).json({ ok: false, version: VERSION, error: String(e && e.message || e) }); }
     }
 
     if (action === 'latest') {
