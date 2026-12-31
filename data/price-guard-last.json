@@ -1,8 +1,8 @@
 {
-  "ranAt": "2026-12-30T07:00:58.179Z",
-  "fixedCount": 8,
+  "ranAt": "2026-12-31T07:00:58.121Z",
+  "fixedCount": 11,
   "minMarkup": 25,
-  "undoId": "guard-2026-12-30T07-00-58-179Z",
+  "undoId": "guard-2026-12-31T07-00-58-121Z",
   "items": [
     {
       "title": "Dino Armchair, With Swivel Base",
@@ -48,17 +48,38 @@
     },
     {
       "title": "Dino Armchair, With Swivel Base",
-      "variant": "Boucle (Contact Us) / Velvet",
+      "variant": "Others (Boucle) / Velvet",
       "from": "599.00",
       "to": 673.88,
       "cost": 539.1
     },
     {
       "title": "Dino Armchair, With Swivel Base",
-      "variant": "Boucle (Contact Us) / Boucle",
+      "variant": "Others (Boucle) / Boucle",
       "from": "599.00",
       "to": 673.88,
       "cost": 539.1
+    },
+    {
+      "title": "Classic Modern Barcelona Chair And Footstool, White Leather",
+      "variant": "Without Stool",
+      "from": "559.00",
+      "to": 628.88,
+      "cost": 503.1
+    },
+    {
+      "title": "Classic Modern Barcelona Chair And Footstool, White Leather",
+      "variant": "With Stool",
+      "from": "599.00",
+      "to": 673.88,
+      "cost": 539.1
+    },
+    {
+      "title": "Classic Modern Barcelona Chair And Footstool, White Leather",
+      "variant": "Stool Only",
+      "from": "199.00",
+      "to": 223.88,
+      "cost": 179.1
     }
   ]
 }
