@@ -246,6 +246,13 @@
           "pb": "business",
           "type": "oneoff",
           "highlight": true
+        },
+        {
+          "id": "motg42l5",
+          "name": "New expense",
+          "amount": 0,
+          "pb": "business",
+          "type": "fixed"
         }
       ]
     }
