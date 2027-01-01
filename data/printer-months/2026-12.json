@@ -1,46 +1,56 @@
 {
   "month": "2026-12",
-  "frozenAt": "2026-12-22T21:14:17.430Z",
+  "frozenAt": "2027-01-01T11:14:07.381Z",
   "currency": "£",
   "totals": {
-    "paper": 80.54,
-    "inkEst": 47.52,
-    "inkFixed": 8.3,
-    "supplies": 427.77,
-    "printerFee": 48.6,
+    "paper": 130.7,
+    "inkEst": 77.44,
+    "inkFixed": 12.3,
+    "supplies": 626.21,
+    "printerFee": 79.2,
     "mounts": 0,
     "waste": 0,
-    "total": 612.73,
-    "inkConsumed": 30.97,
-    "realMetres": 12.6,
-    "calcMetres": 15.69,
+    "total": 925.85,
+    "inkConsumed": 42.92,
+    "realMetres": 15.4,
+    "calcMetres": 24.02,
     "wasteMetres": 0
   },
-  "orderCount": 24,
-  "clientCount": 24,
+  "orderCount": 36,
+  "clientCount": 36,
   "inkByColor": [
     {
       "name": "Light Gray",
-      "dropPct": 3,
-      "cost": 6.61
+      "dropPct": 4,
+      "cost": 8.81
     },
     {
       "name": "Photo Black",
+      "dropPct": 4,
+      "cost": 4.87
+    },
+    {
+      "name": "Light Cyan",
+      "dropPct": 4,
+      "cost": 4.87
+    },
+    {
+      "name": "Gray",
       "dropPct": 3,
       "cost": 3.65
     },
     {
-      "name": "Light Cyan",
-      "dropPct": 2,
-      "cost": 2.44
+      "name": "Cyan",
+      "dropPct": 3,
+      "cost": 3.65
+    },
+    {
+      "name": "Vivid Light Magenta",
+      "dropPct": 3,
+      "cost": 3.65
     },
     {
       "name": "Orange",
-      "dropPct": 2,
-      "cost": 2.44
-    },
-    {
-      "name": "Gray",
       "dropPct": 2,
       "cost": 2.44
     },
@@ -50,32 +60,22 @@
       "cost": 2.44
     },
     {
-      "name": "Cyan",
-      "dropPct": 2,
-      "cost": 2.44
-    },
-    {
       "name": "Yellow",
       "dropPct": 2,
       "cost": 2.44
     },
     {
-      "name": "Vivid Light Magenta",
+      "name": "Violet",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Green",
       "dropPct": 2,
       "cost": 2.44
     },
     {
       "name": "Vivid Magenta",
-      "dropPct": 1,
-      "cost": 1.22
-    },
-    {
-      "name": "Violet",
-      "dropPct": 1,
-      "cost": 1.22
-    },
-    {
-      "name": "Green",
       "dropPct": 1,
       "cost": 1.22
     }
@@ -101,14 +101,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1695",
@@ -130,14 +130,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1696",
@@ -159,14 +159,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 0.65,
+      "paper": 0.69,
       "inkEst": 0,
       "inkFixed": 0.3,
-      "supplies": 13.68,
+      "supplies": 13.65,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 14.63
+      "total": 14.64
     },
     {
       "id": "shopify_#1697",
@@ -188,14 +188,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1698",
@@ -246,14 +246,14 @@
       ],
       "p7500": true,
       "densitySet": true,
-      "paper": 12.83,
+      "paper": 13.86,
       "inkEst": 5.28,
       "inkFixed": 0,
       "supplies": 40.6,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 64.11
+      "total": 65.14
     },
     {
       "id": "shopify_#1700",
@@ -275,14 +275,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1701",
@@ -333,14 +333,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1704",
@@ -362,14 +362,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 0.43,
+      "paper": 0.46,
       "inkEst": 0,
       "inkFixed": 0.2,
-      "supplies": 9.88,
+      "supplies": 9.84,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 10.51
+      "total": 10.5
     },
     {
       "id": "shopify_#1705",
@@ -391,14 +391,14 @@
       ],
       "p7500": true,
       "densitySet": true,
-      "paper": 12.83,
+      "paper": 13.86,
       "inkEst": 5.28,
       "inkFixed": 0,
       "supplies": 40.6,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 64.11
+      "total": 65.14
     },
     {
       "id": "shopify_#1707",
@@ -420,14 +420,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 1.19,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 3.08
+      "total": 3.2
     },
     {
       "id": "shopify_#1708",
@@ -449,14 +449,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1709",
@@ -478,14 +478,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "shopify_#1710",
@@ -507,14 +507,14 @@
       ],
       "p7500": true,
       "densitySet": true,
-      "paper": 12.83,
+      "paper": 13.86,
       "inkEst": 5.28,
       "inkFixed": 0,
       "supplies": 1.69,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 25.2
+      "total": 26.23
     },
     {
       "id": "shopify_#1711",
@@ -536,14 +536,14 @@
       ],
       "p7500": true,
       "densitySet": true,
-      "paper": 7.16,
+      "paper": 7.74,
       "inkEst": 5.28,
       "inkFixed": 0,
       "supplies": 34.25,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 52.09
+      "total": 52.67
     },
     {
       "id": "shopify_#1712",
@@ -565,14 +565,377 @@
       ],
       "p7500": true,
       "densitySet": true,
-      "paper": 7.16,
+      "paper": 7.74,
       "inkEst": 5.28,
       "inkFixed": 0,
       "supplies": 1.69,
       "printerFee": 5.4,
       "mounts": 0,
       "waste": 0,
-      "total": 19.53
+      "total": 20.11
+    },
+    {
+      "id": "shopify_#1714",
+      "orderNo": "#1714",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-25",
+      "customer": "Ruchie Wiederman",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "NURSERYSAFARI 4",
+        "NURSERYUNICORN3",
+        "NURSERY FAIRIES2",
+        "NURSERYUNICORN4"
+      ],
+      "items": [
+        {
+          "sku": "NURSERYSAFARI 4",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        },
+        {
+          "sku": "NURSERYUNICORN3",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        },
+        {
+          "sku": "NURSERY FAIRIES2",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        },
+        {
+          "sku": "NURSERYUNICORN4",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 2.76,
+      "inkEst": 0,
+      "inkFixed": 1.2,
+      "supplies": 4.04,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 8
+    },
+    {
+      "id": "shopify_#1716",
+      "orderNo": "#1716",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-26",
+      "customer": "The Foalyard Collective",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BEDLND102- A2FB MQ"
+      ],
+      "items": [
+        {
+          "sku": "BEDLND102- A2FB MQ",
+          "variant": "Black Frame / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.91,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 52.84
+    },
+    {
+      "id": "shopify_#1717",
+      "orderNo": "#1717",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-26",
+      "customer": "Shamilah Rasul",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BATHBOTOLIV- A4FO SP"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOTOLIV- A4FO SP",
+          "variant": "Oak Frame / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.38,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 27.3,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 29.28
+    },
+    {
+      "id": "shopify_#1719",
+      "orderNo": "#1719",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-27",
+      "customer": "Rob Rella",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LOVE7- A2UN SP"
+      ],
+      "items": [
+        {
+          "sku": "LOVE7- A2UN SP",
+          "variant": "Unframed / A2 16.54 x 23.39 in / 42 x 59.4 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 4.3,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 16.67
+    },
+    {
+      "id": "shopify_#1720",
+      "orderNo": "#1720",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-28",
+      "customer": "lee sharpe",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVLND106- A1FB SP"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND106- A1FB SP",
+          "variant": "Black Frame / 20 x 30 in / 50 x 76 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.69,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.6,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 58.97
+    },
+    {
+      "id": "shopify_#1721",
+      "orderNo": "#1721",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-28",
+      "customer": "Pete Swift",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVLND13- A2UN MQ"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND13- A2UN MQ",
+          "variant": "Unframed / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.91,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.28
+    },
+    {
+      "id": "shopify_#1722",
+      "orderNo": "#1722",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-30",
+      "customer": "The Foalyard Collective",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "KITCITRUS01 - A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "KITCITRUS01 - A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "etsy_#4298790565",
+      "orderNo": "#4298790565",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-31",
+      "customer": "Michael  Fitzgerald ",
+      "country": "IE",
+      "density": "medium",
+      "skus": [
+        "BATHBOT17"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT17",
+          "variant": "Frame: White Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "etsy_#4298132955",
+      "orderNo": "#4298132955",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-31",
+      "customer": "Brenda matthews",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "BATHBOT29"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT29",
+          "variant": "Frame: Black Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 0.94,
+      "inkEst": 0,
+      "inkFixed": 0.4,
+      "supplies": 14.07,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 15.41
+    },
+    {
+      "id": "etsy_#4295132810",
+      "orderNo": "#4295132810",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-27",
+      "customer": "Jennifer Edwards",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "UTBOT009"
+      ],
+      "items": [
+        {
+          "sku": "UTBOT009",
+          "variant": "Frame: Unframed, Size: A2 16.54 x 23.39 in / 42 x 59.4 cm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 2.86,
+      "inkEst": 3.52,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 3.6,
+      "mounts": 0,
+      "waste": 0,
+      "total": 11.67
+    },
+    {
+      "id": "etsy_#4293283966",
+      "orderNo": "#4293283966",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-25",
+      "customer": "Sruthi Kurada",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "LIVJPN3"
+      ],
+      "items": [
+        {
+          "sku": "LIVJPN3",
+          "variant": "Frame: Unframed, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.2
+    },
+    {
+      "id": "etsy_#4291934722",
+      "orderNo": "#4291934722",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-22",
+      "customer": "Tina Fischer",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVLND27"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVLND27",
+          "variant": "Frame: Black Frame, Size: A2 16.54 x 23.39 in / 42 x 59.4 cm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 4.3,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 49.23
     },
     {
       "id": "etsy_#4289129594",
@@ -594,14 +957,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "etsy_#4284357786",
@@ -623,14 +986,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 1.19,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 3.08
+      "total": 3.2
     },
     {
       "id": "etsy_#4283805209",
@@ -681,14 +1044,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 18.87,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 20.76
+      "total": 20.88
     },
     {
       "id": "etsy_#4274874394",
@@ -739,14 +1102,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 1.19,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 3.08
+      "total": 3.2
     },
     {
       "id": "etsy_#4261163099",
@@ -768,14 +1131,14 @@
       ],
       "p7500": false,
       "densitySet": false,
-      "paper": 1.29,
+      "paper": 1.41,
       "inkEst": 0,
       "inkFixed": 0.6,
       "supplies": 1.19,
       "printerFee": 0,
       "mounts": 0,
       "waste": 0,
-      "total": 3.08
+      "total": 3.2
     }
   ],
   "notes": [],
