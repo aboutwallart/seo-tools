@@ -256,6 +256,172 @@
           "highlight": true
         }
       ]
+    },
+    "2027-01": {
+      "rows": [
+        {
+          "id": "mo1",
+          "name": "IOSS-EAS",
+          "amount": 60.06,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true,
+          "highlight": true
+        },
+        {
+          "id": "mo2",
+          "name": "Klaviyo",
+          "amount": 18.5,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo3",
+          "name": "Claude",
+          "amount": 18.34,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo4",
+          "name": "Vercel",
+          "amount": 18.58,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo5",
+          "name": "Microsoft",
+          "amount": 8.49,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo6",
+          "name": "Wix",
+          "amount": 8.28,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo8",
+          "name": "Judge.me",
+          "amount": 11.44,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo9",
+          "name": "Metricool",
+          "amount": 24.2,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo10",
+          "name": "Home",
+          "amount": 835,
+          "pb": "personal",
+          "type": "variable",
+          "variablePending": true
+        },
+        {
+          "id": "mo11",
+          "name": "Cliparts",
+          "amount": 1.94,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true,
+          "highlight": true
+        },
+        {
+          "id": "mo12",
+          "name": "Add Intent",
+          "amount": 174.57,
+          "pb": "business",
+          "type": "fixed"
+        },
+        {
+          "id": "mo13",
+          "name": "Google",
+          "amount": 1.48,
+          "pb": "personal",
+          "type": "fixed"
+        },
+        {
+          "id": "mo14",
+          "name": "GiffGaff plan",
+          "amount": 8,
+          "pb": "personal",
+          "type": "fixed"
+        },
+        {
+          "id": "mo15",
+          "name": "Gym",
+          "amount": 16.99,
+          "pb": "personal",
+          "type": "scheduled",
+          "switchMonth": "2027-05",
+          "switchAmount": 32.99
+        },
+        {
+          "id": "mo16",
+          "name": "iPhone / GiffGaff",
+          "amount": 30.67,
+          "pb": "personal",
+          "type": "installment",
+          "cuotaNow": 33,
+          "cuotaTotal": 36
+        },
+        {
+          "id": "mo17",
+          "name": "Expedia — Ticket Bs As",
+          "amount": 69,
+          "pb": "personal",
+          "type": "installment",
+          "lastMonth": "2027-09"
+        },
+        {
+          "id": "mo19",
+          "name": "Protein #2",
+          "amount": 61.01,
+          "pb": "personal",
+          "type": "installment",
+          "cuotaNow": 2,
+          "cuotaTotal": 3
+        },
+        {
+          "id": "mo20",
+          "name": "Extras shopify",
+          "amount": 3.87,
+          "pb": "business",
+          "type": "variable",
+          "variablePending": true,
+          "highlight": true
+        },
+        {
+          "id": "mo21",
+          "name": "Charity",
+          "amount": 30,
+          "pb": "personal",
+          "type": "fixed",
+          "highlight": true
+        },
+        {
+          "id": "molvhh8m",
+          "name": "New expense",
+          "amount": 0,
+          "pb": "business",
+          "type": "fixed"
+        }
+      ]
     }
   },
   "vinted": {
