@@ -1,6 +1,6 @@
 {
   "month": "2026-12",
-  "frozenAt": "2027-01-01T11:14:07.381Z",
+  "frozenAt": "2027-01-01T11:15:54.492Z",
   "currency": "£",
   "totals": {
     "paper": 130.7,
@@ -626,7 +626,7 @@
       "date": "2026-12-26",
       "customer": "The Foalyard Collective",
       "country": "GB",
-      "density": "medium",
+      "density": "intense",
       "skus": [
         "BEDLND102- A2FB MQ"
       ],
@@ -637,7 +637,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 7.91,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -684,7 +684,7 @@
       "date": "2026-12-27",
       "customer": "Rob Rella",
       "country": "GB",
-      "density": "medium",
+      "density": "light",
       "skus": [
         "LOVE7- A2UN SP"
       ],
@@ -695,7 +695,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 4.3,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -724,7 +724,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 7.69,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -753,7 +753,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 7.91,
       "inkEst": 5.28,
       "inkFixed": 0,
@@ -858,7 +858,7 @@
       "date": "2026-12-27",
       "customer": "Jennifer Edwards",
       "country": "US",
-      "density": "medium",
+      "density": "light",
       "skus": [
         "UTBOT009"
       ],
@@ -869,7 +869,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 2.86,
       "inkEst": 3.52,
       "inkFixed": 0,
@@ -927,7 +927,7 @@
         }
       ],
       "p7500": true,
-      "densitySet": false,
+      "densitySet": true,
       "paper": 4.3,
       "inkEst": 5.28,
       "inkFixed": 0,
