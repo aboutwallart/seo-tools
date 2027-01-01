@@ -1,0 +1,1151 @@
+{
+  "ranAt": "2026-12",
+  "shouldEmail": true,
+  "generatedAt": "2027-01-01T06:00:07.095Z",
+  "month": "2026-12",
+  "currency": "£",
+  "totals": {
+    "paper": 130.7,
+    "inkEst": 77.44,
+    "inkFixed": 12.3,
+    "supplies": 626.21,
+    "printerFee": 79.2,
+    "mounts": 0,
+    "waste": 0,
+    "total": 925.85,
+    "inkConsumed": 42.92,
+    "realMetres": 15.4,
+    "calcMetres": 24.02,
+    "wasteMetres": 0
+  },
+  "orderCount": 36,
+  "clientCount": 36,
+  "inkByColor": [
+    {
+      "name": "Light Gray",
+      "dropPct": 4,
+      "cost": 8.81
+    },
+    {
+      "name": "Photo Black",
+      "dropPct": 4,
+      "cost": 4.87
+    },
+    {
+      "name": "Light Cyan",
+      "dropPct": 4,
+      "cost": 4.87
+    },
+    {
+      "name": "Gray",
+      "dropPct": 3,
+      "cost": 3.65
+    },
+    {
+      "name": "Cyan",
+      "dropPct": 3,
+      "cost": 3.65
+    },
+    {
+      "name": "Vivid Light Magenta",
+      "dropPct": 3,
+      "cost": 3.65
+    },
+    {
+      "name": "Orange",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Matte Black",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Yellow",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Violet",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Green",
+      "dropPct": 2,
+      "cost": 2.44
+    },
+    {
+      "name": "Vivid Magenta",
+      "dropPct": 1,
+      "cost": 1.22
+    }
+  ],
+  "orders": [
+    {
+      "id": "shopify_#1694",
+      "orderNo": "#1694",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-01",
+      "customer": "Karen Chatikyan",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVMIDCEN3- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVMIDCEN3- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1695",
+      "orderNo": "#1695",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-02",
+      "customer": "Amanda Platt",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "NURSERY FAIRIES2- A3FW SP"
+      ],
+      "items": [
+        {
+          "sku": "NURSERY FAIRIES2- A3FW SP",
+          "variant": "White Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1696",
+      "orderNo": "#1696",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-02",
+      "customer": "Diego Ultra",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVLND2- A4FB SP"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND2- A4FB SP",
+          "variant": "Black Frame / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 0.69,
+      "inkEst": 0,
+      "inkFixed": 0.3,
+      "supplies": 13.65,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 14.64
+    },
+    {
+      "id": "shopify_#1697",
+      "orderNo": "#1697",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-04",
+      "customer": "Diego Ultra",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVLND27- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND27- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1698",
+      "orderNo": "#1698",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-05",
+      "customer": "Jason Mckelvie",
+      "country": "GB",
+      "density": "light",
+      "skus": [
+        "BOTTRAD1- A2FO SP"
+      ],
+      "items": [
+        {
+          "sku": "BOTTRAD1- A2FO SP",
+          "variant": "Oak Frame / A2 16.54 x 23.39 in / 42 x 59.4 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 2.06,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 46.99
+    },
+    {
+      "id": "shopify_#1699",
+      "orderNo": "#1699",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-05",
+      "customer": "Catherine Kiamari",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "TRAVSEASIDE03 - A1FO MQ"
+      ],
+      "items": [
+        {
+          "sku": "TRAVSEASIDE03 - A1FO MQ",
+          "variant": "Oak Frame / 20 x 30 in / 50 x 76 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 13.86,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.6,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 65.14
+    },
+    {
+      "id": "shopify_#1700",
+      "orderNo": "#1700",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-06",
+      "customer": "Darren Laterza",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "SEASPEACH1- A3FO SP"
+      ],
+      "items": [
+        {
+          "sku": "SEASPEACH1- A3FO SP",
+          "variant": "Oak Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1701",
+      "orderNo": "#1701",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-06",
+      "customer": "Alick Thomson",
+      "country": "GB",
+      "density": "intense",
+      "skus": [
+        "FIRLIVWILD6- A2FB SP"
+      ],
+      "items": [
+        {
+          "sku": "FIRLIVWILD6- A2FB SP",
+          "variant": "Black Frame / A2 16.54 x 23.39 in / 42 x 59.4 cm / Satin Photo paper 280 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 2.06,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 46.99
+    },
+    {
+      "id": "shopify_#1702",
+      "orderNo": "#1702",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-06",
+      "customer": "Darren Laterza",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "LIVBOT19- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "LIVBOT19- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1704",
+      "orderNo": "#1704",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-08",
+      "customer": "Angie Lamley",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BATHLIVBOTH04- A4FB SP"
+      ],
+      "items": [
+        {
+          "sku": "BATHLIVBOTH04- A4FB SP",
+          "variant": "Black Frame / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 0.46,
+      "inkEst": 0,
+      "inkFixed": 0.2,
+      "supplies": 9.84,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 10.5
+    },
+    {
+      "id": "shopify_#1705",
+      "orderNo": "#1705",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-09",
+      "customer": "MOOAZAA Collective",
+      "country": "GB",
+      "density": "intense",
+      "skus": [
+        "KITTRAVITALY10 - A1FO MQ"
+      ],
+      "items": [
+        {
+          "sku": "KITTRAVITALY10 - A1FO MQ",
+          "variant": "Oak Frame / 20 x 30 in / 50 x 76 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 13.86,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.6,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 65.14
+    },
+    {
+      "id": "shopify_#1707",
+      "orderNo": "#1707",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-13",
+      "customer": "Ian Bussey",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICETRPARISPHOTO1- A3UN SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICETRPARISPHOTO1- A3UN SP",
+          "variant": "Unframed / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.2
+    },
+    {
+      "id": "shopify_#1708",
+      "orderNo": "#1708",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-17",
+      "customer": "Phil Hodges",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICEMIDCEN5- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICEMIDCEN5- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1709",
+      "orderNo": "#1709",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-17",
+      "customer": "Phil Hodges",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVBOTBHGR2- A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVBOTBHGR2- A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "shopify_#1710",
+      "orderNo": "#1710",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-17",
+      "customer": "Terrence Canales",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "LIVLND13- A1UN MQ"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND13- A1UN MQ",
+          "variant": "Unframed / 20 x 30 in / 50 x 76 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 13.86,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 26.23
+    },
+    {
+      "id": "shopify_#1711",
+      "orderNo": "#1711",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-21",
+      "customer": "Reba Kersey",
+      "country": "US",
+      "density": "light",
+      "skus": [
+        "LIVLND8- A2FB MQ"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND8- A2FB MQ",
+          "variant": "Black Frame / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 7.74,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 52.67
+    },
+    {
+      "id": "shopify_#1712",
+      "orderNo": "#1712",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-21",
+      "customer": "Jan Piersol",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "TRLONDONPHOTO1- A2UN MQ"
+      ],
+      "items": [
+        {
+          "sku": "TRLONDONPHOTO1- A2UN MQ",
+          "variant": "Unframed / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 7.74,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.11
+    },
+    {
+      "id": "shopify_#1714",
+      "orderNo": "#1714",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-25",
+      "customer": "Ruchie Wiederman",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "NURSERYSAFARI 4",
+        "NURSERYUNICORN3",
+        "NURSERY FAIRIES2",
+        "NURSERYUNICORN4"
+      ],
+      "items": [
+        {
+          "sku": "NURSERYSAFARI 4",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        },
+        {
+          "sku": "NURSERYUNICORN3",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        },
+        {
+          "sku": "NURSERY FAIRIES2",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        },
+        {
+          "sku": "NURSERYUNICORN4",
+          "variant": "Unframed / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 2.76,
+      "inkEst": 0,
+      "inkFixed": 1.2,
+      "supplies": 4.04,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 8
+    },
+    {
+      "id": "shopify_#1716",
+      "orderNo": "#1716",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-26",
+      "customer": "The Foalyard Collective",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BEDLND102- A2FB MQ"
+      ],
+      "items": [
+        {
+          "sku": "BEDLND102- A2FB MQ",
+          "variant": "Black Frame / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.91,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 52.84
+    },
+    {
+      "id": "shopify_#1717",
+      "orderNo": "#1717",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-26",
+      "customer": "Shamilah Rasul",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BATHBOTOLIV- A4FO SP"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOTOLIV- A4FO SP",
+          "variant": "Oak Frame / A4 8.27 x 11.69 in / 21 x 29.7 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.38,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 27.3,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 29.28
+    },
+    {
+      "id": "shopify_#1719",
+      "orderNo": "#1719",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-27",
+      "customer": "Rob Rella",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LOVE7- A2UN SP"
+      ],
+      "items": [
+        {
+          "sku": "LOVE7- A2UN SP",
+          "variant": "Unframed / A2 16.54 x 23.39 in / 42 x 59.4 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 4.3,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 16.67
+    },
+    {
+      "id": "shopify_#1720",
+      "orderNo": "#1720",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-28",
+      "customer": "lee sharpe",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVLND106- A1FB SP"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND106- A1FB SP",
+          "variant": "Black Frame / 20 x 30 in / 50 x 76 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.69,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.6,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 58.97
+    },
+    {
+      "id": "shopify_#1721",
+      "orderNo": "#1721",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-28",
+      "customer": "Pete Swift",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVLND13- A2UN MQ"
+      ],
+      "items": [
+        {
+          "sku": "LIVLND13- A2UN MQ",
+          "variant": "Unframed / A2 16.54 x 23.39 in / 42 x 59.4 cm / Matte Museum Quality Art Paper 290 gsm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 7.91,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.28
+    },
+    {
+      "id": "shopify_#1722",
+      "orderNo": "#1722",
+      "platform": "shopify",
+      "internal": false,
+      "date": "2026-12-30",
+      "customer": "The Foalyard Collective",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "KITCITRUS01 - A3FB SP"
+      ],
+      "items": [
+        {
+          "sku": "KITCITRUS01 - A3FB SP",
+          "variant": "Black Frame / A3 11.69 x 16.54 in / 29.7 x 42 cm / Satin Photo Paper 280 gsm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "etsy_#4298790565",
+      "orderNo": "#4298790565",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-31",
+      "customer": "Michael  Fitzgerald ",
+      "country": "IE",
+      "density": "medium",
+      "skus": [
+        "BATHBOT17"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT17",
+          "variant": "Frame: White Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "etsy_#4298132955",
+      "orderNo": "#4298132955",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-31",
+      "customer": "Brenda matthews",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "BATHBOT29"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT29",
+          "variant": "Frame: Black Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 0.94,
+      "inkEst": 0,
+      "inkFixed": 0.4,
+      "supplies": 14.07,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 15.41
+    },
+    {
+      "id": "etsy_#4295132810",
+      "orderNo": "#4295132810",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-27",
+      "customer": "Jennifer Edwards",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "UTBOT009"
+      ],
+      "items": [
+        {
+          "sku": "UTBOT009",
+          "variant": "Frame: Unframed, Size: A2 16.54 x 23.39 in / 42 x 59.4 cm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 2.86,
+      "inkEst": 3.52,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 3.6,
+      "mounts": 0,
+      "waste": 0,
+      "total": 11.67
+    },
+    {
+      "id": "etsy_#4293283966",
+      "orderNo": "#4293283966",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-25",
+      "customer": "Sruthi Kurada",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "LIVJPN3"
+      ],
+      "items": [
+        {
+          "sku": "LIVJPN3",
+          "variant": "Frame: Unframed, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.2
+    },
+    {
+      "id": "etsy_#4291934722",
+      "orderNo": "#4291934722",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-22",
+      "customer": "Tina Fischer",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVLND27"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVLND27",
+          "variant": "Frame: Black Frame, Size: A2 16.54 x 23.39 in / 42 x 59.4 cm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": false,
+      "paper": 4.3,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 34.25,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 49.23
+    },
+    {
+      "id": "etsy_#4289129594",
+      "orderNo": "#4289129594",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-19",
+      "customer": "Victoria  Swan",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BATHBOT11"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT11",
+          "variant": "Frame: Oak Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "etsy_#4284357786",
+      "orderNo": "#4284357786",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-15",
+      "customer": "Shelley Andreff",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVBOTHMOD01"
+      ],
+      "items": [
+        {
+          "sku": "LIVBOTHMOD01",
+          "variant": "Frame: Unframed, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.2
+    },
+    {
+      "id": "etsy_#4283805209",
+      "orderNo": "#4283805209",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-15",
+      "customer": "mark godwin",
+      "country": "GB",
+      "density": "intense",
+      "skus": [
+        "LIVBOTHMOD01"
+      ],
+      "items": [
+        {
+          "sku": "LIVBOTHMOD01",
+          "variant": "Frame: Unframed, Size: A2 16.54 x 23.39 in / 42 x 59.4 cm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 2.06,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 1.69,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 14.43
+    },
+    {
+      "id": "etsy_#4281874840",
+      "orderNo": "#4281874840",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-13",
+      "customer": "Megan Angus",
+      "country": "US",
+      "density": "medium",
+      "skus": [
+        "OFFICELIVLND9"
+      ],
+      "items": [
+        {
+          "sku": "OFFICELIVLND9",
+          "variant": "Frame: Black Frame, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 18.87,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 20.88
+    },
+    {
+      "id": "etsy_#4274874394",
+      "orderNo": "#4274874394",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-09",
+      "customer": "Bob Gotelli",
+      "country": "US",
+      "density": "light",
+      "skus": [
+        "BATHBOT57"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT57",
+          "variant": "Frame: Black Frame, Size: 20 x 30 in / 50 x 76 cm"
+        }
+      ],
+      "p7500": true,
+      "densitySet": true,
+      "paper": 3.7,
+      "inkEst": 5.28,
+      "inkFixed": 0,
+      "supplies": 40.6,
+      "printerFee": 5.4,
+      "mounts": 0,
+      "waste": 0,
+      "total": 54.98
+    },
+    {
+      "id": "etsy_#4267547750",
+      "orderNo": "#4267547750",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-05",
+      "customer": "Lorraine Leonard",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "LIVJPN12"
+      ],
+      "items": [
+        {
+          "sku": "LIVJPN12",
+          "variant": "Frame: Unframed, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.2
+    },
+    {
+      "id": "etsy_#4261163099",
+      "orderNo": "#4261163099",
+      "platform": "etsy",
+      "internal": false,
+      "date": "2026-12-03",
+      "customer": "Pete Moon",
+      "country": "GB",
+      "density": "medium",
+      "skus": [
+        "BATHBOT2"
+      ],
+      "items": [
+        {
+          "sku": "BATHBOT2",
+          "variant": "Frame: Unframed, Size: A3 11.69 x 16.54 in / 29.7 x 42 cm"
+        }
+      ],
+      "p7500": false,
+      "densitySet": false,
+      "paper": 1.41,
+      "inkEst": 0,
+      "inkFixed": 0.6,
+      "supplies": 1.19,
+      "printerFee": 0,
+      "mounts": 0,
+      "waste": 0,
+      "total": 3.2
+    }
+  ],
+  "notes": [],
+  "pull": {
+    "shopOk": true,
+    "etsyOk": true
+  }
+}
