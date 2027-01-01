@@ -1,3 +1,16 @@
+// printer.js — v2.51 (1 Jan 2027)
+// v2.51: Royal Mail / month-close pack. (#1) Shared-parcel split now uses the REAL Royal Mail value (the one set by
+//   postage-apply, stored as shippingRM) as the parcel total, so a stale/estimate value on a sibling order can't
+//   inflate it — two orders on one tracking divide the true cost (e.g. £41.98 -> £20.99 each), on open AND closed
+//   months. (#2) Manifest accepts several files; dockets the manifest can't place come back with date / country /
+//   weight / cost plus the month's orders, so the page can assign each by hand. (#4) Month-close now requires both
+//   uploads confirmed (Shopify label costs + Royal Mail files) via close-confirm-upload before it will close.
+//   (#3 needed no change: a closed month already serves via computeRevenueMonth — cost frozen, everything else live.)
+// v2.50: Cancelled + refunded orders no longer vanish. A Shopify Collective order the supplier couldn't fulfil gets
+//   cancelled and fully refunded — the customer's money and the supplier's cost both come back, but Shopify KEEPS the
+//   processing fee on the refund, so that fee is a real loss. Such orders now show again with Money in £0 and
+//   cost/shipping/duties £0, leaving profit = -fee (the fee read automatically from the payout). A cancelled order
+//   that was never charged (no refund) still stays out.
 // printer.js — v2.49 (31 Dec 2026)
 // v2.49: Etsy fees now include `offsite_ads_fee` (Offsite Ads) + `shipping_transaction` per order.
 //   Etsy `sales_tax` (US tax Etsy collects from the buyer and remits) is subtracted from the order's
@@ -108,7 +121,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.49';
+const VERSION = '2.51';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -861,8 +874,8 @@ async function pullShopifyRevenue(monthKey, notes) {
   const [y, m] = monthKey.split('-').map(Number);
   const start = `${monthKey}-01`;
   const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-  const qstr = `created_at:>=${start} created_at:<=${end} AND NOT status:cancelled`;
-  const FIELDS = `name createdAt displayFinancialStatus tags currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} originalTotalDutiesSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}") tags} variant{inventoryItem{unitCost{amount}}}}}}`;
+  const qstr = `created_at:>=${start} created_at:<=${end}`;   // cancelled orders are kept too; only cancelled-and-never-refunded ones are skipped below
+  const FIELDS = `name createdAt cancelledAt displayFinancialStatus tags currentTotalPriceSet{shopMoney{amount currencyCode}} netPaymentSet{shopMoney{amount}} originalTotalDutiesSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} transactions{status kind gateway amountSet{shopMoney{amount currencyCode} presentmentMoney{amount currencyCode}} fees{amount{amount currencyCode} taxAmount{amount}}} fulfillments(first:5){trackingInfo{company number}} lineItems(first:60){edges{node{title quantity sku variantTitle product{inCollection(id:"${OWN_COLLECTION}") tags} variant{inventoryItem{unitCost{amount}}}}}}`;
   const RICH = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{customer{displayName} shippingAddress{name countryCodeV2} ${FIELDS}}}}}`;
   const LEAN = `query($q:String!,$after:String){orders(first:20,query:$q,after:$after){pageInfo{hasNextPage endCursor} edges{node{${FIELDS}}}}}`;
   let useQuery = RICH, warned = false;
@@ -881,6 +894,11 @@ async function pullShopifyRevenue(monthKey, notes) {
     const conn = data.orders || {}; const edges = conn.edges || [];
     for (const e of edges) {
       const n = e.node;
+      // Cancelled orders used to be excluded wholesale. Keep a cancelled order that was REFUNDED (money moved, so the
+      // Shopify fee is a real loss); skip one that was cancelled without ever being charged — same as the old filter.
+      const cancelled = !!n.cancelledAt;
+      const refAmt0 = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) || 0;
+      if (cancelled && !(refAmt0 > 0)) continue;
       const sm = (n.currentTotalPriceSet && n.currentTotalPriceSet.shopMoney) || {};
       const shopCur = sm.currencyCode || '';
       const feeInfo = sumShopifyFees(n.transactions, shopCur);
@@ -925,7 +943,7 @@ async function pullShopifyRevenue(monthKey, notes) {
       if (mpPct > 0) { feeVal = r2(moneyBase * mpPct); feeIsAuto = true; }
       const refundedAmount = Number(n.totalRefundedSet && n.totalRefundedSet.shopMoney && n.totalRefundedSet.shopMoney.amount) || 0;
       out.push({
-        name: n.name, createdAt: n.createdAt,
+        name: n.name, createdAt: n.createdAt, cancelled,
         // Customer name is ALWAYS the shipping-address name (for Collective orders the account/billing name is the retailer, not the buyer).
         customer: (n.shippingAddress && n.shippingAddress.name) || (n.customer && n.customer.displayName) || '',
         country: (n.shippingAddress && n.shippingAddress.countryCodeV2) || '',
@@ -1160,7 +1178,7 @@ async function computeRevenueMonth(month, frozenCosts) {
       cost: baseCost, frame, frameRecovered,
       resellerShip: (o.resellerShip != null ? r2(o.resellerShip) : null),
       retailer: o.retailer || '', supplier: o.supplier || '', marketplace: o.marketplace || '',
-      refunded: !!o.refunded, refundedAmount: r2(o.refundedAmount || 0), collective: isCollective, manual: false
+      refunded: !!o.refunded, refundedAmount: r2(o.refundedAmount || 0), collective: isCollective, cancelled: !!o.cancelled, manual: false
     };
   };
   for (const o of shopRev) autoRows.push(buildAuto(o, 'shopify'));
@@ -1192,6 +1210,7 @@ async function computeRevenueMonth(month, frozenCosts) {
       const mf = fields[r.id] || {};
       // Shipping: hand-typed value wins; otherwise use the reseller default (supplier's shipping charge) when present.
       r.shipping = (mf.shipping != null && String(mf.shipping) !== '') ? r2(Number(mf.shipping) || 0) : r2(Number(r.resellerShip) || 0);
+      r.shippingRM = r2(Number(mf.shippingRM) || 0);   // #1: the REAL Royal Mail parcel cost (set by postage-apply). Authoritative for the shared-parcel split — beats any stale per-order value.
       r.collection = r2(Number(mf.collection) || 0);
       r.customs = r2(Number(mf.customs) || 0);
       r.dispatch = mf.dispatch || '';
@@ -1218,6 +1237,11 @@ async function computeRevenueMonth(month, frozenCosts) {
       if (!(Number(r.customs) > 0) && estC[r.sig] && Number(estC[r.sig].amount) > 0) { r.customs = r2(Number(estC[r.sig].amount)); r.customsEst = true; }
       if (!(Number(r.shipping) > 0) && estS[r.sig] && Number(estS[r.sig].amount) > 0) { r.shipping = r2(Number(estS[r.sig].amount)); r.shippingEst = true; }
     }
+    // Cancelled + refunded order (e.g. Shopify Collective supplier out of stock): the customer's money and the
+    // supplier's cost both come back, so cost / shipping / duties all net to £0. The only real loss is the Shopify fee
+    // Shopify keeps on the refund. Zero the rest so profit shows exactly -fee (Money in stays whatever was kept — £0 on
+    // a full refund). A hand-typed cost/refund is not applied here; these orders are driven entirely by the fee.
+    if (r.cancelled) { r.cost = 0; r.frame = 0; r.frameRecovered = false; r.shipping = 0; r.collection = 0; r.customs = 0; r.customsEst = false; r.shippingEst = false; r.supplierRefund = 0; r.refundManual = 0; }
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund + r.refundManual);
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
@@ -1229,7 +1253,13 @@ async function computeRevenueMonth(month, frozenCosts) {
   for (const r of all) { if (r.tracking && sharedAll[r.tracking] > 1) (trackGroups[r.tracking] = trackGroups[r.tracking] || []).push(r); }
   for (const key in trackGroups) {
     const grp = trackGroups[key];
-    const parcelOf = fld => { let mx = 0, est = false; for (const r of grp) { const v = Number(r[fld]) || 0; if (v > mx) { mx = v; est = !!r[fld + 'Est']; } } return { total: r2(mx), est }; };
+    // The parcel total: for shipping, the REAL Royal Mail value (r.shippingRM) on the order the invoice matched wins —
+    // it's the true cost of the one physical parcel, so a stale/estimate value on a sibling order can't inflate the split.
+    // Fall back to the highest per-order value only when no real RM value is on file yet (e.g. before the invoice is applied).
+    const parcelOf = fld => {
+      if (fld === 'shipping') { let rm = 0; for (const r of grp) { const v = Number(r.shippingRM) || 0; if (v > rm) rm = v; } if (rm > 0) return { total: r2(rm), est: false }; }
+      let mx = 0, est = false; for (const r of grp) { const v = Number(r[fld]) || 0; if (v > mx) { mx = v; est = !!r[fld + 'Est']; } } return { total: r2(mx), est };
+    };
     const sumInv = grp.reduce((a, r) => a + (Number(r.invoiced) || 0), 0);
     const nG = grp.length;
     const splitTo = (fld, info) => {
@@ -1452,9 +1482,12 @@ async function closeCheckForMonth(month) {
   } catch (e) {}
   const vinted = (mo0 && mo0.vinted && mo0.vinted[month] != null) ? r2(Number(mo0.vinted[month])) : null;
   const refundsConfirmed = !!(refObj0 && refObj0.confirmed && refObj0.confirmed[month]);
+  // #4: month-close upload checklist — both must be confirmed before the month can close (so nothing is left hanging).
+  const cu = (rev0 && rev0.closeUploads && rev0.closeUploads[month]) || {};
   return {
     month, densityMissing, noPostage, noUnits, noFee, refundsUnchecked,
     supplierRefunds, supplierRefundTotal, refundsConfirmed,
+    labelsUploaded: !!cu.labels, rmFilesUploaded: !!cu.rmfiles,
     shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
     vinted, alreadyClosed: !!fc
   };
@@ -1531,6 +1564,14 @@ function parseRmInvoice(text) {
     dockets: Array.from(new Set(ship.map(l => l.docket))),
   };
   return out;
+}
+
+// #2b: an invoice docket's posting date ("9 Dec 2026") -> "YYYY-MM", or null when it carries no year.
+function rmPostingMonth(pd) {
+  const pm = String(pd || '').match(/(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\s+(\d{4})/);
+  if (!pm) return null;
+  const mo = RM_MONTHS[pm[2].slice(0, 3).toLowerCase()];
+  return mo ? (pm[3] + '-' + mo) : null;
 }
 
 // ---- Royal Mail "customs supplement" CSV (E-Customs_Supp_Debit), comma- OR pipe-delimited ----
@@ -2069,6 +2110,10 @@ module.exports = async (req, res) => {
       if (check.refundsUnchecked && check.refundsUnchecked.length) {
         return res.status(200).json({ ok: false, error: 'refunds_unchecked', version: VERSION, check });
       }
+      // #4: both month-end uploads (Shopify label costs + Royal Mail files) must be confirmed first — no loose ends.
+      if (!check.labelsUploaded || !check.rmFilesUploaded) {
+        return res.status(200).json({ ok: false, error: 'uploads_unconfirmed', version: VERSION, check });
+      }
       // Money in: freeze the per-order cost (COGS) only — the rest stays live.
       // If the month is ALREADY closed (e.g. closing again just to update Vinted), KEEP the cost frozen at its
       // original value — never re-freeze at today's (maybe higher) prices. Re-open first to refresh the cost.
@@ -2252,7 +2297,12 @@ module.exports = async (req, res) => {
 
       // 1) invoice: total shipping cost per docket (a docket can have >1 service line — sum them), across all invoices
       const costByDocket = {};
-      for (const parsed of invList) for (const l of parsed.lines) { if (l.kind === 'shipping') costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.cost != null ? l.cost : l.net) || 0)); }
+      const metaByDocket = {};   // #2b: per-docket date / country / weight from the invoice, so an UNMATCHED docket still shows enough to place it by hand
+      for (const parsed of invList) for (const l of parsed.lines) {
+        if (l.kind !== 'shipping') continue;
+        costByDocket[l.docket] = r2((costByDocket[l.docket] || 0) + (Number(l.cost != null ? l.cost : l.net) || 0));
+        if (!metaByDocket[l.docket]) metaByDocket[l.docket] = { postingDate: l.postingDate || '', country: l.country || '', weight: Number(l.weightKg) || 0 };
+      }
 
       // 2) xls: group order-rows by docket (Sales order number)
       const platformOf = ch => (/etsy/i.test(String(ch || '')) ? 'etsy' : 'shopify');
@@ -2272,13 +2322,15 @@ module.exports = async (req, res) => {
       const normKey = (plat, ref) => plat + ':' + String(ref || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
       const orderByKey = {};
       for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0, sig: r.sig || null };
+      // #2b: the month's real orders, so the page can offer an "assign to order" picker for any docket the manifest didn't cover.
+      const candidates = (rep.rows || []).filter(r => r && !r.manual && r.platform && r.orderNo).map(r => ({ id: r.id, orderNo: r.orderNo, platform: r.platform, customer: r.customer || '', country: r.country || '', shipping: r2(Number(r.shipping) || 0), tracking: r.tracking || '' }));
 
       // 4) split each invoice docket across its xls order-rows by weight; match to a real order
       const assignments = [], unmatchedDockets = [], unmatchedOrders = [];
       for (const docket of Object.keys(costByDocket)) {
         const cost = costByDocket[docket];
         const drows = rowsByDocket[docket] || [];
-        if (!drows.length) { unmatchedDockets.push({ docket, cost }); continue; }
+        if (!drows.length) { const md = metaByDocket[docket] || {}; const dm = rmPostingMonth(md.postingDate); unmatchedDockets.push({ docket, cost, postingDate: md.postingDate || '', country: md.country || '', weight: md.weight || 0, month: dm, inMonth: dm ? (dm === month) : null }); continue; }
         const totalW = drows.reduce((a, x) => a + (x.weight > 0 ? x.weight : 0), 0);
         const n = drows.length;
         drows.forEach((x, idx) => {
@@ -2307,7 +2359,7 @@ module.exports = async (req, res) => {
         invoiceDate: (invList[0] && invList[0].invoiceDate) || null,
         totalDue: r2(invList.reduce((a, p) => a + (Number(p.totalDue) || 0), 0)),
         invoiceCount: invList.length,
-        assignments, unmatchedDockets, unmatchedOrders,
+        assignments, unmatchedDockets, unmatchedOrders, candidates,
         customs: { total: customsTotal, lines: customsLines },
         shippingTotal: r2(invList.reduce((a, p) => a + (Number(p.summary && p.summary.shippingTotal) || 0), 0)),
         dockets: Array.from(new Set([].concat.apply([], invList.map(p => (p.summary && p.summary.dockets) || []))))
@@ -2610,6 +2662,12 @@ module.exports = async (req, res) => {
         cur.fields = cur.fields || {}; cur.manualRows = cur.manualRows || {};
         cur.fields[id] = cur.fields[id] || {};
         cur.fields[id][field] = value;
+        // #1: postage-apply (body.rm) records the REAL Royal Mail parcel cost separately, so the shared-parcel split
+        // uses it as the source of truth. A plain hand edit of shipping clears it, so the typed value wins instead.
+        if (field === 'shipping') {
+          if (body.rm && typeof value === 'number' && value > 0) cur.fields[id].shippingRM = r2(value);
+          else if (!body.rm) delete cur.fields[id].shippingRM;
+        }
         return cur;
       }, `printer revenue field ${id}.${field}`, { fields: {}, manualRows: {} });
       // Postage-apply passes sig -> record the shipping estimate for this basket + country (last value wins).
@@ -2866,6 +2924,27 @@ module.exports = async (req, res) => {
         return cur;
       }, `printer supplier refunds confirmed ${month}`, { refunds: {}, confirmed: {} });
       return res.status(200).json({ ok: true, version: VERSION, confirmed: true, month });
+    }
+
+    // POST ?action=close-confirm-upload { month, what:'labels'|'rmfiles', value } -> the month-close upload checklist.
+    //   Marks that the Shopify label-costs screenshot (labels) or the Royal Mail files (rmfiles) were uploaded for the
+    //   month. Both must be true before close-month will close (item #4). Persisted per month, so re-closing won't re-ask.
+    if (action === 'close-confirm-upload') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      const what = String(body.what || '');
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      if (what !== 'labels' && what !== 'rmfiles') return res.status(400).json({ ok: false, error: 'bad_what' });
+      const value = !!body.value;
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.closeUploads = cur.closeUploads || {};
+        cur.closeUploads[month] = cur.closeUploads[month] || {};
+        cur.closeUploads[month][what] = value;
+        return cur;
+      }, `printer close-upload ${month}.${what}=${value}`, { fields: {}, manualRows: {}, closeUploads: {} });
+      return res.status(200).json({ ok: true, version: VERSION, month, what, value });
     }
 
     // ----- Part D: manual "Update ink from last month" — turn real cartridge spend into a per-print estimate -----
