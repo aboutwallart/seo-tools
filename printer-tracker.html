@@ -227,7 +227,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.47</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.48</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -510,8 +510,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.52';
-const PAGE_VERSION = '2.47';
+const MIN_BACKEND = '2.53';
+const PAGE_VERSION = '2.48';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1793,18 +1793,49 @@ function renderInvPlan(month,res){
   host.append(el('div',{className:'small',style:'margin:2px 0 10px',textContent:'Matched '+matched+' of '+dockets.length+' dockets · '+money(assignedTotal)+' of '+money(res.shippingTotal)+' postage assigned.'}));
   if(a.length){
     host.append(el('div',{style:'font-weight:600;margin-bottom:4px',textContent:'Postage per order — '+a.length}));
+    const r2p=v=>Math.round((Number(v)||0)*100)/100;
+    // Orders that share one tracking went in ONE parcel → show both order numbers + the parcel split by £ (same as Money in).
+    const cands=res.candidates||[];
+    const candById={}; cands.forEach(c=>{ candById[c.id]=c; });
+    const byTrack={}; cands.forEach(c=>{ if(c.tracking) (byTrack[c.tracking]=byTrack[c.tracking]||[]).push(c); });
+    const parcelByTrack={};
+    a.forEach(x=>{ const me=candById[x.id]; const trk=me&&me.tracking; if(trk&&byTrack[trk]&&byTrack[trk].length>1){ const v=Number(x.shipping)||0; if(v>(parcelByTrack[trk]||0)) parcelByTrack[trk]=v; } });
     const t=el('table',{className:'invtbl'});
     t.append(el('tr',{},[el('th',{textContent:'Order'}),el('th',{textContent:'Docket'}),el('th',{className:'num',textContent:'Weight'}),el('th',{className:'num',textContent:'Postage'}),el('th',{textContent:''})]));
+    const shownTrack={};
     a.forEach(x=>{
-      const changed=(Number(x.existingShip)>0 && Math.abs(Number(x.existingShip)-Number(x.shipping))>0.005);
-      const warn=changed?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingShip)}):el('span',{});
-      t.append(el('tr',{},[
-        el('td',{textContent:(x.orderNo||x.channelRef)+' ('+x.platform+')'}),
-        el('td',{textContent:x.docket}),
-        el('td',{className:'num',textContent:(x.weight||0)+' kg'}),
-        el('td',{className:'num',textContent:money(x.shipping)}),
-        el('td',{},[warn])
-      ]));
+      const me=candById[x.id];
+      const trk=me&&me.tracking;
+      const grp=(trk&&byTrack[trk]&&byTrack[trk].length>1)?byTrack[trk]:null;
+      if(grp){
+        if(shownTrack[trk]) return;
+        shownTrack[trk]=1;
+        const parcel=r2p(parcelByTrack[trk]||Number(x.shipping)||0);
+        const sumInv=grp.reduce((s,c)=>s+(Number(c.invoiced)||0),0);
+        const nG=grp.length;
+        const shares=grp.map(c=>({ orderNo:c.orderNo, platform:c.platform, share: r2p(sumInv>0?parcel*((Number(c.invoiced)||0)/sumInv):parcel/nG) }));
+        const used=r2p(shares.reduce((s,y)=>s+y.share,0));
+        if(shares.length){ let bi=0; shares.forEach((s,i)=>{ if(s.share>shares[bi].share) bi=i; }); const drift=r2p(parcel-used); if(Math.abs(drift)>=0.01) shares[bi].share=r2p(shares[bi].share+drift); }
+        const names=grp.map(c=>(c.orderNo||'')+' ('+c.platform+')').join(' + ');
+        const splitLine=el('div',{className:'small muted',style:'margin-top:2px',textContent:'shared tracking '+trk+' → '+shares.map(s=>s.orderNo+' '+money(s.share)).join(' · ')});
+        t.append(el('tr',{},[
+          el('td',{},[document.createTextNode(names), splitLine]),
+          el('td',{textContent:x.docket}),
+          el('td',{className:'num',textContent:(x.weight||0)+' kg'}),
+          el('td',{className:'num',textContent:money(parcel)}),
+          el('td',{},[el('span',{className:'small muted',textContent:'split '+nG+' ways'})])
+        ]));
+      } else {
+        const changed=(Number(x.existingShip)>0 && Math.abs(Number(x.existingShip)-Number(x.shipping))>0.005);
+        const warn=changed?el('span',{className:'small',style:'color:var(--warn)',textContent:'had '+money(x.existingShip)}):el('span',{});
+        t.append(el('tr',{},[
+          el('td',{textContent:(x.orderNo||x.channelRef)+' ('+x.platform+')'}),
+          el('td',{textContent:x.docket}),
+          el('td',{className:'num',textContent:(x.weight||0)+' kg'}),
+          el('td',{className:'num',textContent:money(x.shipping)}),
+          el('td',{},[warn])
+        ]));
+      }
     });
     host.append(t);
   }
