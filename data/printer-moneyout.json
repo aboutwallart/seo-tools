@@ -419,7 +419,8 @@
           "name": "order 1713 Orsina cancelled",
           "amount": 23.04,
           "pb": "business",
-          "type": "fixed"
+          "type": "oneoff",
+          "highlight": true
         }
       ]
     }
