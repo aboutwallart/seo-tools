@@ -1,4 +1,7 @@
-// printer.js — v2.52 (1 Jan 2027)
+// printer.js — v2.53 (1 Jan 2027)
+// v2.53: rm-ingest candidates now carry each order's invoiced £, so the "Postage per order" preview can show a
+//   shared-tracking parcel split the SAME way Money in does (by £ paid) — the two order numbers on one tracking,
+//   each with its half — instead of the whole parcel value sitting on one order.
 // v2.52: Invoice uploads accept photos/screenshots too. New action `ocr-to-text` transcribes an image invoice
 //   with Claude vision, so a JPG/PNG/screenshot reads the same as a PDF. Nothing changes in how invoices are
 //   parsed afterwards — the transcribed text goes into the exact same path a PDF's text did.
@@ -124,7 +127,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.52';
+const VERSION = '2.53';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -2326,7 +2329,7 @@ module.exports = async (req, res) => {
       const orderByKey = {};
       for (const r of (rep.rows || [])) orderByKey[normKey(r.platform, r.orderNo)] = { id: r.id, orderNo: r.orderNo, platform: r.platform, existingShip: Number(r.shipping) || 0, sig: r.sig || null };
       // #2b: the month's real orders, so the page can offer an "assign to order" picker for any docket the manifest didn't cover.
-      const candidates = (rep.rows || []).filter(r => r && !r.manual && r.platform && r.orderNo).map(r => ({ id: r.id, orderNo: r.orderNo, platform: r.platform, customer: r.customer || '', country: r.country || '', shipping: r2(Number(r.shipping) || 0), tracking: r.tracking || '' }));
+      const candidates = (rep.rows || []).filter(r => r && !r.manual && r.platform && r.orderNo).map(r => ({ id: r.id, orderNo: r.orderNo, platform: r.platform, customer: r.customer || '', country: r.country || '', shipping: r2(Number(r.shipping) || 0), invoiced: r2(Number(r.invoiced) || 0), tracking: r.tracking || '' }));
 
       // 4) split each invoice docket across its xls order-rows by weight; match to a real order
       const assignments = [], unmatchedDockets = [], unmatchedOrders = [];
