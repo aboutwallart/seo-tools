@@ -1,4 +1,7 @@
-// printer.js — v2.51 (1 Jan 2027)
+// printer.js — v2.52 (1 Jan 2027)
+// v2.52: Invoice uploads accept photos/screenshots too. New action `ocr-to-text` transcribes an image invoice
+//   with Claude vision, so a JPG/PNG/screenshot reads the same as a PDF. Nothing changes in how invoices are
+//   parsed afterwards — the transcribed text goes into the exact same path a PDF's text did.
 // v2.51: Royal Mail / month-close pack. (#1) Shared-parcel split now uses the REAL Royal Mail value (the one set by
 //   postage-apply, stored as shippingRM) as the parcel total, so a stale/estimate value on a sibling order can't
 //   inflate it — two orders on one tracking divide the true cost (e.g. £41.98 -> £20.99 each), on open AND closed
@@ -121,7 +124,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.51';
+const VERSION = '2.52';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -2832,6 +2835,37 @@ module.exports = async (req, res) => {
       const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0; // tolerate "£4.52", "4,52", spaces
       matches = matches.map(x => ({ orderNo: String(x.orderNo || '').trim(), cost: toNum(x.cost) })).filter(x => x.orderNo && x.cost > 0);
       return res.status(200).json({ ok: true, version: VERSION, matches });
+    }
+
+    // ----- OCR: transcribe a photo/screenshot of an invoice to plain text (Claude vision) -----
+    // Used when an invoice is uploaded as an image instead of a PDF. The returned text is then fed into the
+    // exact same parser the PDF text used (Royal Mail invoice regex, or the Supplies invoice reader).
+    if (action === 'ocr-to-text') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY not set in Vercel' });
+      const body = await readBody(req);
+      let data = String(body.image || '');
+      let media = String(body.mediaType || '');
+      const m = data.match(/^data:([^;]+);base64,(.*)$/);
+      if (m) { media = media || m[1]; data = m[2]; }
+      if (!data) return res.status(400).json({ ok: false, error: 'image_missing' });
+      if (!media) media = 'image/png';
+      const prompt = 'This image is a photo or screenshot of ONE invoice. Transcribe ALL of its text exactly as printed, line by line, top to bottom. Keep every number, code, date, currency amount and label exactly as shown. Do not summarise, do not reformat into a table, do not add any commentary, and do not leave anything out. Return ONLY the transcribed text.';
+      const ar = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6', max_tokens: 4000,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: media, data } },
+            { type: 'text', text: prompt }
+          ] }]
+        })
+      });
+      const aj = await ar.json().catch(() => ({}));
+      if (!ar.ok) return res.status(502).json({ ok: false, error: 'ocr_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
+      const txt = ((aj.content || []).map(c => c.text || '').join('')) || '';
+      return res.status(200).json({ ok: true, version: VERSION, text: txt });
     }
 
     // ----- Part C: save one order's ink density (used by Part D's real-ink apportioning) -----
