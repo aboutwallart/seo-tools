@@ -1,85 +1,183 @@
 {
-  "ranAt": "2026-12-31T07:00:58.121Z",
-  "fixedCount": 11,
+  "ranAt": "2027-01-01T07:00:57.042Z",
+  "fixedCount": 25,
   "minMarkup": 25,
-  "undoId": "guard-2026-12-31T07-00-58-121Z",
+  "undoId": "guard-2027-01-01T07-00-57-042Z",
   "items": [
     {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "White / Velvet",
+      "title": "Womb Style Chair & Ottoman In Premium Velvet or Linen, White",
+      "variant": "Velvet / Silver",
       "from": "599.00",
       "to": 673.88,
       "cost": 539.1
     },
     {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "White / Boucle",
+      "title": "Womb Style Chair & Ottoman In Premium Velvet or Linen, White",
+      "variant": "Velvet / White (customized)",
+      "from": "759.00",
+      "to": 853.88,
+      "cost": 683.1
+    },
+    {
+      "title": "Womb Style Chair & Ottoman In Premium Velvet or Linen, White",
+      "variant": "Linen / Silver",
+      "from": "699.00",
+      "to": 786.38,
+      "cost": 629.1
+    },
+    {
+      "title": "Womb Style Chair & Ottoman In Premium Velvet or Linen, White",
+      "variant": "Linen / White (customized)",
+      "from": "759.00",
+      "to": 853.88,
+      "cost": 683.1
+    },
+    {
+      "title": "Wishbone Bar Stool Black Ash",
+      "variant": "Oak",
+      "from": "259.00",
+      "to": 291.38,
+      "cost": 233.1
+    },
+    {
+      "title": "Wishbone Bar Stool Black Ash",
+      "variant": "Walnut",
+      "from": "259.00",
+      "to": 291.38,
+      "cost": 233.1
+    },
+    {
+      "title": "Wishbone Bar Stool Black Ash",
+      "variant": "Black",
+      "from": "259.00",
+      "to": 291.38,
+      "cost": 233.1
+    },
+    {
+      "title": "Hans CH25 Lounge Chair, Oiled Oak, Natural Cord",
+      "variant": "Light Oak / No Stool",
+      "from": "459.00",
+      "to": 516.38,
+      "cost": 413.1
+    },
+    {
+      "title": "Hans CH25 Lounge Chair, Oiled Oak, Natural Cord",
+      "variant": "Light Oak / With Stool",
+      "from": "659.00",
+      "to": 741.38,
+      "cost": 593.1
+    },
+    {
+      "title": "Hans CH25 Lounge Chair, Oiled Oak, Natural Cord",
+      "variant": "Dark Oak / No Stool",
+      "from": "459.00",
+      "to": 516.38,
+      "cost": 413.1
+    },
+    {
+      "title": "Hans CH25 Lounge Chair, Oiled Oak, Natural Cord",
+      "variant": "Dark Oak / With Stool",
+      "from": "659.00",
+      "to": 741.38,
+      "cost": 593.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Carrara / Oval 160x90cm",
+      "from": "1099.00",
+      "to": 1236.38,
+      "cost": 989.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Carrara / Oval 180x110cm",
+      "from": "1199.00",
+      "to": 1348.88,
+      "cost": 1079.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Carrara / Oval 200x120cm",
+      "from": "1299.00",
+      "to": 1461.38,
+      "cost": 1169.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Carrara / Round 200cm",
+      "from": "1599.00",
+      "to": 1798.88,
+      "cost": 1439.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Carrara / Others",
+      "from": "1599.00",
+      "to": 1798.88,
+      "cost": 1439.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Others (Marble) / Oval 160x90cm",
+      "from": "1099.00",
+      "to": 1236.38,
+      "cost": 989.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Others (Marble) / Oval 180x110cm",
+      "from": "1199.00",
+      "to": 1348.88,
+      "cost": 1079.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Others (Marble) / Oval 200x120cm",
+      "from": "1299.00",
+      "to": 1461.38,
+      "cost": 1169.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Others (Marble) / Round 200cm",
+      "from": "1599.00",
+      "to": 1798.88,
+      "cost": 1439.1
+    },
+    {
+      "title": "Murcell Oval Dining Table, Marble",
+      "variant": "Others (Marble) / Others",
+      "from": "1599.00",
+      "to": 1798.88,
+      "cost": 1439.1
+    },
+    {
+      "title": "Classic Little Fitz Lounge Chair, Short Hair",
+      "variant": "No",
+      "from": "499.00",
+      "to": 561.38,
+      "cost": 449.1
+    },
+    {
+      "title": "Classic Little Fitz Lounge Chair, Short Hair",
+      "variant": "Yes",
       "from": "559.00",
       "to": 628.88,
       "cost": 503.1
     },
     {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "Olive Green / Velvet",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
+      "title": "Wishbone Bar Stool Walnut",
+      "variant": "",
+      "from": "319.00",
+      "to": 358.88,
+      "cost": 287.1
     },
     {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "Olive Green / Boucle",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
-    },
-    {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "Dark Red / Velvet",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
-    },
-    {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "Dark Red / Boucle",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
-    },
-    {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "Others (Boucle) / Velvet",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
-    },
-    {
-      "title": "Dino Armchair, With Swivel Base",
-      "variant": "Others (Boucle) / Boucle",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
-    },
-    {
-      "title": "Classic Modern Barcelona Chair And Footstool, White Leather",
-      "variant": "Without Stool",
-      "from": "559.00",
-      "to": 628.88,
-      "cost": 503.1
-    },
-    {
-      "title": "Classic Modern Barcelona Chair And Footstool, White Leather",
-      "variant": "With Stool",
-      "from": "599.00",
-      "to": 673.88,
-      "cost": 539.1
-    },
-    {
-      "title": "Classic Modern Barcelona Chair And Footstool, White Leather",
-      "variant": "Stool Only",
-      "from": "199.00",
-      "to": 223.88,
-      "cost": 179.1
+      "title": "Wishbone Bar Stool Natural Ash",
+      "variant": "",
+      "from": "319.00",
+      "to": 358.88,
+      "cost": 287.1
     }
   ]
 }
