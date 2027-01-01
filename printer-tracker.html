@@ -212,6 +212,12 @@
   .invgrid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
   .invfile{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
   .invfile input{min-width:0;font-weight:400}
+  .fbadd{align-self:flex-start;font-weight:600;font-size:12px;padding:6px 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#111;cursor:pointer}
+  .fbadd:hover{background:#f6f7f9}
+  .fblist{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+  .fbchip{display:inline-flex;align-items:center;gap:6px;font-weight:400;font-size:12px;background:#f1f3f5;border-radius:999px;padding:4px 6px 4px 10px;color:#111}
+  .fbchip .fbx{border:none;background:#d9dde2;color:#333;width:16px;height:16px;border-radius:50%;line-height:1;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .fbchip .fbx:hover{background:#c0392b;color:#fff}
   .invmail{background:var(--blue-soft);color:var(--blue);border:1px solid #c9d8fb;border-radius:10px;padding:10px 12px}
   .invtbl{width:100%;border-collapse:collapse;margin-top:8px}
   .invtbl th,.invtbl td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);font-size:13px}
@@ -221,7 +227,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.46</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.47</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -441,9 +447,9 @@
         <p class="small muted" style="margin:4px 0 12px">The weekly invoices come in from the email on their own. At month-end, drop your files below and press <b>Read &amp; match</b>. <b>*</b> = required.</p>
         <div id="invMail" style="margin:0 0 12px"></div>
         <div class="invgrid">
-          <label class="invfile">Manifest .xls <span class="small muted">(Click &amp; Drop) *</span><input id="invXls" type="file" accept=".xls,.xlsx" multiple></label>
-          <label class="invfile">Customs CSVs <span class="small muted">(Invoicing portal) *</span><input id="invCust" type="file" accept=".csv,text/csv" multiple></label>
-          <label class="invfile">Invoice PDF <span class="small muted">(optional)</span><input id="invPdf" type="file" accept="application/pdf"></label>
+          <div class="invfile">Manifest .xls <span class="small muted">(Click &amp; Drop) *</span><input id="invXls" type="file" accept=".xls,.xlsx" multiple hidden><button type="button" class="fbadd" data-for="invXls">+ Add file</button><div class="fblist" id="invXls_list"></div></div>
+          <div class="invfile">Customs CSVs <span class="small muted">(Invoicing portal) *</span><input id="invCust" type="file" accept=".csv,text/csv" multiple hidden><button type="button" class="fbadd" data-for="invCust">+ Add file</button><div class="fblist" id="invCust_list"></div></div>
+          <div class="invfile">Invoice <span class="small muted">(PDF or photo · optional)</span><input id="invPdf" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" multiple hidden><button type="button" class="fbadd" data-for="invPdf">+ Add file</button><div class="fblist" id="invPdf_list"></div></div>
           <label class="invfile">Month<input id="invMonth" type="month"></label>
         </div>
         <p class="small muted" style="margin:10px 0 0"><b>Postage</b> (Manifest .xls) — split by weight across each order into the <b>Ship</b> column. <b>Customs</b> (CSVs) — download your <b>E-Customs_Supp_Debit</b> rows from the Invoicing portal; I add each charge to its order's <b>Cust</b> column, matched by tracking.</p>
@@ -460,7 +466,7 @@
         <h2>Shopify charges</h2>
         <p class="small muted" style="margin:4px 0 12px">Export your Shopify bill as a CSV (Shopify admin → Settings → Billing → the month's bill → Export) and drop it here. I read the <b>duty + plan</b> into one <b>“Extras shopify”</b> line in Money out, add any <b>paid apps</b> as their own lines, skip shipping (already on your orders) and £0 apps, and <b>ask</b> before adding anything new or changed.</p>
         <div class="invgrid">
-          <label class="invfile">Charges CSV<input id="shopCsv" type="file" accept=".csv,text/csv"></label>
+          <div class="invfile">Charges CSV<input id="shopCsv" type="file" accept=".csv,text/csv" multiple hidden><button type="button" class="fbadd" data-for="shopCsv">+ Add file</button><div class="fblist" id="shopCsv_list"></div></div>
           <label class="invfile">Month<input id="shopMonth" type="month"></label>
         </div>
         <button id="shopRead" class="btn" style="margin-top:12px">Read charges</button>
@@ -473,9 +479,9 @@
     <div class="ipane" id="isub-supplies">
       <div class="card">
         <h2>Supplier invoice</h2>
-        <p class="small muted" style="margin:4px 0 12px">Upload a supplier invoice (PDF) whenever you buy stock. I read it, match each item to a supply in your <b>Supplies list</b>, work out the price per unit and update it. The first time I see an item I ask which supply it is — after that it's automatic. Nothing goes to Money out: supplies are paid back when you sell the product.</p>
+        <p class="small muted" style="margin:4px 0 12px">Upload a supplier invoice (PDF, photo or screenshot) whenever you buy stock. I read it, match each item to a supply in your <b>Supplies list</b>, work out the price per unit and update it. The first time I see an item I ask which supply it is — after that it's automatic. Nothing goes to Money out: supplies are paid back when you sell the product.</p>
         <div class="invgrid">
-          <label class="invfile">Supplier invoice PDF<input id="supInvPdf" type="file" accept="application/pdf"></label>
+          <div class="invfile">Supplier invoice <span class="small muted">(PDF or photo)</span><input id="supInvPdf" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" multiple hidden><button type="button" class="fbadd" data-for="supInvPdf">+ Add file</button><div class="fblist" id="supInvPdf_list"></div></div>
         </div>
         <button id="supInvRead" class="btn" style="margin-top:12px">Read invoice</button>
         <div id="supInvMsg" class="small" style="margin-top:8px"></div>
@@ -504,8 +510,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.51';
-const PAGE_VERSION = '2.46';
+const MIN_BACKEND = '2.52';
+const PAGE_VERSION = '2.47';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1611,6 +1617,15 @@ function wireEvents(){
 // ===================== UPLOAD INVOICES (Royal Mail / Shopify / Supplies) =====================
 let invWired=false, invPdfText='', invXlsRows=null, invMailCount=0, invCustTexts=[];
 let shopCsvRows=null, supInvText='';
+// ---- File baskets: "+ Add file" adds to a list (one at a time or several), ✕ removes, and the field's data is rebuilt from ALL files. ----
+const FBASKETS={};
+function fbEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fbRender(id){ const b=FBASKETS[id]; const box=document.getElementById(id+'_list'); if(!b||!box) return; box.innerHTML=b.files.map((f,i)=>'<span class="fbchip">'+fbEsc(f.name)+'<button type="button" class="fbx" data-fb="'+id+'" data-i="'+i+'" title="Remove">×</button></span>').join(''); }
+function attachBasket(id,rebuild){ const inp=document.getElementById(id); if(!inp) return; FBASKETS[id]={files:[],rebuild}; inp.onchange=async()=>{ const picked=Array.from(inp.files||[]); inp.value=''; if(!picked.length) return; const b=FBASKETS[id]; for(const f of picked){ if(!b.files.some(x=>x.name===f.name&&x.size===f.size)) b.files.push(f); } fbRender(id); try{ await b.rebuild(b.files); }catch(e){} }; const btn=document.querySelector('.fbadd[data-for="'+id+'"]'); if(btn) btn.onclick=()=>inp.click(); }
+document.addEventListener('click',ev=>{ const x=ev.target&&ev.target.closest&&ev.target.closest('.fbx'); if(!x) return; const id=x.dataset.fb, i=+x.dataset.i; const b=FBASKETS[id]; if(!b) return; b.files.splice(i,1); fbRender(id); try{ b.rebuild(b.files); }catch(e){} });
+function fileToDataUrl(file){ return new Promise((res,rej)=>{ const rd=new FileReader(); rd.onload=()=>res(String(rd.result||'')); rd.onerror=()=>rej(new Error('file read error')); rd.readAsDataURL(file); }); }
+// An invoice can be a PDF (read in the browser) or a photo/screenshot (transcribed to text by Claude via ocr-to-text).
+async function readInvoiceText(file,say){ const name=(file.name||'').toLowerCase(); const isPdf=(file.type==='application/pdf')||name.endsWith('.pdf'); if(isPdf) return await readPdfText(file); if(say) say('Reading the image with OCR…'); const dataUrl=await fileToDataUrl(file); const r=await api('ocr-to-text',{body:{image:dataUrl}}); if(!r||!r.ok) throw new Error((r&&r.error)||'OCR failed'); return String(r.text||''); }
 function switchInvSub(name){
   document.querySelectorAll('.isubtabs button').forEach(b=>b.classList.toggle('active', b.dataset.isub===name));
   document.querySelectorAll('.ipane').forEach(p=>p.classList.toggle('show', p.id==='isub-'+name));
@@ -1619,17 +1634,17 @@ function drawInvoices(){
   if(!$('#invMonth').value) $('#invMonth').value=thisMonth();
   if($('#shopMonth') && !$('#shopMonth').value) $('#shopMonth').value=thisMonth();
   if(!invWired){ invWired=true;
-    $('#invPdf').onchange=async()=>{ invPdfText=''; const f=$('#invPdf').files&&$('#invPdf').files[0]; if(!f) return; invSay('Reading the PDF…'); try{ invPdfText=await readPdfText(f); invSay('PDF read.'); }catch(e){ invSay('Could not read the PDF — '+(e&&e.message||e),true); } };
-    $('#invXls').onchange=async()=>{ invXlsRows=null; const fs=$('#invXls').files; if(!fs||!fs.length) return; invSay('Reading the manifest…'); try{ let acc=[], seen={}; for(const f of fs){ for(const r of (await readManifestRows(f))){ const k=(r.docket||'')+'|'+(r.channelRef||'')+'|'+(r.tracking||''); if(seen[k]) continue; seen[k]=1; acc.push(r); } } invXlsRows=acc; invSay('Manifest read — '+invXlsRows.length+' order(s)'+(fs.length>1?(' from '+fs.length+' files'):'')+'.'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } };
-    $('#invCust').onchange=async()=>{ invCustTexts=[]; const fs=$('#invCust').files; if(!fs||!fs.length) return; invSay('Reading customs CSVs…'); try{ for(const f of fs){ invCustTexts.push(await readTextFile(f)); } invSay('Customs CSVs read — '+invCustTexts.length+' file(s).'); }catch(e){ invSay('Could not read a CSV — '+(e&&e.message||e),true); } };
+    attachBasket('invPdf', async (files)=>{ invPdfText=''; if(!files.length) return; invSay('Reading the invoice…'); try{ const parts=[]; for(const f of files){ parts.push(await readInvoiceText(f,invSay)); } invPdfText=parts.join('\n'); invSay('Invoice read'+(files.length>1?(' — '+files.length+' files'):'')+'.'); }catch(e){ invSay('Could not read the invoice — '+(e&&e.message||e),true); } });
+    attachBasket('invXls', async (files)=>{ invXlsRows=null; if(!files.length){ invSay(''); return; } invSay('Reading the manifest…'); try{ let acc=[], seen={}; for(const f of files){ for(const r of (await readManifestRows(f))){ const k=(r.docket||'')+'|'+(r.channelRef||'')+'|'+(r.tracking||''); if(seen[k]) continue; seen[k]=1; acc.push(r); } } invXlsRows=acc; invSay('Manifest read — '+invXlsRows.length+' order(s)'+(files.length>1?(' from '+files.length+' files'):'')+'.'); }catch(e){ invSay('Could not read the .xls — '+(e&&e.message||e),true); } });
+    attachBasket('invCust', async (files)=>{ invCustTexts=[]; if(!files.length){ invSay(''); return; } invSay('Reading customs CSVs…'); try{ for(const f of files){ invCustTexts.push(await readTextFile(f)); } invSay('Customs CSVs read — '+invCustTexts.length+' file(s).'); }catch(e){ invSay('Could not read a CSV — '+(e&&e.message||e),true); } });
     $('#invRead').onclick=runInvoice;
     $('#invMonth').onchange=()=>{ $('#invPlan').innerHTML=''; const cp=$('#invCustPlan'); if(cp) cp.innerHTML=''; invSay(''); loadMailInvoices(); };
     // Shopify charges CSV
-    $('#shopCsv').onchange=async()=>{ shopCsvRows=null; const f=$('#shopCsv').files&&$('#shopCsv').files[0]; if(!f) return; shopSay('Reading the CSV…'); try{ shopCsvRows=await readCsvFile(f); shopSay('CSV read — '+shopCsvRows.length+' line(s).'); }catch(e){ shopSay('Could not read the CSV — '+(e&&e.message||e),true); } };
+    attachBasket('shopCsv', async (files)=>{ shopCsvRows=null; if(!files.length){ shopSay(''); return; } shopSay('Reading the CSV…'); try{ let acc=[]; for(const f of files){ acc=acc.concat(await readCsvFile(f)); } shopCsvRows=acc; shopSay('CSV read — '+shopCsvRows.length+' line(s)'+(files.length>1?(' from '+files.length+' files'):'')+'.'); }catch(e){ shopSay('Could not read the CSV — '+(e&&e.message||e),true); } });
     $('#shopRead').onclick=runShopify;
     $('#shopMonth').onchange=()=>{ $('#shopPlan').innerHTML=''; shopSay(''); };
-    // Supplier invoice PDF
-    $('#supInvPdf').onchange=async()=>{ supInvText=''; const f=$('#supInvPdf').files&&$('#supInvPdf').files[0]; if(!f) return; supInvSay('Reading the PDF…'); try{ supInvText=await readPdfText(f); supInvSay('PDF read.'); }catch(e){ supInvSay('Could not read the PDF — '+(e&&e.message||e),true); } };
+    // Supplier invoice (PDF or photo)
+    attachBasket('supInvPdf', async (files)=>{ supInvText=''; if(!files.length) return; supInvSay('Reading the invoice…'); try{ const parts=[]; for(const f of files){ parts.push(await readInvoiceText(f,supInvSay)); } supInvText=parts.join('\n'); supInvSay('Invoice read'+(files.length>1?(' — '+files.length+' files'):'')+'.'); }catch(e){ supInvSay('Could not read the invoice — '+(e&&e.message||e),true); } });
     $('#supInvRead').onclick=runSupplierInvoice;
     // Supplier refunds
     if($('#refRead')) $('#refRead').onclick=runSupplierRefund;
@@ -1742,7 +1757,7 @@ async function runInvoice(){
   const parts=[];
   // ---- Postage (manifest + invoice) ----
   if(hasShip){
-    if(!invPdfText&&!invMailCount){ parts.push('postage: no invoice yet (add the PDF or wait for the email)'); }
+    if(!invPdfText&&!invMailCount){ parts.push('postage: no invoice yet (add an invoice or wait for the email)'); }
     else{
       const body=invPdfText?{month,invoiceText:invPdfText,rows:invXlsRows}:{month,rows:invXlsRows};
       let res; try{ res=await api('rm-ingest',{body}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
@@ -1970,7 +1985,7 @@ function renderShopPlan(month,res){
 // ---------- Supplier invoice (Supplies) ----------
 function supInvSay(t,bad){ const m=$('#supInvMsg'); if(!m)return; m.innerHTML=''; m.append(el('span',{className:bad?'neg':'',textContent:t})); }
 async function runSupplierInvoice(){
-  if(!supInvText){ supInvSay('Add the supplier invoice PDF first.',true); return; }
+  if(!supInvText){ supInvSay('Add the supplier invoice first.',true); return; }
   supInvSay('Reading the invoice…');
   let res; try{ res=await api('supplies-read-invoice',{body:{text:supInvText}}); }catch(e){ res={ok:false,error:String(e&&e.message||e)}; }
   if(!res||!res.ok){ supInvSay('Could not read — '+((res&&res.error)||'error'),true); return; }
