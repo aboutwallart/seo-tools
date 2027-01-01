@@ -1,5 +1,12 @@
 [
   {
+    "id": "guard-2027-01-01T07-00-57-042Z",
+    "createdAt": "2027-01-01T07:00:57.042Z",
+    "count": 25,
+    "source": "price-guard",
+    "reverted": false
+  },
+  {
     "id": "guard-2026-12-31T07-00-58-121Z",
     "createdAt": "2026-12-31T07:00:58.121Z",
     "count": 11,
@@ -697,13 +704,6 @@
     "vendors": [
       "Jōbū Home"
     ],
-    "reverted": false
-  },
-  {
-    "id": "guard-2026-09-21T07-00-58-605Z",
-    "createdAt": "2026-09-21T07:00:58.605Z",
-    "count": 37,
-    "source": "price-guard",
     "reverted": false
   }
 ]
