@@ -254,6 +254,13 @@
           "pb": "business",
           "type": "oneoff",
           "highlight": true
+        },
+        {
+          "id": "mohee25w",
+          "name": "New expense",
+          "amount": 0,
+          "pb": "business",
+          "type": "fixed"
         }
       ]
     },
