@@ -1,5 +1,21 @@
 [
   {
+    "at": "2027-01-01T09:00:18.397Z",
+    "label": "2027-01-01 day",
+    "segmentName": "Suspected bots 2027-01-01 day",
+    "segmentId": "XAFfHD",
+    "since": "2026-12-31T19:00:18.397Z",
+    "found": 1,
+    "isBurst": false,
+    "addedToWatch": 1,
+    "confirmedFromWatch": 2,
+    "released": 0,
+    "suppressed": 2,
+    "watchlist": 16,
+    "action": "suppressed",
+    "errors": []
+  },
+  {
     "at": "2026-12-31T21:00:35.538Z",
     "label": "2026-12-31 night",
     "segmentName": "Suspected bots 2026-12-31 night",
@@ -849,21 +865,5 @@
     "suppressed": 0,
     "watchlist": 7,
     "action": "watch-only"
-  },
-  {
-    "at": "2026-12-02T09:00:18.364Z",
-    "label": "2026-12-02 day",
-    "segmentName": "Suspected bots 2026-12-02 day",
-    "segmentId": "WnYMTb",
-    "since": "2026-12-01T19:00:18.364Z",
-    "found": 0,
-    "isBurst": false,
-    "addedToWatch": 0,
-    "confirmedFromWatch": 3,
-    "released": 0,
-    "suppressed": 3,
-    "watchlist": 6,
-    "action": "suppressed",
-    "errors": []
   }
 ]
