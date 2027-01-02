@@ -1,4 +1,11 @@
-// printer.js — v2.54 (2 Jan 2027)
+// printer.js — v2.55 (2 Jan 2027)
+// v2.55: Shopify bill is handled "mes vencido". A Shopify bill belongs to the month BEFORE its bill date (Shopify
+//   bills in arrears), so shopify-charges-plan now reads the bill's date, subtracts one month, and applies the
+//   duty/plan/apps to THAT month — ignoring the month picked in the UI (so a bill dropped on the wrong month still
+//   lands on the right one). It no longer drops rows by date. Duty stays in the "Extras shopify" line. It also
+//   reconciles the bill's shipping (count + total) against the shipping already entered in Money in for that month,
+//   and flags anything missing or any total mismatch. doc-extract (shopify) now also returns the bill date and a
+//   shipping summary {total, count}.
 // v2.54: New `doc-extract` action. The page can now drop ANY document (PDF, photo or screenshot) into the
 //   Royal Mail manifest, Customs, Shopify-charges and Supplier fields, not just the native .xls/.csv. The page turns
 //   the file into text (PDF text, or OCR for a photo) and asks Claude to pull out the fields for that document kind
@@ -132,7 +139,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.54';
+const VERSION = '2.55';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -2412,13 +2419,22 @@ module.exports = async (req, res) => {
     if (action === 'shopify-charges-plan') {
       if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
       const body = await readBody(req);
-      const month = String(body.month || '').slice(0, 7);
-      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
       const rows = Array.isArray(body.rows) ? body.rows : [];
+      const selMonth = String(body.selectedMonth || body.month || '').slice(0, 7);
       const norm = s => String(s == null ? '' : s).trim();
       const key = s => norm(s).toLowerCase().replace(/[^a-z0-9]/g, '');
       const toNum = v => Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')) || 0;
       const getF = (o, names) => { for (const k of Object.keys(o)) { if (names.indexOf(key(k)) >= 0) return o[k]; } return ''; };
+      // --- "Mes vencido": a Shopify bill belongs to the month BEFORE its bill date. Work out the bill month (from the
+      //     bill date the page read, else from the latest charge date in the rows), subtract one month, and apply
+      //     EVERYTHING to that month — ignoring the UI's selected month, so a bill dropped on the wrong month still lands right.
+      let billMonth = '';
+      if (/^\d{4}-\d{2}/.test(String(body.billDate || ''))) billMonth = String(body.billDate).slice(0, 7);
+      if (!billMonth) { let mx = ''; for (const o of rows) { if (!o || typeof o !== 'object') continue; const d = norm(getF(o, ['date', 'chargedate', 'billingdate'])); const mk = /^\d{4}-\d{2}/.test(d) ? d.slice(0, 7) : ''; if (mk && mk > mx) mx = mk; } billMonth = mx; }
+      let monthGuessed = false;
+      let month = prevMonthYm(billMonth);
+      if (!month) { month = selMonth; monthGuessed = true; billMonth = ''; }
+      if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: 'month_undetermined' });
       function classify(cat) {
         const c = key(cat);
         if (c.indexOf('shipping') >= 0) return 'shipping';
@@ -2428,19 +2444,17 @@ module.exports = async (req, res) => {
         return 'unknown';
       }
       let dutyTotal = 0, planTotal = 0; const appMap = {}; const unknowns = [];
-      let usedRows = 0, skippedMonth = 0;
+      let usedRows = 0; let shipRowsTotal = 0, shipRowsCount = 0;
+      // The whole bill is ONE billing cycle -> one "mes vencido", so we keep every row (no per-row month filter).
       for (const o of rows) {
         if (!o || typeof o !== 'object') continue;
-        const dateStr = norm(getF(o, ['date', 'chargedate', 'billingdate']));
-        const mk = dateStr.slice(0, 7);
-        if (/^\d{4}-\d{2}/.test(dateStr) && mk !== month) { skippedMonth++; continue; } // keep only this month (keep rows with no date)
         usedRows++;
         const cat = getF(o, ['chargecategory', 'category']);
         const amt = toNum(getF(o, ['amount']));
         const appName = norm(getF(o, ['app', 'appname']));
         const desc = norm(getF(o, ['description', 'desc']));
         const kind = classify(cat);
-        if (kind === 'shipping') continue;
+        if (kind === 'shipping') { shipRowsTotal += amt; shipRowsCount++; continue; }
         if (kind === 'duty') { dutyTotal += amt; continue; }
         if (kind === 'plan') { planTotal += amt; continue; }
         if (kind === 'app') {
@@ -2467,9 +2481,20 @@ module.exports = async (req, res) => {
         else if (Math.abs((Number(ex.amount) || 0) - a.amount) > 0.005) appsChanged.push({ name: a.name, oldAmount: r2(Number(ex.amount) || 0), newAmount: a.amount, id: ex.id });
         else appsSame.push({ name: a.name, amount: a.amount });
       });
-      return res.status(200).json({ ok: true, version: VERSION, month, usedRows, skippedMonth,
+      // --- Shipping reconciliation: the bill's labels (count + total) vs the shipping already entered in Money in for
+      //     this month. We do NOT add shipping here (it is already on each order) — we only check nothing is missing.
+      const billShip = (body.billShip && typeof body.billShip === 'object') ? body.billShip : null;
+      const billShipTotal = r2(billShip ? (Number(billShip.total) || 0) : shipRowsTotal);
+      const billShipCount = Math.round(billShip ? (Number(billShip.count) || 0) : shipRowsCount);
+      let haveShipTotal = 0, haveShipCount = 0;
+      try { const rep = await computeRevenueMonth(month, null); const sh = (rep.rows || []).filter(r => r && r.platform === 'shopify' && (Number(r.shipping) || 0) > 0.005); haveShipCount = sh.length; haveShipTotal = r2(sh.reduce((a, r) => a + (Number(r.shipping) || 0), 0)); } catch (e) {}
+      const shipDiff = r2(billShipTotal - haveShipTotal);
+      const shipReconcile = { billTotal: billShipTotal, billCount: billShipCount, haveTotal: haveShipTotal, haveCount: haveShipCount,
+        missingCount: Math.max(0, billShipCount - haveShipCount), diff: shipDiff,
+        ok: (billShipCount > 0 ? (billShipCount === haveShipCount && Math.abs(shipDiff) <= 0.02) : (Math.abs(shipDiff) <= 0.02)) };
+      return res.status(200).json({ ok: true, version: VERSION, month, billMonth, applyMonth: month, monthGuessed, usedRows, skippedMonth: 0,
         extras: { duty: dutyTotal, plan: planTotal, total: extrasTotal, existingAmount: extrasExisting ? r2(Number(extrasExisting.amount) || 0) : null, existingId: extrasExisting ? extrasExisting.id : null },
-        appsToAdd, appsChanged, appsSame, unknowns });
+        appsToAdd, appsChanged, appsSame, unknowns, shipReconcile });
     }
 
     // POST ?action=supplies-read-invoice  { text }  -> Haiku reads a supplier invoice (any layout), extracts the
@@ -2897,8 +2922,8 @@ module.exports = async (req, res) => {
           + 'One object per parcel/charge. amount is the money charged (a number). Copy ref, tracking and date exactly. If a field is missing use "". If you find no charges return {"rows":[]}.';
       } else if (kind === 'shopify') {
         prompt = 'You are reading the text of ONE Shopify bill / invoice (the monthly charges: plan/subscription, duties, and app charges). Return ONLY JSON, no prose:\n'
-          + '{"rows":[{"date":"<charge date YYYY-MM-DD if shown, else empty>","category":"<one of: Subscription, Duty, Application, Shipping, Other>","amount":<amount in GBP as a number>,"app":"<app name if this is an app charge, else empty>","description":"<short description of the line>"}]}\n'
-          + 'One object per charge line. Use "Subscription" for the Shopify plan, "Duty" for duties/taxes on orders, "Application" for a paid app (put the app name in app), "Shipping" for shipping labels, "Other" otherwise. amount as a number. If you find no charges return {"rows":[]}.';
+          + '{"billDate":"<the bill date — its \\"Paid on\\" or \\"Billing cycle\\" date — as YYYY-MM-DD>","shipping":{"total":<the Shipping total in GBP as a number>,"count":<the number of shipping items/fees/labels, e.g. from \\"10 Fees\\" or \\"Shipping (10 items)\\">},"rows":[{"category":"<one of: Subscription, Duty, Application, Shipping, Other>","amount":<amount in GBP as a number>,"app":"<app name if this is an app charge, else empty>","description":"<short description of the line>"}]}\n'
+          + 'billDate MUST be the bill\'s own date (Paid on / Billing cycle), not a line-item period. shipping = the Shipping section total and item count (0/0 if there is no shipping). rows: one object per charge line. Use "Subscription" for the Shopify plan, "Duty" for duty/import-tax fees, "Application" for a paid app (put the app name in app), "Shipping" for shipping labels, "Other" otherwise. amount as a number. If you find no charges return {"billDate":"","shipping":{"total":0,"count":0},"rows":[]}.';
       } else {
         return res.status(400).json({ ok: false, error: 'bad_kind' });
       }
@@ -2913,7 +2938,10 @@ module.exports = async (req, res) => {
       let parsed = { rows: [] };
       try { const jm = out.match(/\{[\s\S]*\}/); parsed = JSON.parse(jm ? jm[0] : out); } catch (e) {}
       const rows = Array.isArray(parsed.rows) ? parsed.rows : [];
-      return res.status(200).json({ ok: true, version: VERSION, kind, rows });
+      const billDate = String(parsed.billDate || '');
+      const sh = (parsed.shipping && typeof parsed.shipping === 'object') ? parsed.shipping : {};
+      const shipping = { total: r2(Number(sh.total) || 0), count: Math.round(Number(sh.count) || 0) };
+      return res.status(200).json({ ok: true, version: VERSION, kind, rows, billDate, shipping });
     }
 
     // ----- Part C: save one order's ink density (used by Part D's real-ink apportioning) -----
