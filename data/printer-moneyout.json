@@ -255,6 +255,15 @@
           "pb": "business",
           "type": "oneoff",
           "highlight": true
+        },
+        {
+          "id": "shopapp-2026-12-judge-me-reviews",
+          "name": "Judge.me Reviews",
+          "amount": 11.91,
+          "pb": "business",
+          "type": "variable",
+          "info": "Shopify app · 2026-12",
+          "variablePending": false
         }
       ]
     },
