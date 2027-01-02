@@ -1,4 +1,8 @@
-// printer.js — v2.56 (2 Jan 2027)
+// printer.js — v2.57 (2 Jan 2027)
+// v2.57: (1) github_put_conflict fix — ghGet now reads with cache-busting (no-cache header + unique param) so GitHub
+//   never serves a stale SHA right after a burst of writes (e.g. the 6 postage saves before a customs save), and
+//   ghUpdate retries more times with a longer backoff to ride out GitHub's propagation lag. (2) save-vinted action +
+//   vintedDate stamp so the close-month "Vinted" box can go green same-day (close-check returns vintedToday).
 // v2.56: Close-the-month checklist — "same-day" green + cancel a no-postage order. The three month-end items
 //   (Shopify label costs, Royal Mail files, Shopify invoice) now go green ONLY when their data was applied/confirmed
 //   ON the day you close the month: close-confirm-upload stores the London date, and close-check turns a row green
@@ -146,7 +150,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.56';
+const VERSION = '2.57';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -267,8 +271,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function ghGet(path) {
   if (!GITHUB_TOKEN) return { json: null, sha: null };
-  const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, {
-    headers: { 'Authorization': `token ${GITHUB_TOKEN}`, 'Accept': 'application/vnd.github.v3+json' }
+  // Cache-busting: GitHub's Contents API is served through a CDN and, right after a burst of writes, a plain GET can
+  // return a STALE sha for several seconds. A unique query param + no-cache header force a fresh read every time, so a
+  // read-modify-write never PUTs with an out-of-date sha (which is what caused github_put_conflict).
+  const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?nocache=${Date.now()}`, {
+    headers: { 'Authorization': `token ${GITHUB_TOKEN}`, 'Accept': 'application/vnd.github.v3+json', 'Cache-Control': 'no-cache' }
   });
   if (!r.ok) return { json: null, sha: null };
   const d = await r.json();
@@ -289,13 +296,14 @@ async function ghPutRaw(path, obj, message, sha) {
 // Race-safe read-modify-write. mutate(current) returns the new value.
 async function ghUpdate(path, mutate, message, def) {
   if (!GITHUB_TOKEN) throw new Error('no_github_token');
-  for (let a = 0; a < 5; a++) {
+  for (let a = 0; a < 8; a++) {
     const cur = await ghGet(path);
     const base = (cur.json == null) ? def : cur.json;
     const next = mutate(JSON.parse(JSON.stringify(base)));
     const st = await ghPutRaw(path, next, message, cur.sha);
     if (st >= 200 && st < 300) return next;
-    if (st === 409 || st === 422) { await sleep(300 * (a + 1)); continue; }
+    // 409/422 = stale sha (GitHub still propagating the last write). Back off longer and re-read a fresh sha.
+    if (st === 409 || st === 422) { await sleep(400 * (a + 1)); continue; }
     throw new Error('github_put_failed_' + st);
   }
   throw new Error('github_put_conflict');
@@ -1516,7 +1524,7 @@ async function closeCheckForMonth(month) {
     supplierRefunds, supplierRefundTotal, refundsConfirmed,
     labelsUploaded: cu.labels === today, rmFilesUploaded: cu.rmfiles === today, shopInvoiceUploaded: cu.shopinvoice === today,
     shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
-    vinted, alreadyClosed: !!fc
+    vinted, vintedToday: ((mo0 && mo0.vintedDate && mo0.vintedDate[month]) || '') === today, alreadyClosed: !!fc
   };
 }
 
@@ -2123,6 +2131,24 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, version: VERSION, month, check });
     }
 
+    // POST ?action=save-vinted { month, value } -> save the month's Vinted income + stamp today, so the close-month
+    //   "Vinted" box goes green the same day it's entered (without having to close the month first).
+    if (action === 'save-vinted') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const month = String(body.month || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
+      const value = r2(Number(body.value) || 0);
+      const stamp = londonDate().slice(0, 10);
+      await ghUpdate(MONEYOUT_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.vinted = cur.vinted || {}; cur.vintedDate = cur.vintedDate || {};
+        cur.vinted[month] = value; cur.vintedDate[month] = stamp;
+        return cur;
+      }, `printer save vinted ${month}=${value}`, { months: {}, vinted: {}, vintedDate: {} });
+      return res.status(200).json({ ok: true, version: VERSION, month, value, date: stamp });
+    }
+
     // ----- Close the month (unified): freeze the per-order COST only; keep everything else live. Also saves the
     //        Money-out rows + Vinted and a Net snapshot for the year view. Density is the one hard gate. -----
     if (action === 'close-month') {
@@ -2165,8 +2191,9 @@ module.exports = async (req, res) => {
       const moRows = Array.isArray(body.rows) ? body.rows : null;
       await ghUpdate(MONEYOUT_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
-        cur.months = cur.months || {}; cur.vinted = cur.vinted || {};
+        cur.months = cur.months || {}; cur.vinted = cur.vinted || {}; cur.vintedDate = cur.vintedDate || {};
         cur.vinted[month] = vinted;
+        cur.vintedDate[month] = londonDate().slice(0, 10);   // stamp the close day so the Vinted box shows green same-day
         if (moRows) cur.months[month] = Object.assign({}, cur.months[month], { rows: moRows });
         cur.months[month] = Object.assign({}, cur.months[month], { closedAt });
         return cur;
