@@ -231,7 +231,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.51</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.52</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -513,8 +513,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.55';
-const PAGE_VERSION = '2.51';
+const MIN_BACKEND = '2.56';
+const PAGE_VERSION = '2.52';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1019,6 +1019,7 @@ async function runRevenue(){
         else unmatched.push('#'+key+' '+fmt(mm.cost));
       }
       drawTable(); recalcTotals(); renderShipBanner();
+      if(applied>0 && typeof revLoadedMonth!=='undefined' && revLoadedMonth){ try{ await api('close-confirm-upload',{body:{month:revLoadedMonth,what:'labels',value:true}}); }catch(e){} }
       ocrOut.innerHTML='';
       ocrOut.append(el('div',{style:'font-weight:600',textContent:'Read '+matches.length+' label cost(s) — filled '+applied+'.'}));
       if(filled.length) ocrOut.append(el('div',{className:'muted',textContent:'Filled: '+filled.join(', ')}));
@@ -1907,6 +1908,7 @@ function renderInvPlan(month,res){
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let okN=0, failN=0;
     for(const x of a){ try{ const rr=await api('save-revenue-field',{body:{id:x.id,field:'shipping',value:x.shipping,sig:x.sig||'',rm:true}}); if(rr&&rr.ok) okN++; else failN++; }catch(e){ failN++; } }
+    if(okN>0){ try{ await api('close-confirm-upload',{body:{month,what:'rmfiles',value:true}}); }catch(e){} }
     out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — postage saved on '+okN+' order(s)'+(failN?(', '+failN+' failed'):'')+'.'}));
     if(typeof runRevenue==='function' && typeof revLoadedMonth!=='undefined' && revLoadedMonth===month){ try{ runRevenue(); }catch(e){} }
   };
@@ -2060,6 +2062,7 @@ function renderShopPlan(month,res){
     btn.disabled=true; out.innerHTML=''; out.append(el('span',{textContent:'Saving…'}));
     let okN=0, failN=0;
     for(const it of items){ if(!it.cb.checked) continue; const row=it.make(); try{ const r=await api('moneyout-add-row',{body:{month,row}}); if(r&&r.ok) okN++; else failN++; }catch(e){ failN++; } }
+    if(okN>0){ try{ await api('close-confirm-upload',{body:{month,what:'shopinvoice',value:true}}); }catch(e){} }
     out.innerHTML=''; out.append(el('span',{style:'font-weight:600',textContent:'Done — '+okN+' line'+(okN===1?'':'s')+' saved to Money out'+(failN?(', '+failN+' failed'):'')+'.'}));
     moLoaded=false; // Money out reloads next time it's opened
   };
@@ -2187,17 +2190,35 @@ function renderGate(card, month, check, onDone, shut){
     if(!done){ const gob=el('button',{className:'tiny',textContent:goLabel}); gob.onclick=()=>{ shut(); goFn(); }; wrap.append(gob); }
     const cb=el('button',{className:'tiny',textContent:done?'✓ Uploaded':'I’ve uploaded it'});
     if(done){ cb.disabled=true; cb.style.opacity='.6'; }
-    cb.onclick=async()=>{ cb.disabled=true; cb.textContent='Saving…'; let r; try{ r=await api('close-confirm-upload',{body:{month,what,value:true}}); }catch(e){ r=null; } if(r&&r.ok){ check[what==='labels'?'labelsUploaded':'rmFilesUploaded']=true; renderGate(card,month,check,onDone,shut); } else { cb.disabled=false; cb.textContent='I’ve uploaded it'; } };
+    cb.onclick=async()=>{ cb.disabled=true; cb.textContent='Saving…'; let r; try{ r=await api('close-confirm-upload',{body:{month,what,value:true}}); }catch(e){ r=null; } if(r&&r.ok){ check[what==='labels'?'labelsUploaded':(what==='rmfiles'?'rmFilesUploaded':'shopInvoiceUploaded')]=true; renderGate(card,month,check,onDone,shut); } else { cb.disabled=false; cb.textContent='I’ve uploaded it'; } };
     wrap.append(cb); row.append(wrap); card.append(row);
   };
   uploadRow(!!check.labelsUploaded,'Shopify label costs','Upload the screenshot of the shipping labels you bought in Shopify, so their cost lands on each order.','Go to Money in',()=>switchTab('revenue'),'labels');
   uploadRow(!!check.rmFilesUploaded,'Royal Mail files','Upload the manifest (Click & Drop) + the customs CSVs, then press Read & match and apply the postage.','Go to Royal Mail',()=>switchTab('invoices'),'rmfiles');
   const np=check.noPostage||[], nu=check.noUnits||[], nf=check.noFee||[];
-  if(np.length) card.append(gateRow('gate-warn','!',np.length+' order'+(np.length===1?'':'s')+' without postage yet','Fills in when Royal Mail data arrives: '+np.slice(0,6).join(', ')+(np.length>6?'…':'')));
+  if(np.length){
+    const row=gateRow('gate-warn','!',np.length+' order'+(np.length===1?'':'s')+' without postage yet','Fills in when Royal Mail data arrives. If a label was used for another order (this one has no postage of its own), cancel it with ✕ — it won’t come back.');
+    const list=el('div',{style:'margin-left:auto;align-self:center;display:flex;flex-direction:column;gap:4px'});
+    np.forEach(o=>{
+      const line=el('div',{style:'display:flex;gap:6px;align-items:center;justify-content:flex-end'});
+      line.append(el('span',{className:'small',textContent:o.orderNo}));
+      const x=el('button',{className:'tiny danger',textContent:'✕',title:'Cancel — no postage needed; don’t show again'});
+      x.onclick=async()=>{ x.disabled=true; let r; try{ r=await api('waive-postage',{body:{id:o.id,value:true}}); }catch(e){ r=null; } if(r&&r.ok){ const i=(check.noPostage||[]).findIndex(z=>z.id===o.id); if(i>=0) check.noPostage.splice(i,1); renderGate(card,month,check,onDone,shut); } else { x.disabled=false; } };
+      line.append(x); list.append(line);
+    });
+    row.append(list); card.append(row);
+  }
   if(nu.length) card.append(gateRow('gate-warn','!',nu.length+' order'+(nu.length===1?'':'s')+' without units','Add the number of items: '+nu.slice(0,6).join(', ')+(nu.length>6?'…':'')));
   if(nf.length) card.append(gateRow('gate-warn','!',nf.length+' PayPal order'+(nf.length===1?'':'s')+' without a fee','Type the fee when you have it: '+nf.slice(0,6).join(', ')+(nf.length>6?'…':'')));
   if(!np.length&&!nu.length&&!nf.length) card.append(gateRow('gate-ok','✓','Orders complete','Every order has its postage, units and fee.'));
-  card.append(gateRow('gate-info','📅','Shopify invoice for '+month,"Comes 1–10 "+(check.shopifyInvoiceMonth||'')+". Apply it when it arrives — this month updates on its own."));
+  { const done=!!check.shopInvoiceUploaded;
+    const row=gateRow(done?'gate-ok':'gate-info', done?'✓':'📅', 'Shopify invoice for '+month, done?'Applied today — counted for this close.':("Comes 1–10 "+(check.shopifyInvoiceMonth||'')+". Apply it (mes vencido) the day you close — it turns green then. It doesn’t block closing."));
+    const wrap=el('div',{style:'margin-left:auto;align-self:center;display:flex;gap:6px;white-space:nowrap'});
+    if(!done){
+      const gob=el('button',{className:'tiny',textContent:'Go to Shopify'}); gob.onclick=()=>{ shut(); switchTab('invoices'); }; wrap.append(gob);
+      const cb=el('button',{className:'tiny',textContent:'I’ve uploaded it'}); cb.onclick=async()=>{ cb.disabled=true; cb.textContent='Saving…'; let r; try{ r=await api('close-confirm-upload',{body:{month,what:'shopinvoice',value:true}}); }catch(e){ r=null; } if(r&&r.ok){ check.shopInvoiceUploaded=true; renderGate(card,month,check,onDone,shut); } else { cb.disabled=false; cb.textContent='I’ve uploaded it'; } }; wrap.append(cb);
+    } else { const cb=el('button',{className:'tiny',textContent:'✓ Uploaded'}); cb.disabled=true; cb.style.opacity='.6'; wrap.append(cb); }
+    row.append(wrap); card.append(row); }
   { const sr=check.supplierRefunds||[]; const srTot=Number(check.supplierRefundTotal||0);
     const srRow=gateRow(check.refundsConfirmed?'gate-ok':'gate-info','💸',
       sr.length?('Supplier refunds: £'+srTot.toFixed(2)+' ('+sr.length+')'):'Supplier refunds — none loaded',
