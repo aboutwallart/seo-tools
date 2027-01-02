@@ -207,6 +207,7 @@
   .gate-vinted{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:4px 0 2px}
   .gate-vinted label{font-size:13.5px;font-weight:600;flex:1}
   .gate-vinted input{width:90px;min-width:0}
+  .gate-vinted.ok{background:var(--accent-soft);border-color:var(--accent)} .gate-vinted.ok label{color:var(--accent)}
   .gate-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
   .gate-note{font-size:12px;color:var(--danger);text-align:center;margin-top:8px}
   .invgrid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
@@ -231,7 +232,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.52</span></h1>
+  <h1>💷 Revenue / Costs <span class="vbadge" id="pageVer">v2.53</span></h1>
   <p class="sub">Full cost per order. Paper &amp; supplies are exact; P7500 ink is estimated at month-end. Prices auto-save and are frozen on each order at the day you save it.</p>
 
   <div id="verBanner" class="banner warn hide"></div>
@@ -513,8 +514,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const API = '/api/printer';
-const MIN_BACKEND = '2.56';
-const PAGE_VERSION = '2.52';
+const MIN_BACKEND = '2.57';
+const PAGE_VERSION = '2.53';
 let S = { currency:'£', unit:'in', density:{light:0.6,medium:1.0,intense:1.4}, inks:[], papers:[] };
 let SUP = { schema:2, catalog:[], variants:[] };
 let ORDERS = [], LATEST = null;
@@ -1999,21 +2000,8 @@ function renderShopPlan(month,res){
   const host=$('#shopPlan'); host.innerHTML='';
   // Mes-vencido banner: which month this bill lands on.
   if(res.billMonth){ host.append(el('div',{className:'banner info',style:'margin-bottom:10px'},[document.createTextNode('📅 Bill dated '+res.billMonth+' → applies to '+month+' (mes vencido).')])); }
-  // Shipping check: the bill's labels vs what's already in Money in for this month.
-  const sr=res.shipReconcile;
-  if(sr){
-    const card=el('div',{className:'vcard',style:sr.ok?'':'background:#fff9db;border-color:#f3e3a0'});
-    card.append(el('div',{style:'font-weight:600',textContent:'Shipping check — bill: '+sr.billCount+' label'+(sr.billCount===1?'':'s')+' · '+money(sr.billTotal)}));
-    card.append(el('div',{className:'small muted',textContent:'In Money in ('+month+'): '+sr.haveCount+' label'+(sr.haveCount===1?'':'s')+' · '+money(sr.haveTotal)}));
-    if(sr.ok){ card.append(el('div',{className:'small',style:'color:var(--accent)',textContent:'✓ All '+sr.billCount+' shipping labels are in Money in and the total matches.'})); }
-    else {
-      const msgs=[];
-      if(sr.missingCount>0) msgs.push(sr.missingCount+' label'+(sr.missingCount===1?'':'s')+' missing in Money in');
-      if(Math.abs(sr.diff)>0.02) msgs.push('total off by '+money(Math.abs(sr.diff))+(sr.diff>0?' (bill higher — some labels not loaded)':' (Money in higher)'));
-      card.append(el('div',{className:'small',style:'color:var(--warn)',textContent:'⚠ '+(msgs.join(' · ')||'does not match')+'. Check the Shopify shipping labels in Money in before closing.'}));
-    }
-    host.append(card);
-  }
+  // (Shipping check removed — Shopify label costs are handled only from Money in, via the labels screenshot. The bill
+  //  mixes label sources, e.g. Royal Mail direct, and can't be compared like-for-like, so the check was dropped.)
   const items=[]; // {cb, make:()=>row}
   // Extras shopify (duty + plan)
   const ex=res.extras||{duty:0,plan:0,total:0};
@@ -2225,12 +2213,14 @@ function renderGate(card, month, check, onDone, shut){
       sr.length?('Credited back: '+sr.map(x=>'#'+x.orderNo+' £'+(Number(x.amount)||0).toFixed(2)).join('   ·   ')+'. Missing one? Add it in Upload → Supplier refunds.'):'If a supplier refunded you this month, add the email in Upload → Supplier refunds.');
     const cf=el('button',{className:'tiny',style:'margin-left:auto;align-self:center;white-space:nowrap',textContent:check.refundsConfirmed?'✓ Confirmed':'Confirm complete'});
     if(check.refundsConfirmed){ cf.disabled=true; cf.style.opacity='.6'; }
-    cf.onclick=async()=>{ cf.disabled=true; cf.textContent='Saving…'; try{ await api('supplier-refund-confirm',{body:{month}}); cf.textContent='✓ Confirmed'; }catch(e){ cf.textContent='Confirm complete'; cf.disabled=false; } };
+    cf.onclick=async()=>{ cf.disabled=true; cf.textContent='Saving…'; try{ await api('supplier-refund-confirm',{body:{month}}); check.refundsConfirmed=true; renderGate(card,month,check,onDone,shut); }catch(e){ cf.textContent='Confirm complete'; cf.disabled=false; } };
     srRow.append(cf); card.append(srRow); }
-  const vwrap=el('div',{className:'gate-vinted'});
+  const vwrap=el('div',{className:'gate-vinted'+(check.vintedToday?' ok':'')});
   vwrap.append(el('label',{textContent:'Vinted income this month'}));
   vwrap.append(el('span',{style:'color:var(--muted)',textContent:'£'}));
   const vin=el('input',{type:'text',value:(check.vinted!=null?String(check.vinted):''),placeholder:'0'});
+  // Same-day green: saving the amount stamps today server-side; the box turns green when that stamp is today.
+  vin.onchange=async()=>{ const v=Number(vin.value||0); if(isNaN(v)){ vin.style.borderColor='var(--danger)'; return; } vin.style.borderColor=''; try{ const r=await api('save-vinted',{body:{month,value:v}}); if(r&&r.ok){ check.vinted=v; check.vintedToday=true; vwrap.classList.add('ok'); } }catch(e){} };
   vwrap.append(vin); card.append(vwrap);
   const foot=el('div',{className:'gate-foot'});
   const cancel=el('button',{className:'tiny',textContent:'Cancel',onclick:shut});
