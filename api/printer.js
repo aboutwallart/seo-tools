@@ -1,4 +1,11 @@
-// printer.js — v2.55 (2 Jan 2027)
+// printer.js — v2.56 (2 Jan 2027)
+// v2.56: Close-the-month checklist — "same-day" green + cancel a no-postage order. The three month-end items
+//   (Shopify label costs, Royal Mail files, Shopify invoice) now go green ONLY when their data was applied/confirmed
+//   ON the day you close the month: close-confirm-upload stores the London date, and close-check turns a row green
+//   only when that stored date === today. New `shopinvoice` item. New `waive-postage` action: mark a Shopify order as
+//   "no postage needed" (e.g. the label was used for another order of the same customer); it drops out of the
+//   "without postage" reminder for good (computeRevenueMonth honours shipWaived). close-check's noPostage now carries
+//   each order's id so the page can cancel it with an ✕.
 // v2.55: Shopify bill is handled "mes vencido". A Shopify bill belongs to the month BEFORE its bill date (Shopify
 //   bills in arrears), so shopify-charges-plan now reads the bill's date, subtracts one month, and applies the
 //   duty/plan/apps to THAT month — ignoring the month picked in the UI (so a bill dropped on the wrong month still
@@ -139,7 +146,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.55';
+const VERSION = '2.56';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -1154,6 +1161,7 @@ async function computeRevenueMonth(month, frozenCosts) {
   const refMap = (refObj0 && refObj0.refunds) || {};   // supplier refunds keyed by digits-only order number
   const refNorm = s => String(s || '').replace(/[^0-9]/g, '');
   const rev = rev0 || {}; const fields = rev.fields || {}; const manualRows = rev.manualRows || {};
+  const shipWaived = rev.shipWaived || {};   // orders marked "no postage needed" (label used for another order) — never flagged again
   const variantByKey = {}; for (const v of (supplies.variants || [])) variantByKey[v.key] = v;
   const estObj = estObj0 || {}; const estC = estObj.customs || {}; const estS = estObj.shipping || {};  // auto-estimate registry
 
@@ -1263,7 +1271,7 @@ async function computeRevenueMonth(month, frozenCosts) {
     r.feePct = r.invoiced > 0 ? r2(r.fee / r.invoiced * 100) : 0;
     r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund + r.refundManual);
     r.trackingShared = !!(r.tracking && sharedAll[r.tracking] > 1);
-    r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
+    r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0) && !shipWaived[r.id];
   }
   // #3: orders sharing ONE tracking number went in ONE parcel. Count shipping & customs once (the real label / the
   //     highest value in the group — estimates for each sub-basket are partial) and split it across the orders by £ paid.
@@ -1293,7 +1301,7 @@ async function computeRevenueMonth(month, frozenCosts) {
     splitTo('customs', parcelOf('customs'));
     for (const r of grp) {
       r.profit = r2(r.invoiced - r.fee - r.cost - r.shipping - r.collection - r.customs + r.supplierRefund + r.refundManual);
-      r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0);
+      r.needsShip = !r.manual && r.platform === 'shopify' && !!(r.carrier || r.tracking) && !(Number(r.shipping) > 0) && !shipWaived[r.id];
     }
   }
   // Vinted income — entered on the Money-out "Close the month" step, stored in the Money-out file. It's income, so it
@@ -1490,7 +1498,7 @@ async function closeCheckForMonth(month) {
   let noPostage = [], noUnits = [], noFee = [], supplierRefunds = [], supplierRefundTotal = 0, refundsUnchecked = [];
   try {
     const rep = await computeRevenueMonth(month, fc ? fc.costs : null);
-    noPostage = (rep.rows || []).filter(r => r.needsShip).map(r => r.orderNo);
+    noPostage = (rep.rows || []).filter(r => r.needsShip).map(r => ({ orderNo: r.orderNo, id: r.id }));
     noUnits = (rep.rows || []).filter(r => r.unitsManual && !(Number(r.units) > 0)).map(r => r.orderNo);
     noFee = (rep.rows || []).filter(r => !r.manual && r.paypal && Number(r.invoiced) > 0 && !(Number(r.fee) > 0)).map(r => r.orderNo);
     supplierRefunds = (rep.rows || []).filter(r => Number(r.supplierRefund) > 0).map(r => ({ orderNo: r.orderNo, supplier: r.supplier || '', amount: r2(Number(r.supplierRefund) || 0) }));
@@ -1502,10 +1510,11 @@ async function closeCheckForMonth(month) {
   const refundsConfirmed = !!(refObj0 && refObj0.confirmed && refObj0.confirmed[month]);
   // #4: month-close upload checklist — both must be confirmed before the month can close (so nothing is left hanging).
   const cu = (rev0 && rev0.closeUploads && rev0.closeUploads[month]) || {};
+  const today = londonDate().slice(0, 10);   // same-day rule: a row is green ONLY if it was applied/confirmed TODAY
   return {
     month, densityMissing, noPostage, noUnits, noFee, refundsUnchecked,
     supplierRefunds, supplierRefundTotal, refundsConfirmed,
-    labelsUploaded: !!cu.labels, rmFilesUploaded: !!cu.rmfiles,
+    labelsUploaded: cu.labels === today, rmFilesUploaded: cu.rmfiles === today, shopInvoiceUploaded: cu.shopinvoice === today,
     shopifyInvoiceMonth: monthAdd(month, 1),   // month M's Shopify invoice arrives 1–10 of M+1
     vinted, alreadyClosed: !!fc
   };
@@ -3045,16 +3054,34 @@ module.exports = async (req, res) => {
       const month = String(body.month || '').slice(0, 7);
       const what = String(body.what || '');
       if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ ok: false, error: 'month_missing' });
-      if (what !== 'labels' && what !== 'rmfiles') return res.status(400).json({ ok: false, error: 'bad_what' });
+      if (what !== 'labels' && what !== 'rmfiles' && what !== 'shopinvoice') return res.status(400).json({ ok: false, error: 'bad_what' });
       const value = !!body.value;
+      const stamp = value ? londonDate().slice(0, 10) : '';   // same-day rule: record the day it was confirmed/applied
       await ghUpdate(REVENUE_FILE, cur => {
         cur = (cur && typeof cur === 'object') ? cur : {};
         cur.closeUploads = cur.closeUploads || {};
         cur.closeUploads[month] = cur.closeUploads[month] || {};
-        cur.closeUploads[month][what] = value;
+        cur.closeUploads[month][what] = stamp;
         return cur;
-      }, `printer close-upload ${month}.${what}=${value}`, { fields: {}, manualRows: {}, closeUploads: {} });
-      return res.status(200).json({ ok: true, version: VERSION, month, what, value });
+      }, `printer close-upload ${month}.${what}=${stamp}`, { fields: {}, manualRows: {}, closeUploads: {} });
+      return res.status(200).json({ ok: true, version: VERSION, month, what, value, date: stamp });
+    }
+    // POST ?action=waive-postage { id, value } -> mark a Shopify order as "no postage needed" (e.g. the label was used
+    //   for another order of the same customer). It drops out of the "without postage" reminder for good, every month
+    //   (computeRevenueMonth honours shipWaived). value:false un-cancels it.
+    if (action === 'waive-postage') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      const body = await readBody(req);
+      const id = String(body.id || '');
+      if (!id) return res.status(400).json({ ok: false, error: 'id_missing' });
+      const value = (body.value === undefined) ? true : !!body.value;
+      await ghUpdate(REVENUE_FILE, cur => {
+        cur = (cur && typeof cur === 'object') ? cur : {};
+        cur.shipWaived = cur.shipWaived || {};
+        if (value) cur.shipWaived[id] = true; else delete cur.shipWaived[id];
+        return cur;
+      }, `printer waive-postage ${id}=${value}`, { fields: {}, manualRows: {}, shipWaived: {} });
+      return res.status(200).json({ ok: true, version: VERSION, id, value });
     }
 
     // ----- Part D: manual "Update ink from last month" — turn real cartridge spend into a per-print estimate -----
