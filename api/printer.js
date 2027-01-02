@@ -1,4 +1,9 @@
-// printer.js — v2.53 (1 Jan 2027)
+// printer.js — v2.54 (2 Jan 2027)
+// v2.54: New `doc-extract` action. The page can now drop ANY document (PDF, photo or screenshot) into the
+//   Royal Mail manifest, Customs, Shopify-charges and Supplier fields, not just the native .xls/.csv. The page turns
+//   the file into text (PDF text, or OCR for a photo) and asks Claude to pull out the fields for that document kind
+//   (manifest / customs / shopify) as clean JSON; the page then feeds that into the SAME parser the native file
+//   uses, so the plan/match logic is untouched. The native .xls/.csv path is unchanged and stays the most exact.
 // v2.53: rm-ingest candidates now carry each order's invoiced £, so the "Postage per order" preview can show a
 //   shared-tracking parcel split the SAME way Money in does (by £ paid) — the two order numbers on one tracking,
 //   each with its half — instead of the whole parcel value sitting on one order.
@@ -127,7 +132,7 @@ const REPO = 'aboutwallart/seo-tools';
 // v2.46: Marketplace name on the row (Rackhams pill). Refund rows: PAID / Fee / Cost are hand-editable + persist
 //        (invoicedManual / costManual / feeManual). Per-refund "Reviewed" tick (refundChecked); the month won't close
 //        while any refund is unreviewed. (Roll-total save fix is page-side; backend roll logic unchanged.)
-const VERSION = '2.53';
+const VERSION = '2.54';
 const OWN_VENDOR = 'about wall art';   // (legacy, unused) vendor is unreliable — retailers tag our prints with their own vendor name
 const OWN_COLLECTION = 'gid://shopify/Collection/676983079292';   // "Discountable Products" = our own prints. Collective/dropship are NOT in it. We filter by this, not by vendor.
 // Marketplaces that pay us directly (outside Shopify): their commission — charged on the order total — goes in the FEE
@@ -2869,6 +2874,46 @@ module.exports = async (req, res) => {
       if (!ar.ok) return res.status(502).json({ ok: false, error: 'ocr_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
       const txt = ((aj.content || []).map(c => c.text || '').join('')) || '';
       return res.status(200).json({ ok: true, version: VERSION, text: txt });
+    }
+
+    // POST ?action=doc-extract { kind:'manifest'|'customs'|'shopify', text } -> Claude reads the document text and
+    //   returns clean JSON rows for that kind. The page feeds these into the same parser the native file uses, so a
+    //   dropped PDF/photo works in the manifest / customs / Shopify-charges fields. Native .xls/.csv never comes here.
+    if (action === 'doc-extract') {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use_POST' });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY not set in Vercel' });
+      const body = await readBody(req);
+      const kind = String(body.kind || '');
+      const text = String(body.text || '').slice(0, 30000);
+      if (!text.trim()) return res.status(400).json({ ok: false, error: 'text_missing' });
+      let prompt = '';
+      if (kind === 'manifest') {
+        prompt = 'You are reading the text of ONE Royal Mail / Click&Drop manifest (a list of dispatched orders). Return ONLY JSON, no prose:\n'
+          + '{"rows":[{"channelRef":"<channel reference / order number>","docket":"<sales order number / docket>","weight":<weight in kg as a number>,"service":"<shipping service>","tracking":"<tracking number>","country":"<country>"}]}\n'
+          + 'One object per dispatched order. Copy every value exactly as printed. weight in kg as a number (0 if none). If a field is missing use "". If you find no orders return {"rows":[]}.';
+      } else if (kind === 'customs') {
+        prompt = 'You are reading the text of ONE Royal Mail customs-charge document (import VAT / customs charges per parcel). Return ONLY JSON, no prose:\n'
+          + '{"rows":[{"ref":"<customs charge reference, e.g. GB123456789>","tracking":"<the parcel tracking number>","amount":<the customs/VAT amount charged for that parcel in GBP as a number>,"shipDate":"<ship date, e.g. 9 Dec 2026>"}]}\n'
+          + 'One object per parcel/charge. amount is the money charged (a number). Copy ref, tracking and date exactly. If a field is missing use "". If you find no charges return {"rows":[]}.';
+      } else if (kind === 'shopify') {
+        prompt = 'You are reading the text of ONE Shopify bill / invoice (the monthly charges: plan/subscription, duties, and app charges). Return ONLY JSON, no prose:\n'
+          + '{"rows":[{"date":"<charge date YYYY-MM-DD if shown, else empty>","category":"<one of: Subscription, Duty, Application, Shipping, Other>","amount":<amount in GBP as a number>,"app":"<app name if this is an app charge, else empty>","description":"<short description of the line>"}]}\n'
+          + 'One object per charge line. Use "Subscription" for the Shopify plan, "Duty" for duties/taxes on orders, "Application" for a paid app (put the app name in app), "Shipping" for shipping labels, "Other" otherwise. amount as a number. If you find no charges return {"rows":[]}.';
+      } else {
+        return res.status(400).json({ ok: false, error: 'bad_kind' });
+      }
+      const ar = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 6000, messages: [{ role: 'user', content: [{ type: 'text', text: prompt + '\n\nDOCUMENT TEXT:\n' + text }] }] })
+      });
+      const aj = await ar.json().catch(() => ({}));
+      if (!ar.ok) return res.status(502).json({ ok: false, error: 'ai_' + ar.status + '_' + JSON.stringify(aj).slice(0, 160) });
+      const out = ((aj.content || []).map(c => c.text || '').join('')) || '';
+      let parsed = { rows: [] };
+      try { const jm = out.match(/\{[\s\S]*\}/); parsed = JSON.parse(jm ? jm[0] : out); } catch (e) {}
+      const rows = Array.isArray(parsed.rows) ? parsed.rows : [];
+      return res.status(200).json({ ok: true, version: VERSION, kind, rows });
     }
 
     // ----- Part C: save one order's ink density (used by Part D's real-ink apportioning) -----
