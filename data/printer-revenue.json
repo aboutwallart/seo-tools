@@ -105,12 +105,19 @@
     },
     "shopify_#1710": {
       "collection": 0.5,
-      "shipping": 15
+      "shipping": 15,
+      "customsLines": {
+        "US20261223PR|LA634775987GB|0.50": 0.5
+      },
+      "customs": 0.5
     },
     "shopify_#1711": {
       "shipping": 40,
       "collection": 0.5,
-      "customs": 15
+      "customs": 14.55,
+      "customsLines": {
+        "US20261224PR|LA634776007GB|14.55": 14.55
+      }
     },
     "shopify_#1712": {
       "shipping": 15,
@@ -139,7 +146,11 @@
     },
     "etsy_#4293283966": {
       "shipping": 10,
-      "collection": 0.5
+      "collection": 0.5,
+      "customsLines": {
+        "US20261230PR|LA634776015GB|15.91": 15.91
+      },
+      "customs": 15.91
     },
     "shopify_#1716": {
       "shipping": 7.75,
